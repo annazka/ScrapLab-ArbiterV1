@@ -125,7 +125,7 @@ export default function Page() {
           ) : page === 'discover' ? (
             <Discover s={s} selection={param} />
           ) : page === 'workshop' ? (
-            <Workshop id={id || 'planter'} s={s} />
+            <Workshop key={id || 'planter'} id={id || 'planter'} s={s} />
           ) : page === 'market' ? (
             <Market s={s} pid={param} />
           ) : page === 'requests' ? (

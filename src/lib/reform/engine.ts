@@ -1,0 +1,2634 @@
+// Engine REFORM: membaca Recipe (JSON) lalu merakit animasi dari library aksi.
+// Satuan 1 unit = 1 cm. Semua state digerakkan lewat satu timeline GSAP supaya bisa maju/mundur.
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import gsap from 'gsap'
+import { MATERIAL_BY_ID } from './materials'
+import type { Material, Recipe, Step, TiePoint } from './types'
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+const UP = V(0, 1, 0)
+/**
+ * Tema tampilan. Ganti preset di sini (atau tambah preset baru) untuk mengubah
+ * latar, grid, bayangan, cahaya dan warna penanda tanpa menyentuh logika animasi.
+ * "blender": viewport gelap dengan grid, seperti editor 3D.
+ * "paper": latar transparan mengikuti warna krem ScrapLab.
+ */
+export const THEMES = {
+  blender: {
+    background: '#2b2b2b' as string | null,
+    grid: { major: '#4a4a4a', minor: '#363636', axes: true },
+    shadow: { color: '#000000', opacity: 0.28 },
+    light: { sun: '#ffffff', sunIntensity: 1.5, sky: '#ffffff', ground: '#444444', hemi: 0.45 },
+    marks: {
+      cut: '#e5484d',
+      hole: '#f5a524',
+      glue: '#ffd60a',
+      tie: '#46a758',
+      fold: '#3e9bff',
+      fill: '#b08968',
+      paint: '#ff6f91',
+    },
+  },
+  paper: {
+    background: null as string | null,
+    grid: null as null | { major: string; minor: string; axes: boolean },
+    shadow: { color: '#173d2b', opacity: 0.16 },
+    light: { sun: '#fff8ec', sunIntensity: 1.45, sky: '#ffffff', ground: '#c9c2ae', hemi: 0.55 },
+    marks: {
+      cut: '#c2452d',
+      hole: '#d87936',
+      glue: '#b8860b',
+      tie: '#234d38',
+      fold: '#3d6b8c',
+      fill: '#b08968',
+      paint: '#a8506f',
+    },
+  },
+}
+export type ThemeName = keyof typeof THEMES
+/** Tema aktif untuk seluruh aplikasi. */
+export const THEME: (typeof THEMES)[ThemeName] = THEMES.blender
+export const COL = THEME.marks
+const ROPE_R = 0.2
+const PITCH = 0.46
+
+type Size = { w: number; h: number; d: number }
+type FlapKind = 'dalam' | 'luar'
+type Flap = {
+  pivot: THREE.Group
+  mesh: THREE.Mesh
+  kind: FlapKind
+  axis: 'x' | 'z'
+  closed: number
+  open: number
+  hinge: [THREE.Vector3, THREE.Vector3]
+}
+type Hole = { pos: THREE.Vector3; n: THREE.Vector3; floor: boolean }
+type Standing = '' | 'x' | 'z'
+type Part = {
+  id: string
+  mat: Material
+  group: THREE.Group
+  mesh: THREE.Mesh
+  size: Size // ukuran rencana (berubah setelah dipotong)
+  h0: number // tinggi asli geometri (untuk profil botol)
+  t: number // tebal dinding
+  plan: THREE.Vector3 // posisi rencana (berubah setelah dipindah)
+  standing: Standing
+  hidden: boolean
+  roundNow: boolean
+  isRope: boolean
+  open: boolean // wadah tanpa tutup (kaleng susu yang sudah dibuka)
+  flaps: Flap[]
+  flapState: 'buka' | 'dalam' | 'semua' | 'hilang' | ''
+  cut: { n: THREE.Vector3; c: number; on: number; world: THREE.Plane }
+  holes: Hole[]
+  fill: number
+  clay: THREE.MeshStandardMaterial
+  real: THREE.MeshStandardMaterial
+}
+export type Tag = { step: number; text: string; obj: THREE.Object3D; kind: keyof typeof COL }
+
+// ---------- profil wadah bulat (radius relatif, tinggi relatif) ----------
+const PROFILE: Record<string, [number, number][]> = {
+  botol_plastik: [
+    [0, 0],
+    [0.86, 0],
+    [0.95, 0.012],
+    [1, 0.04],
+    [1, 0.6],
+    [0.9, 0.69],
+    [0.56, 0.8],
+    [0.42, 0.86],
+    [0.4, 0.92],
+    [0.4, 1],
+  ],
+  gelas_plastik: [
+    [0, 0],
+    [0.72, 0],
+    [0.74, 0.02],
+    [1, 0.97],
+    [1.03, 1],
+  ],
+  toples_kaca: [
+    [0, 0],
+    [0.94, 0],
+    [1, 0.05],
+    [1, 0.84],
+    [0.86, 0.9],
+    [0.8, 0.93],
+    [0.8, 1],
+  ],
+}
+
+// ---------- profil detail untuk tampilan ----------
+// PROFILE di atas tetap dipakai untuk hitungan (tali, lubang, isi). DETAIL hanya untuk bentuk yang dirender,
+// jadi detail kecil (rusuk, ulir, kaki botol) tidak mengubah posisi tali atau lem.
+const DETAIL: Record<string, [number, number][]> = {
+  botol_plastik: [
+    [0, 0.02],
+    [0.3, 0.014],
+    [0.62, 0.003],
+    [0.82, 0],
+    [0.93, 0.012],
+    [0.985, 0.035],
+    [1, 0.07],
+    [1, 0.17],
+    [0.976, 0.18],
+    [1, 0.19],
+    [1, 0.25],
+    [0.976, 0.26],
+    [1, 0.27],
+    [1, 0.57],
+    [0.986, 0.61],
+    [0.945, 0.655],
+    [0.865, 0.7],
+    [0.75, 0.745],
+    [0.63, 0.785],
+    [0.53, 0.82],
+    [0.46, 0.848],
+    [0.42, 0.866],
+    [0.41, 0.874],
+    [0.47, 0.878],
+    [0.47, 0.888],
+    [0.41, 0.892],
+    [0.41, 0.902],
+    [0.44, 0.912],
+    [0.41, 0.922],
+    [0.44, 0.932],
+    [0.41, 0.942],
+    [0.44, 0.952],
+    [0.41, 0.962],
+    [0.41, 0.99],
+    [0.39, 1],
+  ],
+  gelas_plastik: [
+    [0, 0.012],
+    [0.66, 0.004],
+    [0.7, 0],
+    [0.73, 0.01],
+    [0.745, 0.04],
+    [0.76, 0.08],
+    [1, 0.955],
+    [1.025, 0.966],
+    [1.04, 0.98],
+    [1.035, 0.994],
+    [1.015, 1],
+    [0.995, 0.99],
+  ],
+  toples_kaca: [
+    [0, 0.014],
+    [0.85, 0.005],
+    [0.94, 0.01],
+    [0.99, 0.03],
+    [1, 0.06],
+    [1, 0.8],
+    [0.985, 0.83],
+    [0.93, 0.86],
+    [0.86, 0.885],
+    [0.81, 0.9],
+    [0.81, 0.91],
+    [0.84, 0.92],
+    [0.81, 0.935],
+    [0.84, 0.95],
+    [0.81, 0.965],
+    [0.84, 0.98],
+    [0.81, 0.99],
+    [0.8, 1],
+  ],
+}
+/** Ubah bentuk vertex lathe berdasarkan sudut (kaki botol, alur gelas, gerigi tutup). */
+function shapeLathe(
+  g: THREE.BufferGeometry,
+  f: (rad: number, y: number, a: number) => [number, number],
+) {
+  const pos = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i)
+    const rad = Math.hypot(x, z)
+    if (rad < 1e-4) continue
+    const a = Math.atan2(z, x)
+    const [r2, y2] = f(rad, y, a)
+    pos.setXYZ(i, (x / rad) * r2, y2, (z / rad) * r2)
+  }
+  g.computeVertexNormals()
+  return g
+}
+/** Profil kaleng susu: alas berlipat, rusuk melingkar, bibir tergulung. */
+function tinProfile(r: number, h: number, open: boolean): [number, number][] {
+  const pts: [number, number][] = [
+    [0, 0.25],
+    [r - 0.35, 0.25],
+    [r - 0.3, 0.08],
+    [r - 0.15, 0],
+    [r - 0.03, 0.05],
+    [r, 0.3],
+    [r, 0.16 * h],
+  ]
+  const y0 = 0.16 * h,
+    y1 = 0.86 * h,
+    ribs = 9,
+    n = ribs * 8
+  for (let k = 1; k < n; k++) {
+    const y = y0 + ((y1 - y0) * k) / n
+    pts.push([r - 0.07 * (0.5 - 0.5 * Math.cos((2 * Math.PI * ribs * k) / n)), y])
+  }
+  pts.push([r, y1], [r, h - 0.25], [r + 0.05, h - 0.12])
+  if (open)
+    pts.push(
+      [r + 0.09, h - 0.02],
+      [r + 0.06, h + 0.06],
+      [r - 0.02, h + 0.07],
+      [r - 0.08, h],
+      [r - 0.07, h - 0.12],
+    )
+  else
+    pts.push(
+      [r + 0.06, h - 0.03],
+      [r - 0.08, h + 0.02],
+      [r - 0.3, h + 0.1],
+      [r - 0.45, h + 0.06],
+      [r - 0.5, h - 0.08],
+      [0, h - 0.08],
+    )
+  return pts
+}
+
+// ---------- tekstur prosedural (tanpa file gambar) ----------
+let seed = 7
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+function canvasTex(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void) {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  draw(c.getContext('2d')!, size)
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+function speckle(base: string, dots: string[], n: number, r: [number, number]) {
+  return canvasTex(256, (g, s) => {
+    g.fillStyle = base
+    g.fillRect(0, 0, s, s)
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = dots[Math.floor(rand() * dots.length)]
+      g.beginPath()
+      g.ellipse(
+        rand() * s,
+        rand() * s,
+        r[0] + rand() * (r[1] - r[0]),
+        r[0] + rand() * (r[1] - r[0]) * 0.6,
+        rand() * 3,
+        0,
+        Math.PI * 2,
+      )
+      g.fill()
+    }
+  })
+}
+/** Serat acak halus: dipakai kardus dan kayu supaya tidak terlihat rata seperti plastik. */
+function fibers(
+  g: CanvasRenderingContext2D,
+  s: number,
+  n: number,
+  cols: string[],
+  len: number,
+  angle = 0,
+) {
+  for (let i = 0; i < n; i++) {
+    const x = rand() * s,
+      y = rand() * s,
+      l = len * (0.4 + rand())
+    const a = angle + (rand() - 0.5) * 0.9
+    g.strokeStyle = cols[Math.floor(rand() * cols.length)]
+    g.lineWidth = 0.6 + rand() * 0.9
+    g.beginPath()
+    g.moveTo(x, y)
+    g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l)
+    g.stroke()
+  }
+}
+const TEX = {
+  // tali: tiga pilinan dengan bayangan di sela, plus serat yang mencuat
+  rope: canvasTex(128, (g, s) => {
+    g.fillStyle = '#efe7d6'
+    g.fillRect(0, 0, s, s)
+    for (let i = -s; i < 2 * s; i += s / 4) {
+      const grad = g.createLinearGradient(i, 0, i + s / 4, 0)
+      grad.addColorStop(0, 'rgba(60,40,20,.38)')
+      grad.addColorStop(0.35, 'rgba(255,255,255,.18)')
+      grad.addColorStop(0.7, 'rgba(60,40,20,.05)')
+      grad.addColorStop(1, 'rgba(60,40,20,.38)')
+      g.save()
+      g.translate(i, 0)
+      g.transform(1, 0, 0.9, 1, 0, 0)
+      g.fillStyle = grad
+      g.fillRect(0, 0, s / 4, s)
+      g.restore()
+    }
+    fibers(g, s, 260, ['rgba(80,60,30,.35)', 'rgba(255,250,235,.45)'], 6, 0.9)
+  }),
+  kraft: canvasTex(512, (g, s) => {
+    g.fillStyle = '#b88a5a'
+    g.fillRect(0, 0, s, s)
+    for (let i = 0; i < 40; i++) {
+      g.fillStyle = `rgba(${rand() > 0.5 ? '90,60,30' : '230,200,160'},${0.03 + rand() * 0.05})`
+      g.beginPath()
+      g.ellipse(rand() * s, rand() * s, 20 + rand() * 70, 10 + rand() * 40, rand() * 3, 0, Math.PI * 2)
+      g.fill()
+    }
+    fibers(g, s, 2600, ['rgba(110,75,40,.28)', 'rgba(220,185,140,.3)', 'rgba(70,45,20,.2)'], 7)
+  }),
+  tin: canvasTex(512, (g, s) => {
+    g.fillStyle = '#c8cbcf'
+    g.fillRect(0, 0, s, s)
+    for (let y = 0; y < s; y += 1) {
+      g.fillStyle = `rgba(${rand() > 0.5 ? '255,255,255' : '60,65,70'},${rand() * 0.08})`
+      g.fillRect(0, y, s, 1)
+    }
+  }),
+  carton: canvasTex(256, (g, s) => {
+    g.fillStyle = '#f4f2ec'
+    g.fillRect(0, 0, s, s)
+    g.fillStyle = '#3b6fb6'
+    g.fillRect(0, s * 0.55, s, s * 0.3)
+    g.fillStyle = '#f4f2ec'
+    for (let i = 0; i < 5; i++) g.fillRect(0, s * (0.6 + i * 0.05), s, 2)
+    g.fillStyle = '#e8b33c'
+    g.beginPath()
+    g.arc(s * 0.3, s * 0.38, s * 0.1, 0, Math.PI * 2)
+    g.fill()
+  }),
+  wood: canvasTex(1024, (g, s) => {
+    g.fillStyle = '#9a6b43'
+    g.fillRect(0, 0, s, s)
+    const plank = s / 4
+    for (let p = 0; p < 4; p++) {
+      g.fillStyle = `rgba(${rand() > 0.5 ? '70,40,15' : '240,200,150'},${0.04 + rand() * 0.06})`
+      g.fillRect(0, p * plank, s, plank)
+      for (let k = 0; k < 26; k++) {
+        const y0 = p * plank + rand() * plank,
+          amp = 2 + rand() * 6,
+          fr = 0.004 + rand() * 0.01
+        g.strokeStyle = `rgba(70,40,15,${0.14 + rand() * 0.2})`
+        g.lineWidth = 0.6 + rand() * 1.6
+        g.beginPath()
+        for (let x = 0; x <= s; x += 8) g.lineTo(x, y0 + Math.sin(x * fr + k) * amp)
+        g.stroke()
+      }
+      g.fillStyle = 'rgba(40,22,8,.45)'
+      g.fillRect(0, p * plank, s, 2)
+    }
+  }),
+  soil: speckle('#4a3324', ['#3a281c', '#5e4330', '#6b4d36', '#2e2018'], 900, [1, 3]),
+  sand: speckle('#d6bf8f', ['#c9ae79', '#e3d0a6', '#b89c68'], 1400, [0.6, 1.6]),
+  seeds: speckle('#c9a25e', ['#8a6a3a', '#2b2219', '#e3c88a', '#a7854a'], 700, [2, 4]),
+  plastic: canvasTex(256, (g, s) => {
+    const cols = ['#d94b4b', '#3f73c4', '#f0f0f0', '#2f2f2f', '#e3c443', '#4aa35a', '#e08bb2', '#7a7a7a']
+    let y = 0
+    while (y < s) {
+      const h = 3 + rand() * 12
+      g.fillStyle = cols[Math.floor(rand() * cols.length)]
+      g.fillRect(0, y, s, h + 1)
+      y += h
+    }
+    for (let i = 0; i < 400; i++) {
+      g.fillStyle = cols[Math.floor(rand() * cols.length)]
+      g.fillRect(rand() * s, rand() * s, 6 + rand() * 18, 1 + rand() * 3)
+    }
+  }),
+}
+
+// ---------- helper geometri ----------
+function polyCurve(pts: THREE.Vector3[], closed = false) {
+  const cp = new THREE.CurvePath<THREE.Vector3>()
+  const all = closed ? [...pts, pts[0]] : pts
+  for (let i = 0; i < all.length - 1; i++) cp.add(new THREE.LineCurve3(all[i], all[i + 1]))
+  return cp
+}
+function circlePts(c: THREE.Vector3, r: number, n = 64, rz = r) {
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2 + Math.PI / 2
+    return V(c.x + Math.cos(a) * r, c.y, c.z + Math.sin(a) * rz)
+  })
+}
+function rectPts(c: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3) {
+  return [
+    c.clone().add(a).add(b),
+    c.clone().add(a).sub(b),
+    c.clone().sub(a).sub(b),
+    c.clone().sub(a).add(b),
+  ]
+}
+function dashed(pts: THREE.Vector3[], color: string, closed = true) {
+  const g = new THREE.BufferGeometry().setFromPoints(closed ? [...pts, pts[0]] : pts)
+  const l = new THREE.Line(
+    g,
+    new THREE.LineDashedMaterial({
+      color,
+      dashSize: 0.7,
+      gapSize: 0.45,
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+    }),
+  )
+  l.computeLineDistances()
+  l.renderOrder = 5
+  return l
+}
+/** Tabung yang "tumbuh" (drawRange) sepanjang kurva. */
+function growable(geo: THREE.TubeGeometry) {
+  const total = geo.index!.count
+  geo.setDrawRange(0, 0)
+  // setter: ikut ter-update walau timeline digeser dengan seek (callback onUpdate tidak dipanggil saat seek)
+  let v = 0
+  const apply = () => geo.setDrawRange(0, Math.floor((v * total) / 6) * 6)
+  const p = {
+    get t() {
+      return v
+    },
+    set t(x: number) {
+      v = x
+      apply()
+    },
+  }
+  return { p, apply }
+}
+function hull2(pts: [number, number][]) {
+  const s = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const cross = (o: number[], a: number[], b: number[]) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const lo: [number, number][] = [],
+    up: [number, number][] = []
+  for (const p of s) {
+    while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop()
+    lo.push(p)
+  }
+  for (const p of s.reverse()) {
+    while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop()
+    up.push(p)
+  }
+  return lo.slice(0, -1).concat(up.slice(0, -1))
+}
+function resampleLoop(poly: [number, number][], n: number) {
+  const segs = poly.map((p, i) => {
+    const q = poly[(i + 1) % poly.length]
+    return Math.hypot(q[0] - p[0], q[1] - p[1])
+  })
+  const total = segs.reduce((a, b) => a + b, 0)
+  const out: [number, number][] = []
+  let si = 0,
+    acc = 0
+  for (let k = 0; k < n; k++) {
+    const d = (k / n) * total
+    while (acc + segs[si] < d) {
+      acc += segs[si]
+      si++
+    }
+    const f = (d - acc) / (segs[si] || 1)
+    const p = poly[si],
+      q = poly[(si + 1) % poly.length]
+    out.push([p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f])
+  }
+  let best = 0
+  out.forEach((p, i) => {
+    if (p[1] > out[best][1]) best = i
+  })
+  return out.slice(best).concat(out.slice(0, best))
+}
+
+const WARNA: Record<string, string> = {
+  merah: '#cf4a43',
+  biru: '#3d7cc9',
+  hijau: '#4f9d5b',
+  kuning: '#e8c547',
+  putih: '#f1efe9',
+  hitam: '#2e2e2e',
+  pink: '#e58fb2',
+  ungu: '#8b6bbf',
+  oranye: '#e8893c',
+  coklat: '#8a5a3b',
+  abu: '#8e9399',
+  tosca: '#3fb4a5',
+  krem: '#e9dcc0',
+  red: '#cf4a43',
+  blue: '#3d7cc9',
+  green: '#4f9d5b',
+  yellow: '#e8c547',
+  white: '#f1efe9',
+  black: '#2e2e2e',
+  purple: '#8b6bbf',
+  orange: '#e8893c',
+  brown: '#8a5a3b',
+  grey: '#8e9399',
+  gray: '#8e9399',
+  teal: '#3fb4a5',
+  cream: '#e9dcc0',
+}
+const warnaDari = (s?: string) => {
+  const k = Object.keys(WARNA).find((w) => (s ?? '').toLowerCase().includes(w))
+  return new THREE.Color(k ? WARNA[k] : '#d9825b')
+}
+
+// ---------- model alat ----------
+function steel() {
+  return new THREE.MeshStandardMaterial({ color: '#d4d6d8', metalness: 0.85, roughness: 0.3 })
+}
+function makeCutter() {
+  const g = new THREE.Group()
+  const sh = new THREE.Shape()
+  sh.moveTo(0, -0.9)
+  sh.lineTo(-1.1, 1.3)
+  sh.lineTo(0.5, 1.3)
+  sh.lineTo(0.5, -0.25)
+  sh.closePath()
+  const blade = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }),
+    steel(),
+  )
+  blade.rotation.y = -Math.PI / 2
+  const handle = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 7, 1.7),
+    new THREE.MeshStandardMaterial({ color: '#f2b705', roughness: 0.5 }),
+  )
+  handle.position.set(0, 4.8, -0.25)
+  const slider = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 1.4, 0.5),
+    new THREE.MeshStandardMaterial({ color: '#555', roughness: 0.6 }),
+  )
+  slider.position.set(0.55, 2.6, -0.25)
+  g.add(blade, handle, slider)
+  return g
+}
+function makeNail() {
+  const g = new THREE.Group()
+  const m = steel()
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.35, 10), m)
+  tip.rotation.x = Math.PI
+  tip.position.y = 0.175
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 4.4, 10), m)
+  shaft.position.y = 0.35 + 2.2
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.12, 20), m)
+  head.position.y = 4.8
+  g.add(tip, shaft, head)
+  return g
+}
+function makeGun() {
+  const g = new THREE.Group()
+  const nozzle = new THREE.Mesh(
+    new THREE.ConeGeometry(0.24, 1, 16),
+    new THREE.MeshStandardMaterial({ color: '#b08d57', metalness: 0.8, roughness: 0.35 }),
+  )
+  nozzle.rotation.x = Math.PI
+  nozzle.position.y = 0.5
+  const blue = new THREE.MeshStandardMaterial({ color: '#3d6fd6', roughness: 0.45 })
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 4.2, 20), blue)
+  barrel.position.y = 3.1
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.2, 1.3), blue)
+  handle.position.set(1.9, 4.3, 0)
+  handle.rotation.z = 0.35
+  const trigger = new THREE.Mesh(
+    new THREE.BoxGeometry(0.35, 0.9, 0.45),
+    new THREE.MeshStandardMaterial({ color: '#222' }),
+  )
+  trigger.position.set(0.95, 3.3, 0)
+  const stick = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.45, 0.45, 2.4, 16),
+    new THREE.MeshStandardMaterial({
+      color: '#f4f1e4',
+      transparent: true,
+      opacity: 0.8,
+      roughness: 0.2,
+    }),
+  )
+  stick.position.y = 6.3
+  g.add(nozzle, barrel, handle, trigger, stick)
+  return g
+}
+function makeBrush() {
+  const g = new THREE.Group()
+  const bristle = new THREE.Mesh(
+    new THREE.BoxGeometry(2.4, 1.6, 0.5),
+    new THREE.MeshStandardMaterial({ color: '#3a2e24', roughness: 0.9 }),
+  )
+  bristle.position.y = 0.8
+  const ferrule = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.9, 0.7), steel())
+  ferrule.position.y = 2
+  const handle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.35, 0.45, 7, 12),
+    new THREE.MeshStandardMaterial({ color: '#c58b4f', roughness: 0.6 }),
+  )
+  handle.position.y = 5.9
+  g.add(bristle, ferrule, handle)
+  return g
+}
+/** Orientasikan alat: sumbu y alat = arah keluar, sumbu z = arah gerak. */
+function orient(obj: THREE.Object3D, travel: THREE.Vector3, outward: THREE.Vector3, lean = 0) {
+  const z = travel.clone().normalize()
+  const y = outward.clone().addScaledVector(z, -outward.dot(z))
+  if (y.lengthSq() < 1e-6) y.copy(UP)
+  y.normalize()
+  const x = y.clone().cross(z).normalize()
+  obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
+  if (lean) obj.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), lean))
+}
+
+// ---------- engine ----------
+export function createEngine(canvas: HTMLCanvasElement) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+  renderer.localClippingEnabled = true
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  const scene = new THREE.Scene()
+  scene.background = THEME.background ? new THREE.Color(THEME.background) : null
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 2000)
+  camera.position.set(60, 50, 90)
+  const controls = new OrbitControls(camera, canvas)
+  controls.enableDamping = true
+
+  const sun = new THREE.DirectionalLight(THEME.light.sun, THEME.light.sunIntensity)
+  sun.position.set(40, 90, 60)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 300 })
+  sun.shadow.bias = -0.0005
+  scene.add(sun, new THREE.HemisphereLight(THEME.light.sky, THEME.light.ground, THEME.light.hemi))
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(600, 600),
+    new THREE.ShadowMaterial({ color: THEME.shadow.color, opacity: THEME.shadow.opacity }),
+  )
+  floor.rotation.x = -Math.PI / 2
+  floor.receiveShadow = true
+  scene.add(floor)
+  // objek latar khusus mode clay (grid, sumbu) dan khusus mode realistis (meja kayu)
+  const clayEnv: THREE.Object3D[] = []
+  if (THEME.grid) {
+    const grid = new THREE.GridHelper(600, 120, THEME.grid.major, THEME.grid.minor)
+    grid.position.y = 0.01
+    scene.add(grid)
+    clayEnv.push(grid)
+    if (THEME.grid.axes) {
+      const axis = (a: THREE.Vector3, b: THREE.Vector3, c: string) => {
+        const l = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([a, b]),
+          new THREE.LineBasicMaterial({ color: c }),
+        )
+        scene.add(l)
+        clayEnv.push(l)
+      }
+      axis(V(-300, 0.03, 0), V(300, 0.03, 0), '#8a3a3a')
+      axis(V(0, 0.03, -300), V(0, 0.03, 300), '#557d2b')
+    }
+  }
+  TEX.wood.repeat.set(8, 8)
+  TEX.wood.anisotropy = 8
+  const table = new THREE.Mesh(
+    new THREE.PlaneGeometry(600, 600),
+    new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.62, envMapIntensity: 0.6 }),
+  )
+  table.rotation.x = -Math.PI / 2
+  table.position.y = -0.02
+  table.receiveShadow = true
+  table.visible = false
+  scene.add(table)
+  const REAL_BG = new THREE.Color('#d9d1c3')
+  const CLAY_BG = THEME.background ? new THREE.Color(THEME.background) : null
+
+  let root = new THREE.Group()
+  scene.add(root)
+  let parts = new Map<string, Part>()
+  let tl = gsap.timeline({ paused: true })
+  let labels: number[] = []
+  let tags: Tag[] = []
+  let shading: 'clay' | 'real' = 'clay'
+  let ropeTop: THREE.Vector3 | null = null
+  const camDir = V(0.85, 0.7, 1.35).normalize()
+  const get = (id: string) => parts.get(id)
+  const visibleParts = () => [...parts.values()].filter((p) => !p.hidden)
+
+  // ----- material bergantian clay / asli -----
+  function dual(mesh: THREE.Mesh, clay: THREE.Material, real: THREE.Material) {
+    mesh.userData.mats = { clay, real }
+    mesh.material = shading === 'clay' ? clay : real
+    mesh.castShadow = true
+    return mesh
+  }
+  function ropeMats(len: number) {
+    const mk = (color: string) => {
+      const map = TEX.rope.clone()
+      map.needsUpdate = true
+      map.repeat.set(Math.max(1, len / 0.8), 1)
+      return new THREE.MeshStandardMaterial({ color, map, roughness: 0.85 })
+    }
+    return { clay: mk('#d8d1c1'), real: mk(MATERIAL_BY_ID.tali_rafia.warnaAsli) }
+  }
+  function ropeTube(pts: THREE.Vector3[], closed = false, smooth = false) {
+    const curve: THREE.Curve<THREE.Vector3> = smooth
+      ? new THREE.CatmullRomCurve3(pts, closed, 'centripetal')
+      : polyCurve(pts, closed)
+    const len = curve.getLength()
+    const geo = new THREE.TubeGeometry(
+      curve,
+      Math.min(1600, Math.max(48, Math.round(len * 5))),
+      ROPE_R,
+      8,
+      closed && smooth,
+    )
+    const m = ropeMats(len)
+    const mesh = dual(new THREE.Mesh(geo), m.clay, m.real)
+    return { mesh, curve, ...growable(geo) }
+  }
+
+  // ----- pembuatan bagian -----
+  function geomFor(m: Material, s: Size, t: number, open: boolean): THREE.BufferGeometry {
+    switch (m.shape) {
+      case 'lathe': {
+        const prof = DETAIL[m.id] ?? PROFILE[m.id] ?? PROFILE.botol_plastik
+        const g = new THREE.LatheGeometry(
+          prof.map(([r, y]) => new THREE.Vector2(Math.max((r * s.w) / 2, 0.01), y * s.h)),
+          96,
+        )
+        if (m.id === 'botol_plastik') {
+          // kaki botol (petaloid): lima kaki di dasar, lembah di antaranya sedikit naik
+          const zone = 0.07 * s.h
+          return shapeLathe(g, (rad, y, a) => {
+            if (y > zone) return [rad, y]
+            const k = 1 - y / zone,
+              valley = 0.5 - 0.5 * Math.cos(5 * a)
+            return [
+              rad * (1 - 0.1 * valley * k),
+              y + valley * k * 0.02 * s.h * Math.min(1, rad / (s.w * 0.3)),
+            ]
+          })
+        }
+        if (m.id === 'gelas_plastik')
+          return shapeLathe(g, (rad, y, a) =>
+            y < 0.35 * s.h && y > 0.02 * s.h
+              ? [rad * (1 - 0.012 * (0.5 + 0.5 * Math.cos(28 * a))), y]
+              : [rad, y],
+          )
+        return g
+      }
+      case 'box': {
+        if (m.id !== 'kardus_box') {
+          const g = new THREE.BoxGeometry(s.w, s.h, s.d)
+          g.translate(0, s.h / 2, 0)
+          return g
+        }
+        // kardus: dinding tipis + alas, tanpa tutup (tutupnya = flap)
+        const wall = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+          const g = new THREE.BoxGeometry(w, h, d)
+          g.translate(x, y, z)
+          return g
+        }
+        return mergeGeometries([
+          wall(s.w, s.h, t, 0, s.h / 2, s.d / 2 - t / 2),
+          wall(s.w, s.h, t, 0, s.h / 2, -s.d / 2 + t / 2),
+          wall(t, s.h, s.d - 2 * t, -s.w / 2 + t / 2, s.h / 2, 0),
+          wall(t, s.h, s.d - 2 * t, s.w / 2 - t / 2, s.h / 2, 0),
+          wall(s.w - 2 * t, t, s.d - 2 * t, 0, t / 2, 0),
+        ])
+      }
+      case 'sheet': {
+        const g = new THREE.BoxGeometry(s.w, s.h, s.d)
+        g.translate(0, s.h / 2, 0)
+        return g
+      }
+      case 'cylinder': {
+        const g = new THREE.LatheGeometry(
+          tinProfile(s.w / 2, s.h, open).map(([r, y]) => new THREE.Vector2(Math.max(r, 0.01), y)),
+          96,
+        )
+        g.computeVertexNormals()
+        return g
+      }
+      case 'disc': {
+        // tutup botol: atas sedikit membulat, sisi bergerigi, bagian dalam berongga
+        const r = s.w / 2,
+          h = s.h
+        const prof: [number, number][] = [
+          [0.01, h],
+          [r - 0.18, h],
+          [r - 0.04, h - 0.06],
+          [r, h - 0.18],
+          [r, 0.1],
+          [r - 0.06, 0],
+          [r - 0.16, 0],
+          [r - 0.16, h - 0.16],
+          [0.01, h - 0.16],
+        ]
+        const g = new THREE.LatheGeometry(
+          prof.map(([a, b]) => new THREE.Vector2(a, b)),
+          120,
+        )
+        return shapeLathe(g, (rad, y, a) =>
+          rad > r * 0.97 && y > 0.12 && y < h - 0.2
+            ? [rad * (1 - 0.035 * Math.max(0, Math.sin(30 * a))), y]
+            : [rad, y],
+        )
+      }
+      case 'rope': {
+        const pts = Array.from({ length: 220 }, (_, i) => {
+          const a = (i / 220) * Math.PI * 10
+          const r = 3.2 + (i / 220) * 1.4
+          return V(Math.cos(a) * r, ROPE_R + (i / 220) * 1.2, Math.sin(a) * r)
+        })
+        return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 440, ROPE_R, 8)
+      }
+    }
+  }
+
+  function addFlaps(p: Part, open: boolean) {
+    const { w, h, d } = p.size
+    const t = p.t,
+      L = d / 2
+    for (const sx of [-1, 1]) {
+      const pivot = new THREE.Group()
+      pivot.position.set(sx * (w / 2 - t / 2), h, 0)
+      const mesh = dual(new THREE.Mesh(new THREE.BoxGeometry(t, L, d - 2 * t)), p.clay, p.real)
+      mesh.position.y = L / 2
+      pivot.add(mesh)
+      p.group.add(pivot)
+      const f: Flap = {
+        pivot,
+        mesh,
+        kind: 'dalam',
+        axis: 'z',
+        closed: (sx * Math.PI) / 2,
+        open: -sx * 0.28,
+        hinge: [V(sx * (w / 2 - t), h, -d / 2 + t), V(sx * (w / 2 - t), h, d / 2 - t)],
+      }
+      pivot.rotation.z = open ? f.open : f.closed
+      p.flaps.push(f)
+    }
+    for (const sz of [1, -1]) {
+      const pivot = new THREE.Group()
+      pivot.position.set(0, h, sz * (d / 2 - t / 2))
+      const mesh = dual(new THREE.Mesh(new THREE.BoxGeometry(w, L, t)), p.clay, p.real)
+      mesh.position.set(0, L / 2, sz * t)
+      pivot.add(mesh)
+      p.group.add(pivot)
+      const f: Flap = {
+        pivot,
+        mesh,
+        kind: 'luar',
+        axis: 'x',
+        closed: (-sz * Math.PI) / 2,
+        open: sz * 0.28,
+        hinge: [V(-w / 2, h, sz * (d / 2 - t)), V(w / 2, h, sz * (d / 2 - t))],
+      }
+      pivot.rotation.x = open ? f.open : f.closed
+      p.flaps.push(f)
+    }
+    p.flapState = open ? 'buka' : 'semua'
+  }
+
+  function makePart(id: string, matId: string, ukuran: string, flapsOpen: boolean): Part {
+    const mat = MATERIAL_BY_ID[matId] as Material
+    const s0 = mat.ukuran[ukuran]
+    const size: Size = mat.shape === 'rope' ? { w: 9.5, h: 1.8, d: 9.5 } : { w: s0.w, h: s0.h, d: s0.d }
+    const t = s0.tebal ?? (mat.shape === 'box' ? 0.4 : 0.3)
+    const world = new THREE.Plane(V(0, -1, 0), 1e4)
+    const glassy = ['botol_plastik', 'gelas_plastik', 'toples_kaca'].includes(mat.id)
+    const clay = new THREE.MeshStandardMaterial({
+      color: mat.warnaClay,
+      roughness: 0.72,
+      envMapIntensity: 0.6,
+      side: THREE.DoubleSide,
+      clippingPlanes: [world],
+      transparent: glassy,
+      opacity: glassy ? 0.5 : 1,
+      depthWrite: !glassy,
+    })
+    // mode realistis: plastik/kaca mengkilap bening, kaleng logam disikat, kardus bertekstur serat
+    const real = new THREE.MeshPhysicalMaterial({
+      color: mat.warnaAsli,
+      roughness: glassy ? 0.06 : 0.82,
+      metalness: 0,
+      clearcoat: glassy ? 1 : 0,
+      clearcoatRoughness: 0.08,
+      transparent: glassy,
+      opacity: glassy ? (mat.id === 'toples_kaca' ? 0.34 : 0.32) : 1,
+      envMapIntensity: glassy ? 1.6 : 0.8,
+      sheen: glassy ? 0 : 0.2,
+      depthWrite: !glassy,
+      side: THREE.DoubleSide,
+      clippingPlanes: [world],
+    })
+    if (mat.id === 'kaleng')
+      Object.assign(real, {
+        map: TEX.tin,
+        metalness: 0.92,
+        roughness: 0.34,
+        color: new THREE.Color('#ffffff'),
+      })
+    if (mat.id === 'kardus_box' || mat.id === 'lembar_kardus')
+      Object.assign(real, { map: TEX.kraft, color: new THREE.Color('#ffffff'), roughness: 0.9 })
+    if (mat.id === 'karton_susu')
+      Object.assign(real, { map: TEX.carton, color: new THREE.Color('#ffffff'), roughness: 0.55 })
+    if (mat.id === 'tutup_botol') Object.assign(real, { roughness: 0.38, clearcoat: 0.3 })
+    if (mat.shape === 'rope') {
+      clay.color.set('#d8d1c1')
+      clay.map = real.map = TEX.rope
+    }
+    const open = !!s0.terbuka
+    const mesh = dual(new THREE.Mesh(geomFor(mat, size, t, open)), clay, real)
+    const group = new THREE.Group()
+    group.add(mesh)
+    root.add(group)
+    const p: Part = {
+      id,
+      mat,
+      group,
+      mesh,
+      size,
+      h0: size.h,
+      t,
+      plan: V(),
+      standing: '',
+      hidden: false,
+      roundNow: ['lathe', 'cylinder', 'disc'].includes(mat.shape),
+      isRope: mat.shape === 'rope',
+      open,
+      flaps: [],
+      flapState: '',
+      cut: { n: V(0, -1, 0), c: 1e4, on: 0, world },
+      holes: [],
+      fill: mat.shape === 'box' ? t : 0.05,
+      clay,
+      real,
+    }
+    if (mat.id === 'kardus_box') addFlaps(p, flapsOpen)
+    return p
+  }
+
+  const round = (p: Part) => p.roundNow
+  /** Radius luar wadah bulat pada ketinggian lokal y. */
+  function radiusAt(p: Part, y: number) {
+    const prof = PROFILE[p.mat.id]
+    if (!prof || p.mat.shape !== 'lathe') return p.size.w / 2
+    const v = THREE.MathUtils.clamp(y / p.h0, 0, 1)
+    for (let i = 0; i < prof.length - 1; i++) {
+      const [r0, y0] = prof[i],
+        [r1, y1] = prof[i + 1]
+      if (y1 > y0 && v >= y0 && v <= y1)
+        return ((r0 + ((v - y0) / (y1 - y0)) * (r1 - r0)) * p.size.w) / 2
+    }
+    return (prof[prof.length - 1][0] * p.size.w) / 2
+  }
+  /** Permukaan atas lokal (memperhitungkan flap yang tertutup dan bibir kaleng). */
+  function topY(p: Part) {
+    if (p.mat.id === 'kardus_box')
+      return p.size.h + (p.flapState === 'semua' ? 1.5 * p.t : p.flapState === 'dalam' ? 0.5 * p.t : 0)
+    if (p.mat.shape === 'cylinder' && p.open) return p.size.h + 0.1
+    return p.size.h
+  }
+  function anchorLocal(p: Part, anchorId: string) {
+    const a = p.mat.anchors.find((x) => x.id === anchorId) ?? p.mat.anchors[0]
+    const s = p.size
+    const pos = V((a.pos[0] - 0.5) * s.w, a.pos[1] * s.h, (a.pos[2] - 0.5) * s.d)
+    const n = V(...a.normal).normalize()
+    if (n.y > 0.5 && a.pos[1] > 0.99) pos.y = topY(p)
+    if (round(p) && Math.abs(n.y) < 0.5) {
+      const dir = V(n.x, 0, n.z).normalize()
+      const r = radiusAt(p, pos.y)
+      pos.x = dir.x * r
+      pos.z = dir.z * r
+    }
+    return { pos, n, label: a.label }
+  }
+  function extents(p: Part) {
+    const s = p.size
+    if (p.standing === 'x')
+      return {
+        hx: s.h / 2,
+        hz: s.w / 2,
+        y0: p.plan.y - s.d / 2,
+        hh: s.d,
+        cx: p.plan.x + s.h / 2,
+        cz: p.plan.z,
+      }
+    if (p.standing === 'z')
+      return {
+        hx: s.w / 2,
+        hz: s.h / 2,
+        y0: p.plan.y - s.d / 2,
+        hh: s.d,
+        cx: p.plan.x,
+        cz: p.plan.z + s.h / 2,
+      }
+    return { hx: s.w / 2, hz: s.d / 2, y0: p.plan.y, hh: topY(p), cx: p.plan.x, cz: p.plan.z }
+  }
+  function planBox(ids: string[]) {
+    const b = new THREE.Box3()
+    for (const id of ids) {
+      const p = get(id)
+      if (!p || p.hidden) continue
+      const e = extents(p)
+      b.expandByPoint(V(e.cx - e.hx, e.y0, e.cz - e.hz))
+      b.expandByPoint(V(e.cx + e.hx, e.y0 + e.hh, e.cz + e.hz))
+    }
+    if (ropeTop && ids.some((id) => get(id)?.isRope)) b.expandByPoint(ropeTop)
+    return b
+  }
+  function outline2D(p: Part, yWorld: number, pad: number): [number, number][] {
+    if (round(p) && !p.standing) {
+      const r = radiusAt(p, yWorld - p.plan.y) + pad
+      return Array.from({ length: 40 }, (_, i) => {
+        const a = (i / 40) * Math.PI * 2
+        return [p.plan.x + Math.cos(a) * r, p.plan.z + Math.sin(a) * r] as [number, number]
+      })
+    }
+    const e = extents(p)
+    const x0 = e.cx - e.hx - pad,
+      x1 = e.cx + e.hx + pad,
+      z0 = e.cz - e.hz - pad,
+      z1 = e.cz + e.hz + pad
+    return [
+      [x0, z0],
+      [x1, z0],
+      [x1, z1],
+      [x0, z1],
+    ]
+  }
+  /** Lintasan tali melilit (spiral) di sekeliling satu atau beberapa bagian, tanpa menembus. */
+  function wrapPath(solids: Part[], y0: number, turns: number) {
+    const N = 72
+    const pts: THREE.Vector3[] = []
+    if (solids.length === 1 && round(solids[0])) {
+      const p = solids[0]
+      for (let i = 0; i <= turns * N; i++) {
+        const a = Math.PI / 2 + (i / N) * Math.PI * 2
+        const y = y0 + (i / N) * PITCH
+        const r = radiusAt(p, y - p.plan.y) + ROPE_R + 0.03
+        pts.push(V(p.plan.x + Math.cos(a) * r, y, p.plan.z + Math.sin(a) * r))
+      }
+      return pts
+    }
+    const ring = resampleLoop(
+      hull2(
+        solids.flatMap((p) => {
+          let o: [number, number][] = []
+          for (let k = 0; k <= turns; k++) o = o.concat(outline2D(p, y0 + k * PITCH, ROPE_R + 0.03))
+          return o
+        }),
+      ),
+      N,
+    )
+    for (let i = 0; i <= turns * N; i++) {
+      const q = ring[i % N]
+      pts.push(V(q[0], y0 + (i / N) * PITCH, q[1]))
+    }
+    return pts
+  }
+
+  // ----- timeline helper -----
+  function camTo(ids: string[], at: number, bias?: THREE.Vector3) {
+    const b = planBox(ids)
+    if (b.isEmpty()) return
+    const c = b.getCenter(V())
+    const r = Math.max(b.getSize(V()).length() / 2, 8)
+    const dist =
+      (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * (camera.aspect < 1 ? 1.6 : 1.25)
+    const dir = camDir.clone()
+    if (bias && bias.lengthSq() > 0.01) {
+      dir.addScaledVector(V(bias.x, 0, bias.z).normalize(), 2.2).normalize()
+      dir.y = Math.max(dir.y, 0.45)
+      dir.normalize()
+    }
+    const pos = c.clone().addScaledVector(dir, dist)
+    tl.to(
+      controls.target,
+      { x: c.x, y: c.y, z: c.z, duration: 1.4, ease: 'sine.inOut', immediateRender: false },
+      at,
+    )
+    tl.to(
+      camera.position,
+      { x: pos.x, y: pos.y, z: pos.z, duration: 1.4, ease: 'sine.inOut', immediateRender: false },
+      at,
+    )
+  }
+  function fadeIn(obj: THREE.Object3D, at: number, dur = 0.3, to = 1) {
+    obj.visible = false
+    tl.set(obj, { visible: true }, at)
+    obj.traverse((o: any) => {
+      if (!o.material) return
+      o.material.transparent = true
+      o.material.opacity = 0
+      tl.to(o.material, { opacity: to, duration: dur, immediateRender: false }, at)
+    })
+  }
+  function fadeOut(obj: THREE.Object3D, at: number, dur = 0.3) {
+    obj.traverse(
+      (o: any) =>
+        o.material && tl.to(o.material, { opacity: 0, duration: dur, immediateRender: false }, at),
+    )
+    tl.set(obj, { visible: false }, at + dur)
+  }
+  /** Muncul tanpa efek membal: tumbuh pelan dari `from` ke ukuran asli. */
+  function popIn(obj: THREE.Object3D, at: number, dur = 0.45, from = 0.001) {
+    obj.scale.setScalar(from)
+    obj.visible = false
+    tl.set(obj, { visible: true }, at)
+    tl.to(obj.scale, { x: 1, y: 1, z: 1, duration: dur, ease: 'power2.out', immediateRender: false }, at)
+  }
+  /** Simpul ditarik kencang: mulai sedikit longgar (lebih besar), lalu mengencang. */
+  function tighten(obj: THREE.Object3D, at: number) {
+    obj.scale.setScalar(1.35)
+    obj.visible = false
+    tl.set(obj, { visible: true }, at)
+    tl.to(
+      obj.scale,
+      { x: 1, y: 1, z: 1, duration: 0.55, ease: 'power3.out', immediateRender: false },
+      at,
+    )
+  }
+  /** Tanaman tumbuh dari media: naik dari bawah, daun melebar belakangan. */
+  function grow(obj: THREE.Object3D, at: number) {
+    obj.scale.set(0.5, 0.05, 0.5)
+    obj.visible = false
+    tl.set(obj, { visible: true }, at)
+    tl.to(obj.scale, { y: 1, duration: 0.9, ease: 'power2.out', immediateRender: false }, at)
+    tl.to(obj.scale, { x: 1, z: 1, duration: 1.1, ease: 'sine.out', immediateRender: false }, at + 0.15)
+  }
+  function addTag(
+    step: number,
+    text: string,
+    parent: THREE.Object3D,
+    pos: THREE.Vector3,
+    kind: Tag['kind'],
+  ) {
+    const o = new THREE.Object3D()
+    o.position.copy(pos)
+    parent.add(o)
+    tags.push({ step, text, obj: o, kind })
+  }
+  /** Jalankan alat sepanjang kurva (lokal terhadap parent). */
+  function runTool(
+    tool: THREE.Object3D,
+    parent: THREE.Object3D,
+    curve: THREE.Curve<THREE.Vector3>,
+    outward: (pt: THREE.Vector3) => THREE.Vector3,
+    at: number,
+    dur: number,
+    lean = -0.4,
+    onUpdate?: (u: number) => void,
+  ) {
+    parent.add(tool)
+    let uu = 0
+    const pr = {
+      get u() {
+        return uu
+      },
+      set u(x: number) {
+        uu = x
+        place()
+      },
+    }
+    const place = () => {
+      const u = THREE.MathUtils.clamp(uu, 0, 1)
+      const pt = curve.getPointAt(u)
+      tool.position.copy(pt)
+      orient(tool, curve.getTangentAt(Math.min(u, 0.999)), outward(pt), lean)
+      onUpdate?.(u)
+    }
+    place()
+    fadeIn(tool, at - 0.25, 0.2)
+    tl.to(pr, { u: 1, duration: dur, ease: 'none', immediateRender: false }, at)
+    fadeOut(tool, at + dur, 0.2)
+  }
+  function hideRopeCoils(s: Step, at: number) {
+    for (const id of s.target) {
+      const p = get(id)
+      if (!p || !p.isRope || p.hidden) continue
+      p.hidden = true
+      tl.to(p.group.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.35, immediateRender: false }, at)
+      tl.set(p.group, { visible: false }, at + 0.35)
+    }
+  }
+
+  // ----- pemindahan bagian (tanpa saling tembus) -----
+  const STAND_X = new THREE.Euler().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)),
+  )
+  const STAND_Z = new THREE.Euler().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(V(1, 0, 0), V(0, 0, 1), V(0, -1, 0)),
+  )
+  type Move = { p: Part; to: THREE.Vector3; standing: Standing }
+  function doMoves(moves: Move[], t: number) {
+    let tt = t
+    for (const m of moves) {
+      const others = visibleParts().filter((q) => q !== m.p)
+      const obstacle = others.length ? planBox(others.map((q) => q.id)).max.y : 0
+      const offset = m.standing ? m.p.size.d / 2 : 0
+      const lift = Math.max(obstacle + 2.5 + offset, m.p.plan.y + 2, m.to.y + 2)
+      const from = m.p.plan.clone()
+      const dist = Math.hypot(m.to.x - from.x, m.to.z - from.z)
+      const D = THREE.MathUtils.clamp(0.9 + dist / 60, 1.1, 1.8) // benda jauh dibawa sedikit lebih lama
+      // satu gerakan menyambung seperti diangkat tangan: naik, terbawa melengkung, turun pelan, lalu mantap
+      const pos = m.p.group.position
+      // setter (bukan onUpdate) supaya posisi tetap benar saat timeline di-seek
+      const place = (u: number) => {
+        const up = Math.sin(Math.min(1, u * 1.35) * Math.PI * 0.5) // naik cepat di awal
+        const down = u > 0.72 ? (u - 0.72) / 0.28 : 0
+        const yUp = from.y + (lift - from.y) * up
+        const h = THREE.MathUtils.smoothstep(u, 0.12, 0.86)
+        pos.set(
+          from.x + (m.to.x - from.x) * h,
+          yUp + (m.to.y - yUp) * (down * down * (3 - 2 * down)),
+          from.z + (m.to.z - from.z) * h,
+        )
+      }
+      const arc = {
+        _u: 0,
+        get u() {
+          return this._u
+        },
+        set u(v: number) {
+          this._u = v
+          place(v)
+        },
+      }
+      tl.fromTo(arc, { u: 0 }, { u: 1, duration: D, ease: 'sine.inOut', immediateRender: false }, tt)
+      const rot = m.standing === 'x' ? STAND_X : m.standing === 'z' ? STAND_Z : new THREE.Euler()
+      tl.to(
+        m.p.group.rotation,
+        { x: rot.x, y: rot.y, z: rot.z, duration: D * 0.6, ease: 'sine.inOut', immediateRender: false },
+        tt + D * 0.2,
+      )
+      m.p.plan.copy(m.to)
+      m.p.standing = m.standing
+      tt += D + 0.25
+    }
+    return tt
+  }
+  /** Rencanakan ke mana bagian dipasang (dari step.pasang, atau aturan default untuk lem/gabung). */
+  function planPasang(s: Step): { hostIds: string[]; moves: Move[]; posisi: string } | null {
+    const solid = (id: string) => {
+      const p = get(id)
+      return p && !p.isRope && !p.hidden ? p : undefined
+    }
+    let hostIds: string[] = [],
+      guests: Part[] = [],
+      posisi = 'atas'
+    if (s.pasang) {
+      hostIds = s.pasang.ke ? (Array.isArray(s.pasang.ke) ? s.pasang.ke : [s.pasang.ke]) : []
+      guests = (s.pasang.bagian ?? s.target)
+        .filter((id) => !hostIds.includes(id))
+        .map(solid)
+        .filter(Boolean) as Part[]
+      posisi = s.pasang.posisi
+    } else if (s.aksi === 'lem') {
+      const ps = s.target.map(solid).filter(Boolean) as Part[]
+      const host =
+        ps.find((p) => p.mat.shape === 'box') ??
+        ps.find((p) => p.mat.shape === 'sheet' && (s.lem ?? []).every((g) => g.on !== p.id))
+      if (!host) return null
+      hostIds = [host.id]
+      guests = ps.filter((p) => p !== host)
+      const side = (s.lem ?? []).find((g) => g.on === host.id && /sisi_|depan|belakang/.test(g.anchor))
+      posisi = side ? side.anchor : host.mat.shape === 'box' ? 'dalam' : 'atas'
+    } else if (s.aksi === 'gabung' && s.target.length >= 2) {
+      hostIds = [s.target[1]]
+      guests = [solid(s.target[0])!].filter(Boolean)
+    } else return null
+    if (!guests.length) return null
+
+    const moves: Move[] = []
+    const host = hostIds.length === 1 ? get(hostIds[0]) : undefined
+    const hb = planBox(hostIds)
+    const hc = hb.isEmpty() ? V() : hb.getCenter(V())
+    const isSheet = (p: Part) => p.mat.shape === 'sheet' && !p.roundNow
+    const gap = 0.35
+    if (posisi === 'atas' || posisi === 'tumpuk') {
+      let y = hb.max.y + (s.aksi === 'lem' ? 0.35 : 0) // beri ruang untuk lapisan lem
+      if (posisi === 'tumpuk') {
+        for (const g of guests) {
+          moves.push({ p: g, to: V(hc.x, y, hc.z), standing: '' })
+          y += g.size.h
+        }
+      } else {
+        const total = guests.reduce((a, g) => a + g.size.w, 0) + (guests.length - 1) * gap
+        let x = hc.x - total / 2
+        for (const g of guests) {
+          moves.push({ p: g, to: V(x + g.size.w / 2, y, hc.z), standing: '' })
+          x += g.size.w + gap
+        }
+      }
+    } else if (posisi === 'dalam' && host) {
+      const floorY = host.plan.y + host.t
+      const inner = host.size.w - 2 * host.t
+      const sheets = guests.filter(isSheet),
+        others = guests.filter((g) => !isSheet(g))
+      sheets.forEach((g, i) => {
+        const x = host.plan.x - inner / 2 + ((i + 1) / (sheets.length + 1)) * inner - g.size.h / 2
+        moves.push({ p: g, to: V(x, floorY + g.size.d / 2 + 0.05, host.plan.z), standing: 'x' })
+      })
+      const total = others.reduce((a, g) => a + g.size.w, 0) + (others.length - 1) * gap
+      let x = host.plan.x - total / 2
+      for (const g of others) {
+        moves.push({ p: g, to: V(x + g.size.w / 2, floorY, host.plan.z), standing: '' })
+        x += g.size.w + gap
+      }
+    } else if (/sisi_|depan|belakang/.test(posisi) && host) {
+      const e = extents(host)
+      for (const g of guests) {
+        const y = host.plan.y + (isSheet(g) ? g.size.d / 2 : 0)
+        if (posisi.includes('kiri'))
+          moves.push({
+            p: g,
+            to: isSheet(g)
+              ? V(e.cx - e.hx - g.size.h - 0.25, y, host.plan.z)
+              : V(e.cx - e.hx - g.size.w / 2 - gap, host.plan.y, host.plan.z),
+            standing: isSheet(g) ? 'x' : '',
+          })
+        else if (posisi.includes('kanan'))
+          moves.push({
+            p: g,
+            to: isSheet(g)
+              ? V(e.cx + e.hx + 0.25, y, host.plan.z)
+              : V(e.cx + e.hx + g.size.w / 2 + gap, host.plan.y, host.plan.z),
+            standing: isSheet(g) ? 'x' : '',
+          })
+        else if (posisi === 'depan')
+          moves.push({
+            p: g,
+            to: isSheet(g)
+              ? V(host.plan.x, y, host.plan.z + e.hz + 0.25)
+              : V(host.plan.x, host.plan.y, host.plan.z + e.hz + g.size.d / 2 + gap),
+            standing: isSheet(g) ? 'z' : '',
+          })
+        else
+          moves.push({
+            p: g,
+            to: isSheet(g)
+              ? V(host.plan.x, y, host.plan.z - e.hz - g.size.h - 0.25)
+              : V(host.plan.x, host.plan.y, host.plan.z - e.hz - g.size.d / 2 - gap),
+            standing: isSheet(g) ? 'z' : '',
+          })
+      }
+    } else if (posisi === 'rapat') {
+      const sp = Math.max(...guests.map((g) => g.size.w)) + 0.15
+      const all = planBox(visibleParts().map((p) => p.id))
+      const cx = guests.reduce((a, g) => a + g.plan.x, 0) / guests.length
+      const cz = all.max.z + sp * 2 + 6
+      let spots: [number, number][]
+      if (guests.length === 7)
+        spots = [
+          [0, 0],
+          ...Array.from(
+            { length: 6 },
+            (_, k) =>
+              [Math.cos((k * Math.PI) / 3) * sp, Math.sin((k * Math.PI) / 3) * sp] as [number, number],
+          ),
+        ]
+      else {
+        const cols = Math.ceil(Math.sqrt(guests.length))
+        spots = guests.map((_, i) => [
+          ((i % cols) - (cols - 1) / 2) * sp,
+          (Math.floor(i / cols) - (Math.ceil(guests.length / cols) - 1) / 2) * sp,
+        ])
+      }
+      guests.forEach((g, i) =>
+        moves.push({ p: g, to: V(cx + spots[i][0], 0, cz + spots[i][1]), standing: '' }),
+      )
+    }
+    return { hostIds, moves, posisi }
+  }
+
+  // ----- lubang -----
+  const holeMat = (p: Part) =>
+    new THREE.MeshBasicMaterial({
+      color: '#151515',
+      clippingPlanes: [p.cut.world],
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      side: THREE.DoubleSide,
+    })
+  const markMat = () =>
+    new THREE.MeshBasicMaterial({
+      color: COL.hole,
+      transparent: true,
+      opacity: 0.9,
+    })
+  /** Lubang yang menempel melengkung di dinding wadah bulat. */
+  function holeOnRound(p: Part, ang: number, y: number, dia: number) {
+    const r = radiusAt(p, y) + 0.04
+    const disc = new THREE.CircleGeometry(dia / 2, 28)
+    const pos = disc.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i),
+        v = pos.getY(i)
+      const a = ang - u / r
+      pos.setXYZ(i, Math.cos(a) * r, y + v, Math.sin(a) * r)
+    }
+    disc.computeVertexNormals()
+    const ring = Array.from({ length: 40 }, (_, i) => {
+      const q = (i / 40) * Math.PI * 2
+      const rr = dia / 2 + 0.28
+      const a = ang - (Math.cos(q) * rr) / r
+      return V(Math.cos(a) * (r + 0.05), y + Math.sin(q) * rr, Math.sin(a) * (r + 0.05))
+    })
+    return {
+      disc,
+      ring,
+      center: V(Math.cos(ang) * r, y, Math.sin(ang) * r),
+      n: V(Math.cos(ang), 0, Math.sin(ang)),
+    }
+  }
+  function holeOnFlat(
+    center: THREE.Vector3,
+    n: THREE.Vector3,
+    T: THREE.Vector3,
+    dia: number,
+    slotLen?: number,
+  ) {
+    const B = n.clone().cross(T).normalize()
+    const geo = slotLen ? new THREE.PlaneGeometry(slotLen, dia) : new THREE.CircleGeometry(dia / 2, 28)
+    geo.applyMatrix4(new THREE.Matrix4().makeBasis(T, B, n))
+    geo.translate(center.x + n.x * 0.04, center.y + n.y * 0.04, center.z + n.z * 0.04)
+    const c = center.clone().addScaledVector(n, 0.06)
+    const ring = slotLen
+      ? rectPts(
+          c,
+          T.clone().multiplyScalar(slotLen / 2 + 0.25),
+          B.clone().multiplyScalar(dia / 2 + 0.25),
+        )
+      : Array.from({ length: 40 }, (_, i) => {
+          const q = (i / 40) * Math.PI * 2
+          return c
+            .clone()
+            .addScaledVector(T, Math.cos(q) * (dia / 2 + 0.28))
+            .addScaledVector(B, Math.sin(q) * (dia / 2 + 0.28))
+        })
+    return { disc: geo, ring, center: center.clone(), n: n.clone() }
+  }
+
+  // ----- isi -----
+  function innerLayer(p: Part, y0: number, y1: number) {
+    if (p.mat.shape === 'lathe') {
+      const pts: THREE.Vector2[] = [new THREE.Vector2(0, 0)]
+      for (let i = 0; i <= 14; i++) {
+        const y = y0 + ((y1 - y0) * i) / 14
+        pts.push(new THREE.Vector2(Math.max(radiusAt(p, y) * 0.94 - 0.06, 0.05), y - y0))
+      }
+      pts.push(new THREE.Vector2(0, y1 - y0))
+      return {
+        geo: new THREE.LatheGeometry(pts, 48),
+        rTop: radiusAt(p, y1) * 0.94,
+        box: null as null | [number, number],
+      }
+    }
+    if (round(p)) {
+      const r = p.size.w / 2 - 0.15
+      const g = new THREE.CylinderGeometry(r, r, y1 - y0, 48)
+      g.translate(0, (y1 - y0) / 2, 0)
+      return { geo: g, rTop: r, box: null }
+    }
+    const w = p.size.w - 2 * p.t - 0.1,
+      d = p.size.d - 2 * p.t - 0.1
+    const g = new THREE.BoxGeometry(w, y1 - y0, d)
+    g.translate(0, (y1 - y0) / 2, 0)
+    return { geo: g, rTop: Math.min(w, d) / 2, box: [w, d] as [number, number] }
+  }
+  function makePlant(R: number) {
+    const g = new THREE.Group()
+    const leaf = new THREE.SphereGeometry(1, 14, 10)
+    const rings: [number, number, number, string][] = [
+      [9, 0.32, 1, '#5f8f4e'],
+      [7, 0.75, 0.78, '#6c9f58'],
+      [5, 1.15, 0.55, '#86b86c'],
+      [3, 1.4, 0.35, '#9cc982'],
+    ]
+    rings.forEach(([n, elev, len, color], ri) => {
+      for (let i = 0; i < n; i++) {
+        const L = R * len
+        const pivot = new THREE.Group()
+        pivot.rotation.order = 'YXZ'
+        pivot.rotation.y = (i / n) * Math.PI * 2 + ri * 0.4
+        pivot.rotation.x = -elev
+        const m = new THREE.Mesh(
+          leaf,
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color(color).offsetHSL((rand() - 0.5) * 0.03, 0, (rand() - 0.5) * 0.06),
+            roughness: 0.55,
+          }),
+        )
+        m.scale.set(L * 0.36, L * 0.14, L * 0.62)
+        m.position.z = L * 0.55
+        m.castShadow = true
+        pivot.add(m)
+        g.add(pivot)
+      }
+    })
+    return g
+  }
+  function makePencils(R: number, h: number) {
+    const g = new THREE.Group()
+    const cols = ['#e9c46a', '#d1495b', '#2a9d8f', '#3d5a80', '#f4a261']
+    const L = Math.min(17, h * 1.55)
+    cols.forEach((c, i) => {
+      const a = (i / cols.length) * Math.PI * 2 + 0.3
+      const rr = R * 0.5
+      const pivot = new THREE.Group()
+      pivot.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr)
+      pivot.rotation.set(Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12)
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.36, L, 6),
+        new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }),
+      )
+      shaft.position.y = L / 2
+      const wood = new THREE.Mesh(
+        new THREE.ConeGeometry(0.36, 1.2, 6),
+        new THREE.MeshStandardMaterial({ color: '#e8c9a0', roughness: 0.8 }),
+      )
+      wood.position.y = L + 0.6
+      const lead = new THREE.Mesh(
+        new THREE.ConeGeometry(0.12, 0.4, 8),
+        new THREE.MeshStandardMaterial({ color: '#333' }),
+      )
+      lead.position.y = L + 1.0
+      pivot.add(shaft, wood, lead)
+      g.add(pivot)
+    })
+    return g
+  }
+
+  // ----- library animasi (dibuat tim sekali, dipakai semua resep) -----
+  const ANIM: Record<string, (s: Step, k: number, t: number) => number> = {
+    potong(s, k, t) {
+      let tt = t
+      const pr = s.params as any
+      s.target.forEach((id, i) => {
+        const p = get(id)
+        if (!p) return
+        // --- lembaran dipotong ke ukuran/bentuk tertentu ---
+        if (pr.ukuran && p.mat.shape === 'sheet') {
+          const u = pr.ukuran
+          const y = p.size.h + 0.05
+          const loop = u.bulat
+            ? circlePts(V(0, y, 0), u.w / 2, 64)
+            : rectPts(V(0, y, 0), V(u.w / 2, 0, 0), V(0, 0, u.d / 2))
+          const line = dashed(loop, COL.cut)
+          p.group.add(line)
+          tl.to(line.material, { opacity: 1, duration: 0.3, immediateRender: false }, tt)
+          runTool(makeCutter(), p.group, polyCurve(loop, true), () => UP, tt + 0.5, 1.5)
+          const cutAt = tt + 2.1
+          // sisa lembaran memudar, potongan tetap
+          const scrapMat = p.clay.clone()
+          scrapMat.transparent = true
+          scrapMat.polygonOffset = true
+          scrapMat.polygonOffsetFactor = -1
+          const scrap = new THREE.Mesh(p.mesh.geometry, scrapMat)
+          scrap.visible = false
+          p.group.add(scrap)
+          tl.set(scrap, { visible: true }, cutAt)
+          tl.to(scrapMat, { opacity: 0, duration: 0.6, immediateRender: false }, cutAt)
+          tl.to(scrap.position, { x: p.size.w * 0.15, duration: 0.6, immediateRender: false }, cutAt)
+          tl.set(scrap, { visible: false }, cutAt + 0.6)
+          if (u.bulat) {
+            const disc = dual(
+              new THREE.Mesh(
+                new THREE.CylinderGeometry(u.w / 2, u.w / 2, p.size.h, 48).translate(0, p.size.h / 2, 0),
+              ),
+              p.clay,
+              p.real,
+            )
+            disc.visible = false
+            p.group.add(disc)
+            tl.set(p.mesh, { visible: false }, cutAt)
+            tl.set(disc, { visible: true }, cutAt)
+            p.roundNow = true
+          } else {
+            tl.set(p.mesh.scale, { x: u.w / p.size.w, z: u.d / p.size.d }, cutAt)
+          }
+          tl.to(line.material, { opacity: 0, duration: 0.3, immediateRender: false }, cutAt + 0.4)
+          if (i === 0)
+            addTag(k, u.bulat ? `Circle Ø${u.w} cm` : `Cut ${u.w} × ${u.d} cm`, p.group, loop[0], 'cut')
+          p.size = { ...p.size, w: u.w, d: u.d }
+          tt = cutAt + 0.9
+          return
+        }
+        // --- potong melingkar / miring pada wadah ---
+        const h1 = Math.min(pr.tinggi, p.size.h - 0.3)
+        const h2 = pr.miring ? Math.min(pr.miring.tinggiAkhir, p.size.h - 0.3) : h1
+        const d = p.size.d
+        const nUp = V(0, d, h2 - h1).normalize()
+        const P = V(0, h1, d / 2)
+        p.cut.n.copy(nUp).negate()
+        p.cut.c = nUp.dot(P)
+        const yAt = (z: number) => h1 + ((d / 2 - z) / d) * (h2 - h1)
+        const loop = round(p)
+          ? Array.from({ length: 72 }, (_, j) => {
+              const a = (j / 72) * Math.PI * 2 + Math.PI / 2
+              const z0 = (Math.sin(a) * p.size.w) / 2
+              const y = yAt(z0)
+              const r = radiusAt(p, y) + 0.12
+              return V(Math.cos(a) * r, y, Math.sin(a) * r)
+            })
+          : [
+              V(-p.size.w / 2 - 0.12, yAt(d / 2), d / 2 + 0.12),
+              V(p.size.w / 2 + 0.12, yAt(d / 2), d / 2 + 0.12),
+              V(p.size.w / 2 + 0.12, yAt(-d / 2), -d / 2 - 0.12),
+              V(-p.size.w / 2 - 0.12, yAt(-d / 2), -d / 2 - 0.12),
+            ]
+        const line = dashed(loop, COL.cut)
+        p.group.add(line)
+        tl.to(line.material, { opacity: 1, duration: 0.3, immediateRender: false }, tt)
+        const outward = (pt: THREE.Vector3) =>
+          V(pt.x, 0, pt.z)
+            .normalize()
+            .multiplyScalar(1)
+            .add(V(0, 0.5, 0))
+        runTool(makeCutter(), p.group, polyCurve(loop, true), outward, tt + 0.5, 2)
+        const cutAt = tt + 2.6
+        // bagian atas: salinan dengan bidang potong terbalik, terangkat lalu hilang
+        const topPlane = new THREE.Plane()
+        const tc = p.clay.clone(),
+          tr = p.real.clone()
+        for (const m of [tc, tr]) {
+          m.clippingPlanes = [topPlane]
+          m.transparent = true
+        }
+        const top = new THREE.Group()
+        top.add(dual(new THREE.Mesh(p.mesh.geometry), tc, tr))
+        for (const f of p.flaps) {
+          const pv = new THREE.Group()
+          pv.position.copy(f.pivot.position)
+          const closed = p.flapState === 'semua' || (p.flapState === 'dalam' && f.kind === 'dalam')
+          pv.rotation[f.axis] = closed ? f.closed : f.open
+          const m = dual(new THREE.Mesh(f.mesh.geometry), tc, tr)
+          m.position.copy(f.mesh.position)
+          pv.add(m)
+          top.add(pv)
+        }
+        top.visible = false
+        top.userData.clip = { n: nUp.clone(), c: -nUp.dot(P), plane: topPlane }
+        p.group.add(top)
+        tl.set(p.cut, { on: 1 }, cutAt)
+        tl.set(top, { visible: true }, cutAt)
+        for (const f of p.flaps) tl.set(f.pivot, { visible: false }, cutAt)
+        tl.to(
+          top.position,
+          { y: 5, duration: 0.8, ease: 'power2.out', immediateRender: false },
+          cutAt + 0.1,
+        )
+        tl.to([tc, tr], { opacity: 0, duration: 0.5, immediateRender: false }, cutAt + 0.5)
+        tl.set(top, { visible: false }, cutAt + 1)
+        tl.to(line.material, { opacity: 0, duration: 0.3, immediateRender: false }, cutAt + 0.2)
+        if (i === 0)
+          addTag(
+            k,
+            pr.miring ? `Angled cut ${h1} → ${h2} cm` : `Cut at ${pr.tinggi} cm`,
+            p.group,
+            loop[0],
+            'cut',
+          )
+        if (p.flaps.length) p.flapState = 'hilang'
+        p.size = { ...p.size, h: Math.max(h1, h2) }
+        tt = cutAt + 1.1
+      })
+      return tt
+    },
+
+    lubangi(s, k, t) {
+      const pr = s.params as any
+      const dia = pr.diameter ?? 0.5
+      const slot = pr.bentuk === 'celah' ? (pr.panjang ?? 4) : undefined
+      let tt = t
+      const markers: THREE.Object3D[] = []
+      for (const id of s.target) {
+        const p = get(id)
+        if (!p) continue
+        const anchors: string[] = Array.isArray(pr.anchor)
+          ? pr.anchor
+          : [pr.anchor ?? p.mat.anchors[0].id]
+        anchors.forEach((aid, ai) => {
+          const a = anchorLocal(p, aid)
+          const n = a.n
+          const jumlah = slot ? 1 : (pr.jumlah ?? 1)
+          const made: ReturnType<typeof holeOnFlat>[] = []
+          const floorHoles = !(round(p) && Math.abs(n.y) < 0.5) && n.y < -0.5
+          if (round(p) && Math.abs(n.y) < 0.5) {
+            const y = pr.tinggi ?? Math.min(a.pos.y, p.size.h - 1.5)
+            const a0 = Math.atan2(n.z, n.x)
+            for (let j = 0; j < jumlah; j++)
+              made.push(holeOnRound(p, a0 + (j * Math.PI * 2) / jumlah, y, dia))
+          } else if (n.y < -0.5) {
+            // lubang di dasar: dibuat dari dalam (dari atas)
+            const floorY = p.mat.shape === 'box' ? (p.mat.id === 'kardus_box' ? p.t : 0) + 0.02 : 0.02
+            const R = round(p) ? radiusAt(p, 0.5) * 0.4 : Math.min(p.size.w, p.size.d) * 0.22
+            for (let j = 0; j < jumlah; j++) {
+              const q = (j / jumlah) * Math.PI * 2
+              const c = jumlah === 1 ? V(0, floorY, 0) : V(Math.cos(q) * R, floorY, Math.sin(q) * R)
+              made.push(holeOnFlat(c, UP, V(1, 0, 0), dia))
+            }
+          } else {
+            const T = Math.abs(n.y) > 0.5 ? V(1, 0, 0) : UP.clone().cross(n).normalize()
+            const base = a.pos.clone()
+            if (pr.tinggi !== undefined && Math.abs(n.y) < 0.5) base.y = pr.tinggi
+            if (round(p) && n.y > 0.5) {
+              const R = radiusAt(p, base.y) * 0.5
+              for (let j = 0; j < jumlah; j++) {
+                const q = (j / jumlah) * Math.PI * 2
+                made.push(
+                  holeOnFlat(
+                    jumlah === 1 ? base : base.clone().add(V(Math.cos(q) * R, 0, Math.sin(q) * R)),
+                    n,
+                    T,
+                    dia,
+                  ),
+                )
+              }
+            } else {
+              const faceW = Math.abs(T.x) * p.size.w + Math.abs(T.z) * p.size.d
+              const sp = jumlah > 1 ? Math.min((faceW * 0.6) / (jumlah - 1), 3.2) : 0
+              for (let j = 0; j < jumlah; j++)
+                made.push(
+                  holeOnFlat(
+                    base.clone().addScaledVector(T, (j - (jumlah - 1) / 2) * sp),
+                    n,
+                    T,
+                    dia,
+                    slot,
+                  ),
+                )
+            }
+          }
+          made.forEach((h, j) => {
+            const hole = new THREE.Mesh(h.disc, holeMat(p))
+            const mark = new THREE.Mesh(
+              new THREE.TubeGeometry(polyCurve(h.ring, true), 64, 0.07, 6, true),
+              markMat(),
+            )
+            p.group.add(hole, mark)
+            markers.push(mark)
+            p.holes.push({ pos: h.center.clone(), n: h.n.clone(), floor: floorHoles })
+            const big = slot || dia > 1.2
+            if (big) {
+              // lubang besar / celah: ditoreh dengan cutter mengikuti garis
+              const path = polyCurve(
+                h.ring.map((q) => q.clone().addScaledVector(h.n, -0.02)),
+                true,
+              )
+              fadeIn(mark, tt, 0.2)
+              runTool(makeCutter(), p.group, path, () => h.n.clone(), tt + 0.35, 1.3, -0.3)
+              fadeIn(hole, tt + 1.6, 0.25)
+              tt += 2
+            } else {
+              const nail = makeNail()
+              nail.quaternion.setFromUnitVectors(UP, h.n)
+              p.group.add(nail)
+              const out = h.center.clone().addScaledVector(h.n, 3)
+              const into = h.center.clone().addScaledVector(h.n, -0.3)
+              nail.position.copy(out)
+              fadeIn(nail, tt, 0.15)
+              fadeIn(mark, tt, 0.2)
+              tl.to(
+                nail.position,
+                {
+                  x: into.x,
+                  y: into.y,
+                  z: into.z,
+                  duration: 0.25,
+                  ease: 'power2.in',
+                  immediateRender: false,
+                },
+                tt + 0.2,
+              )
+              fadeIn(hole, tt + 0.45, 0.1)
+              tl.to(
+                nail.position,
+                { x: out.x, y: out.y, z: out.z, duration: 0.25, immediateRender: false },
+                tt + 0.55,
+              )
+              fadeOut(nail, tt + 0.75, 0.15)
+              tt += 0.75
+            }
+            if (j === 0 && ai === 0 && id === s.target[0])
+              addTag(
+                k,
+                slot
+                  ? `Slot ${slot} × ${dia} cm`
+                  : `${jumlah} ${jumlah === 1 ? 'hole' : 'holes'} Ø${dia} cm`,
+                p.group,
+                h.center,
+                'hole',
+              )
+            else if (j === 0 && ai > 0) addTag(k, `${a.label}`, p.group, h.center, 'hole')
+          })
+        })
+      }
+      for (const m of markers) fadeOut(m, tt + 0.4, 0.4)
+      return tt + 0.9
+    },
+
+    lipat(s, k, t) {
+      const p = get(s.target[0])
+      if (!p || !p.flaps.length) return t
+      const which = (s.params as any).flap ?? 'semua'
+      const kinds: FlapKind[] =
+        which === 'dalam' ? ['dalam'] : which === 'luar' ? ['luar'] : ['dalam', 'luar']
+      let tt = t
+      for (const kind of kinds) {
+        const fl = p.flaps.filter((f) => f.kind === kind)
+        for (const f of fl) {
+          const line = dashed(f.hinge, COL.fold, false)
+          p.group.add(line)
+          tl.to(line.material, { opacity: 1, duration: 0.3, immediateRender: false }, tt)
+          tl.to(
+            f.pivot.rotation,
+            { [f.axis]: f.closed, duration: 1, ease: 'power2.inOut', immediateRender: false },
+            tt + 0.4,
+          )
+          tl.to(line.material, { opacity: 0, duration: 0.3, immediateRender: false }, tt + 1.5)
+        }
+        addTag(
+          k,
+          kind === 'dalam' ? 'Fold short flaps' : 'Fold long flaps',
+          p.group,
+          fl[0].hinge[0].clone().lerp(fl[0].hinge[1], 0.5),
+          'fold',
+        )
+        tt += 1.7
+        p.flapState = kind === 'dalam' ? 'dalam' : 'semua'
+      }
+      return tt
+    },
+
+    lem(s, k, t) {
+      let tt = t
+      const plan = planPasang(s)
+      const target = new Map(plan?.moves.map((m) => [m.p.id, m]) ?? [])
+      const host = plan && plan.hostIds.length === 1 ? get(plan.hostIds[0]) : undefined
+      // area lem yang sama di banyak bagian cukup diberi satu label
+      const same = new Map<string, number>()
+      for (const g of s.lem ?? [])
+        same.set(
+          `${g.bentuk}|${g.anchor}|${g.panjang}`,
+          (same.get(`${g.bentuk}|${g.anchor}|${g.panjang}`) ?? 0) + 1,
+        )
+      const tagged = new Set<string>()
+      const tagOnce = (
+        g: { bentuk: string; anchor: string; panjang?: number },
+        text: string,
+        parent: THREE.Object3D,
+        pos: THREE.Vector3,
+      ) => {
+        const key = `${g.bentuk}|${g.anchor}|${g.panjang}`
+        if (tagged.has(key)) return
+        tagged.add(key)
+        const n = same.get(key) ?? 1
+        addTag(k, n > 1 ? `${text} (×${n})` : text, parent, pos, 'glue')
+      }
+      for (const g of s.lem ?? []) {
+        const p0 = get(g.on)
+        if (!p0) continue
+        const a0 = anchorLocal(p0, g.anchor)
+        let p = p0,
+          N = a0.n.clone(),
+          base = a0.pos.clone().addScaledVector(a0.n, 0.18),
+          ringR = 0
+        // alas bagian yang akan ditempel: lem dioles di tempat tujuannya, bukan di bawah benda
+        const mv = target.get(p0.id)
+        if (a0.n.y < -0.5 && mv && host) {
+          p = host
+          N = UP.clone()
+          const floor = plan!.posisi === 'dalam' ? host.t : topY(host)
+          base = mv.to
+            .clone()
+            .sub(host.plan)
+            .setY(floor + 0.18)
+          ringR = round(p0) ? radiusAt(p0, 0.3) * 0.8 : 0
+        } else if (a0.n.y < -0.5) {
+          base.y = 0.25
+          N = V(base.x, 0, base.z).normalize()
+          if (N.lengthSq() < 0.5) N.set(0, 0, 1)
+        }
+        const T = g.arah
+          ? V(g.arah === 'x' ? 1 : 0, g.arah === 'y' ? 1 : 0, g.arah === 'z' ? 1 : 0)
+          : Math.abs(N.y) > 0.9
+            ? V(1, 0, 0)
+            : UP.clone().cross(N).normalize()
+        const B = N.clone().cross(T).normalize()
+        const faceW = g.arah === 'y' ? p.size.h : Math.abs(T.x) * p.size.w + Math.abs(T.z) * p.size.d
+        const L = Math.min(g.panjang ?? faceW * 0.8, faceW * 0.9)
+        let pts: THREE.Vector3[] = []
+        let closed = false
+        if (g.bentuk === 'garis')
+          pts = [base.clone().addScaledVector(T, -L / 2), base.clone().addScaledVector(T, L / 2)]
+        if (g.bentuk === 'zigzag') {
+          const n = Math.max(6, Math.round(L / 2.5))
+          pts = Array.from({ length: n + 1 }, (_, i) =>
+            base
+              .clone()
+              .addScaledVector(T, -L / 2 + (i / n) * L)
+              .addScaledVector(B, i % 2 ? 0.9 : -0.9),
+          )
+        }
+        if (g.bentuk === 'keliling') {
+          closed = true
+          if (ringR) pts = circlePts(base, ringR, 48)
+          else if (N.y > 0.9 && round(p)) pts = circlePts(base, radiusAt(p, base.y) - 0.25, 48)
+          else if (Math.abs(N.y) > 0.9 || a0.n.y < -0.5) {
+            if (round(p)) pts = circlePts(V(0, base.y, 0), radiusAt(p, 0.3) + 0.2, 48)
+            else
+              pts = rectPts(
+                V(0, base.y, 0),
+                V(p.size.w / 2 + (a0.n.y < -0.5 ? 0.2 : -0.6), 0, 0),
+                V(0, 0, p.size.d / 2 + (a0.n.y < -0.5 ? 0.2 : -0.6)),
+              )
+          } else {
+            const c = V(a0.pos.x, p.size.h / 2, a0.pos.z).addScaledVector(N, 0.18)
+            pts = rectPts(c, T.clone().multiplyScalar(faceW * 0.42), V(0, p.size.h * 0.4, 0))
+          }
+        }
+        // lem panas: bening mengkilap saat basah, lalu sedikit buram saat mengering
+        const beadMat = new THREE.MeshPhysicalMaterial({
+          color: '#f4ecd2',
+          roughness: 0.05,
+          clearcoat: 1,
+          transparent: true,
+          opacity: 0.82,
+          clippingPlanes: [p.cut.world],
+        })
+        const approach =
+          N.y > 0.5
+            ? V(0, 1, 0.35).normalize()
+            : N.clone()
+                .add(V(0, 0.8, 0))
+                .normalize()
+        if (g.bentuk === 'titik') {
+          const n = g.jumlahTitik ?? 4
+          for (let i = 0; i < n; i++) {
+            const dot = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), beadMat)
+            dot.scale.set(1, 0.7, 1)
+            dot.position
+              .copy(base)
+              .addScaledVector(N, -0.08)
+              .addScaledVector(T, n === 1 ? 0 : -L / 2 + ((i + 0.5) / n) * L)
+            p.group.add(dot)
+            popIn(dot, tt + 0.2 + i * 0.25, 0.35, 0.2)
+          }
+          tl.to(
+            beadMat,
+            { roughness: 0.4, opacity: 1, duration: 1.2, immediateRender: false },
+            tt + 0.6 + n * 0.25,
+          )
+          tagOnce(g, `Glue ${n} ${n === 1 ? 'dot' : 'dots'} · ${a0.label}`, p.group, base)
+          tt += 0.4 + n * 0.25
+          continue
+        }
+        const curve = polyCurve(pts, closed)
+        const geo = new THREE.TubeGeometry(curve, Math.max(64, pts.length * 8), 0.22, 8, false)
+        const bead = new THREE.Mesh(geo, beadMat)
+        const gr = growable(geo)
+        p.group.add(bead)
+        const dur = Math.max(1.2, curve.getLength() / 22)
+        runTool(
+          makeGun(),
+          p.group,
+          curve,
+          () => approach,
+          tt + 0.3,
+          dur,
+          0,
+          (u) => {
+            gr.p.t = u
+            gr.apply()
+          },
+        )
+        tl.to(
+          beadMat,
+          { roughness: 0.4, opacity: 1, duration: 1.2, immediateRender: false },
+          tt + 0.5 + dur,
+        )
+        const nama = { garis: 'line', zigzag: 'zigzag', keliling: 'around the edge' }[g.bentuk]
+        tagOnce(g, `Glue ${nama}${g.panjang ? ` ${g.panjang} cm` : ''} · ${a0.label}`, p.group, pts[0])
+        tt += 0.6 + dur
+      }
+      if (plan) tt = doMoves(plan.moves, tt + 0.2)
+      return tt + 0.2
+    },
+
+    ikat(s, k, t) {
+      let tt = t
+      hideRopeCoils(s, t)
+      const same = new Map<string, number>()
+      for (const tp of s.ikat ?? [])
+        same.set(
+          `${tp.anchor}|${tp.simpul}|${tp.lilitan}`,
+          (same.get(`${tp.anchor}|${tp.simpul}|${tp.lilitan}`) ?? 0) + 1,
+        )
+      const tagged = new Set<string>()
+      for (const tp of s.ikat ?? []) {
+        const solids = tp.on.map((id) => get(id)).filter((p) => p && !p.isRope && !p.hidden) as Part[]
+        const turns = Math.max(1, tp.lilitan)
+        if (!solids.length) {
+          // simpul gantungan di ujung tali
+          const top = ropeTop ?? V(0, 20, 0)
+          const loop = [
+            V(0, 0, 0),
+            V(-1.4, 1.8, 0),
+            V(-1.8, 4.2, 0),
+            V(0, 6.2, 0),
+            V(1.8, 4.2, 0),
+            V(1.4, 1.8, 0),
+          ].map((q) => q.add(top))
+          const tube = ropeTube(loop, true, true)
+          root.add(tube.mesh)
+          tl.to(tube.p, { t: 1, duration: 1.2, onUpdate: tube.apply, immediateRender: false }, tt)
+          const knot = knotMesh('mati', 0, V(0, 0, 1))
+          knot.position.copy(top)
+          root.add(knot)
+          tighten(knot, tt + 1.1)
+          addTag(k, 'Hanging loop at the rope end', root, top.clone().add(V(0, 6.2, 0)), 'tie')
+          tt += 1.8
+          continue
+        }
+        const ids = solids.map((p) => p.id)
+        const b = planBox(ids)
+        const hasA = solids.find((p) => p.mat.anchors.some((a) => a.id === tp.anchor)) ?? solids[0]
+        const yA = hasA.plan.y + anchorLocal(hasA, tp.anchor).pos.y
+        const span = turns * PITCH
+        let y0 = yA - span / 2
+        y0 = Math.max(b.min.y + 0.45, Math.min(y0, b.max.y - 0.45 - span))
+        const pts = wrapPath(solids, y0, turns)
+        const tube = ropeTube(pts)
+        root.add(tube.mesh)
+        const dur = Math.min(5, 0.7 + turns * 0.35)
+        // garis bantu hijau di area ikat
+        const guide = dashed(pts.slice(0, 73), COL.tie)
+        root.add(guide)
+        tl.to(guide.material, { opacity: 1, duration: 0.3, immediateRender: false }, tt)
+        tl.to(guide.material, { opacity: 0, duration: 0.3, immediateRender: false }, tt + 0.8)
+        tl.to(
+          tube.p,
+          { t: 1, duration: dur, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false },
+          tt + 0.5,
+        )
+        const end = pts[pts.length - 1]
+        const c = b.getCenter(V())
+        const out = V(end.x - c.x, 0, end.z - c.z).normalize()
+        const knot = knotMesh(tp.simpul, tp.sisaTali ?? 0, out)
+        knot.position.copy(end).addScaledVector(out, 0.15)
+        root.add(knot)
+        tighten(knot, tt + 0.5 + dur)
+        if (tp.simpul === 'gantungan') {
+          const rr = Math.hypot(end.x - c.x, end.z - c.z)
+          const back = V(c.x - out.x * rr, end.y, c.z - out.z * rr)
+          const hang = ropeTube(
+            [
+              end.clone(),
+              end
+                .clone()
+                .add(V(0, 2, 0))
+                .addScaledVector(out, 0.35),
+              V(c.x + out.x * 1.4, b.max.y + 4, c.z + out.z * 1.4),
+              V(c.x, b.max.y + 7, c.z),
+              V(c.x - out.x * 1.4, b.max.y + 4, c.z - out.z * 1.4),
+              back
+                .clone()
+                .add(V(0, 2, 0))
+                .addScaledVector(out, -0.35),
+              back,
+            ],
+            false,
+            true,
+          )
+          root.add(hang.mesh)
+          tl.to(
+            hang.p,
+            { t: 1, duration: 1.1, onUpdate: hang.apply, immediateRender: false },
+            tt + 0.8 + dur,
+          )
+          ropeTop = V(c.x, b.max.y + 7, c.z)
+        }
+        const label = hasA.mat.anchors.find((a) => a.id === tp.anchor)?.label ?? tp.anchor
+        const nama = {
+          mati: 'square knot',
+          pita: 'bow knot',
+          jangkar: 'clove hitch',
+          gantungan: 'hanging loop',
+        }[tp.simpul]
+        const key = `${tp.anchor}|${tp.simpul}|${tp.lilitan}`
+        if (!tagged.has(key)) {
+          tagged.add(key)
+          const n = same.get(key) ?? 1
+          addTag(
+            k,
+            `Tie ${turns}× · ${label} · ${nama}${n > 1 ? ` (×${n})` : ''}`,
+            root,
+            knot.position.clone(),
+            'tie',
+          )
+        }
+        tt += 0.9 + dur + (tp.simpul === 'gantungan' ? 1.2 : 0)
+      }
+      return tt
+    },
+
+    ulir(s, k, t) {
+      const pots = s.target.map((id) => get(id)).filter((p) => p && !p.isRope) as Part[]
+      hideRopeCoils(s, t)
+      if (!pots.length) return t
+      let tt = t + 0.4
+      if (pots.length > 1) {
+        // susun bergantung (urutan pertama = paling atas), di depan barisan bahan
+        const all = planBox(visibleParts().map((p) => p.id))
+        const sx = pots.reduce((a, p) => a + p.plan.x, 0) / pots.length
+        const sz = all.max.z + Math.max(...pots.map((p) => p.size.w)) + 6
+        const gap = 7
+        let y = 2
+        const moves: Move[] = []
+        for (let i = pots.length - 1; i >= 0; i--) {
+          moves.push({ p: pots[i], to: V(sx, y, sz), standing: '' })
+          y += pots[i].size.h + gap
+        }
+        tt = doMoves(moves, tt)
+      }
+      const top = pots[0]
+      const apex = V(top.plan.x, top.plan.y + topY(top) + 11, top.plan.z)
+      ropeTop = apex
+      const ropeHoles = (p: Part) => p.holes.filter((h) => !h.floor)
+      const strands = Math.max(1, ...pots.map((p) => ropeHoles(p).length))
+      let end = tt
+      for (let j = 0; j < strands; j++) {
+        const pts: THREE.Vector3[] = []
+        for (let i = pots.length - 1; i >= 0; i--) {
+          const p = pots[i]
+          const hs = ropeHoles(p)
+          const h = hs[j] ?? hs[0] ?? { pos: V(p.size.w / 2, p.size.h - 1.5, 0), n: V(1, 0, 0) }
+          const side = Math.abs(h.n.y) < 0.5
+          const w = h.pos
+            .clone()
+            .add(p.plan)
+            .addScaledVector(h.n, side ? 0.45 : 0)
+          if (i === pots.length - 1) {
+            // ujung tali: di dalam wadah (satu wadah) atau turun ke simpul di dasar wadah terbawah
+            if (pots.length === 1)
+              pts.push(
+                h.pos
+                  .clone()
+                  .add(p.plan)
+                  .addScaledVector(h.n, -0.6)
+                  .add(side ? V() : V(0, -0.6, 0)),
+              )
+            else pts.push(V(w.x, p.plan.y + 0.5, w.z))
+          }
+          pts.push(w)
+          if (i === 0 && side) pts.push(V(w.x, p.plan.y + topY(p) + 1.2, w.z))
+        }
+        pts.push(apex)
+        const tube = ropeTube(pts)
+        root.add(tube.mesh)
+        tl.to(
+          tube.p,
+          { t: 1, duration: 1.8, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false },
+          tt + j * 0.3,
+        )
+        end = tt + j * 0.3 + 1.8
+      }
+      addTag(k, 'Thread the rope through the holes', root, apex, 'tie')
+      return end + 0.2
+    },
+
+    gabung(s, k, t) {
+      const plan = planPasang(s)
+      if (!plan) return t
+      if (plan.posisi === 'rapat')
+        addTag(
+          k,
+          `Pack ${plan.moves.length} pieces tightly`,
+          root,
+          plan.moves[0].to.clone().add(V(0, plan.moves[0].p.size.h + 1, 0)),
+          'fold',
+        )
+      else if (plan.hostIds.length)
+        addTag(
+          k,
+          'Place here',
+          root,
+          planBox(plan.hostIds).getCenter(V()).setY(planBox(plan.hostIds).max.y),
+          'fold',
+        )
+      return doMoves(plan.moves, t)
+    },
+
+    isi(s, k, t) {
+      const pr = s.params as any
+      const txt = String(pr.dengan ?? '').toLowerCase()
+      // kata kunci Indonesia dan Inggris; urutan penting ("lilin cair" / "melted wax" bukan air)
+      const kind = /kerikil|batu|gravel|pebble|stone/.test(txt)
+        ? 'kerikil'
+        : /pasir|sand/.test(txt)
+          ? 'pasir'
+          : /tanah|soil/.test(txt)
+            ? 'tanah'
+            : /lilin|wax|candle/.test(txt)
+              ? 'lilin'
+              : /\bair\b|\bwater\b/.test(txt)
+                ? 'air'
+                : /pensil|alat tulis|pulpen|pencil|\bpens?\b|stationery/.test(txt)
+                  ? 'pensil'
+                  : /biji|pakan|seed|birdseed/.test(txt)
+                    ? 'biji'
+                    : /plastik|kresek|plastic|bag/.test(txt)
+                      ? 'plastik'
+                      : 'lain'
+      let end = t
+      s.target.forEach((id, i) => {
+        const p = get(id)
+        if (!p) return
+        const t0 = t + i * 0.35
+        const h = p.size.h
+        const y0 = p.fill
+        if (kind === 'pensil') {
+          const { rTop } = innerLayer(p, y0, y0 + 0.1)
+          const pen = makePencils(rTop, h)
+          pen.position.y = y0
+          p.group.add(pen)
+          pen.children.forEach((c, j) => {
+            const fromY = c.position.y + h + 12
+            const toY = c.position.y
+            c.position.y = fromY
+            c.visible = false
+            tl.set(c, { visible: true }, t0 + j * 0.15)
+            tl.to(
+              c.position,
+              { y: toY, duration: 0.45, ease: 'power2.in', immediateRender: false },
+              t0 + j * 0.15,
+            )
+          })
+          if (i === 0) addTag(k, 'Add your pencils', p.group, V(0, h, 0), 'fill')
+          end = Math.max(end, t0 + 1.4)
+          return
+        }
+        const frac = pr.penuh as number | undefined
+        const y1 = Math.min(
+          h - 0.4,
+          {
+            kerikil: y0 + 2,
+            pasir: frac ? h * frac : y0 + 3,
+            tanah: Math.max(y0 + 2, h * (frac ?? 0.8)),
+            air: h * (frac ?? 0.7),
+            lilin: h * (frac ?? 0.78),
+            biji: h * (frac ?? 0.3),
+            plastik: h * (frac ?? 0.93),
+            lain: h * (frac ?? 0.5),
+          }[kind]!,
+        )
+        if (y1 <= y0) return
+        const { geo, rTop, box } = innerLayer(p, y0, y1)
+        const mat = {
+          kerikil: new THREE.MeshStandardMaterial({ color: '#77736c', roughness: 0.95 }),
+          pasir: new THREE.MeshStandardMaterial({ color: '#fff', map: TEX.sand, roughness: 1 }),
+          tanah: new THREE.MeshStandardMaterial({ color: '#fff', map: TEX.soil, roughness: 1 }),
+          air: new THREE.MeshStandardMaterial({
+            color: '#7fb6d8',
+            roughness: 0.05,
+            transparent: true,
+            opacity: 0.55,
+            depthWrite: false,
+          }),
+          lilin: new THREE.MeshStandardMaterial({ color: '#efe5cf', roughness: 0.5 }),
+          biji: new THREE.MeshStandardMaterial({ color: '#fff', map: TEX.seeds, roughness: 0.9 }),
+          plastik: new THREE.MeshStandardMaterial({ color: '#fff', map: TEX.plastic, roughness: 0.6 }),
+          lain: new THREE.MeshStandardMaterial({ color: '#a08a70', roughness: 0.9 }),
+        }[kind]
+        const layer = new THREE.Mesh(geo, mat)
+        layer.position.y = y0
+        layer.scale.y = 0.001
+        layer.receiveShadow = true
+        p.group.add(layer)
+        if (kind === 'kerikil') {
+          for (let j = 0; j < 26; j++) {
+            const r = 0.3 + rand() * 0.35
+            const peb = new THREE.Mesh(
+              new THREE.IcosahedronGeometry(r, 1),
+              new THREE.MeshStandardMaterial({
+                color: new THREE.Color('#8a857c').offsetHSL(0, 0, (rand() - 0.5) * 0.25),
+                roughness: 0.9,
+              }),
+            )
+            const a = rand() * Math.PI * 2,
+              rr = Math.sqrt(rand()) * (box ? 1 : rTop - r - 0.2)
+            peb.position.set(
+              box ? (rand() - 0.5) * (box[0] - 1) : Math.cos(a) * rr,
+              y1 - y0,
+              box ? (rand() - 0.5) * (box[1] - 1) : Math.sin(a) * rr,
+            )
+            peb.scale.y = 0.7
+            layer.add(peb)
+          }
+        }
+        // tersembunyi sampai langkah isi dimulai (kalau tidak, terlihat sebagai piringan gepeng di dasar)
+        layer.visible = false
+        tl.set(layer, { visible: true }, t0)
+        tl.to(layer.scale, { y: 1, duration: 1.1, ease: 'power2.out', immediateRender: false }, t0)
+        end = Math.max(end, t0 + 1.2)
+        if (kind === 'tanah' && /tanam|bibit|plant|seedling|succulent/.test(txt)) {
+          const inner = box
+            ? Math.min(...box) / 2
+            : Math.min(rTop, p.mat.shape === 'lathe' ? radiusAt(p, p.size.h) * 0.94 : rTop)
+          const plant = makePlant(Math.max(1.2, inner * 0.72))
+          plant.position.y = y1
+          p.group.add(plant)
+          grow(plant, t0 + 1.1)
+          end = Math.max(end, t0 + 1.8)
+        }
+        if (kind === 'lilin') {
+          const wick = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.07, 0.07, 1.4, 6),
+            new THREE.MeshStandardMaterial({ color: '#2b2b2b' }),
+          )
+          wick.position.y = y1 + 0.3
+          p.group.add(wick)
+          popIn(wick, t0 + 1.1)
+        }
+        if (i === 0) addTag(k, `Fill with ${pr.dengan}`, p.group, V(0, y1, 0), 'fill')
+        p.fill = y1
+      })
+      return end
+    },
+
+    cat(s, k, t) {
+      const c = warnaDari((s.params as any).warna)
+      let tt = t
+      s.target.forEach((id) => {
+        const p = get(id)
+        if (!p) return
+        // kuas menyapu bolak-balik di permukaan yang paling lebar, warna berubah mengikuti
+        let zz: THREE.Vector3[], out: THREE.Vector3
+        if (p.mat.shape === 'sheet') {
+          zz = Array.from({ length: 6 }, (_, j) =>
+            V((j / 5 - 0.5) * p.size.w * 0.7, p.size.h + 0.3, (j % 2 ? 0.35 : -0.35) * p.size.d),
+          )
+          out = V(0, 1, 0.3)
+        } else {
+          const r = round(p) ? radiusAt(p, p.size.h * 0.5) : 0
+          const front = (round(p) ? r : p.size.d / 2) + 0.35
+          const ww = round(p) ? r * 1.3 : p.size.w * 0.7
+          zz = Array.from({ length: 6 }, (_, j) =>
+            V((j / 5 - 0.5) * ww, (j % 2 ? 0.85 : 0.15) * p.size.h, front),
+          )
+          out = V(0, 0.4, 1)
+        }
+        runTool(makeBrush(), p.group, polyCurve(zz), () => out, tt + 0.2, 1.4, 0.5)
+        for (const m of [p.clay, p.real])
+          tl.to(m.color, { r: c.r, g: c.g, b: c.b, duration: 1.4, immediateRender: false }, tt + 0.2)
+        addTag(k, `Paint ${(s.params as any).warna ?? ''}`, p.group, zz[1], 'paint')
+        tt += 1.8
+      })
+      return tt
+    },
+  }
+
+  function knotMesh(simpul: TiePoint['simpul'], sisa: number, out: THREE.Vector3) {
+    const g = new THREE.Group()
+    const m = ropeMats(3)
+    const body = dual(
+      new THREE.Mesh(new THREE.TorusKnotGeometry(0.42, 0.2, 64, 8, 2, 3)),
+      m.clay,
+      m.real,
+    )
+    body.scale.set(1, 1, 0.6)
+    g.add(body)
+    const tail = (dx: number, len: number) => {
+      const c = new THREE.CatmullRomCurve3([
+        V(dx * 0.3, 0, 0.2),
+        V(dx * 0.7, -len * 0.4, 0.5),
+        V(dx * 0.9, -len, 0.45),
+      ])
+      const tm = ropeMats(len)
+      return dual(new THREE.Mesh(new THREE.TubeGeometry(c, 24, ROPE_R * 0.9, 8)), tm.clay, tm.real)
+    }
+    const len = sisa ? Math.min(sisa / 2.5, 6) : 1.6
+    g.add(tail(-1, len), tail(1, len * 0.85))
+    if (simpul === 'pita') {
+      for (const dx of [-1, 1]) {
+        const c = new THREE.CatmullRomCurve3(
+          [
+            V(0, 0, 0.2),
+            V(dx * 1.3, 0.9, 0.4),
+            V(dx * 2.3, 0.3, 0.4),
+            V(dx * 1.5, -0.5, 0.35),
+            V(0, 0, 0.2),
+          ],
+          true,
+          'centripetal',
+        )
+        const tm = ropeMats(6)
+        g.add(
+          dual(new THREE.Mesh(new THREE.TubeGeometry(c, 48, ROPE_R * 0.9, 8, true)), tm.clay, tm.real),
+        )
+      }
+    }
+    const z = out.clone().normalize()
+    const x = UP.clone().cross(z).normalize()
+    g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, UP.clone(), z))
+    return g
+  }
+
+  // ----- memuat resep -----
+  let current = -1
+  let player: gsap.core.Tween | null = null
+  function load(r: Recipe) {
+    player?.kill()
+    player = null
+    tl.kill()
+    tl = gsap.timeline({ paused: true })
+    scene.remove(root)
+    root = new THREE.Group()
+    scene.add(root)
+    parts = new Map()
+    tags = []
+    ropeTop = null
+    seed = 7
+
+    const folded = new Set(r.steps.filter((s) => s.aksi === 'lipat').flatMap((s) => s.target))
+    let x = 0
+    for (const pd of r.parts) {
+      const p = makePart(pd.id, pd.bahan, pd.ukuran, folded.has(pd.id))
+      p.plan.set(x + p.size.w / 2, 0, 0)
+      x += p.size.w + 6
+      parts.set(p.id, p)
+    }
+    const off = x / 2 - 3
+    parts.forEach((p) => {
+      p.plan.x -= off
+      p.group.position.copy(p.plan)
+    })
+
+    labels = [0]
+    // tali yang sudah terpakai tetap dihitung supaya gantungan di atas ikut terlihat kamera
+    const all = () => [...parts.values()].filter((p) => !p.hidden || p.isRope).map((p) => p.id)
+    camTo(all(), 0)
+    tl.set({}, {}, 1.2)
+    r.steps.forEach((s, k) => {
+      const start = tl.duration()
+      const end = ANIM[s.aksi]?.(s, k, start + 1) ?? start + 1
+      // kamera diarahkan ke sisi tempat aksi terjadi
+      const bias = V()
+      const add = (pid: string, aid: string) => {
+        const p = get(pid)
+        const a = p?.mat.anchors.find((x) => x.id === aid)
+        if (p && a && !p.standing && Math.abs(a.normal[1]) < 0.5 && !round(p)) bias.add(V(...a.normal))
+      }
+      for (const g of s.lem ?? []) add(g.on, g.anchor)
+      const anc = (s.params as any).anchor
+      if (s.aksi === 'lubangi' && anc)
+        (Array.isArray(anc) ? anc : [anc]).forEach((a: string) => add(s.target[0], a))
+      if (s.pasang && /sisi_|depan|belakang/.test(s.pasang.posisi)) {
+        const n = {
+          sisi_kiri: V(-1, 0, 0),
+          sisi_kanan: V(1, 0, 0),
+          depan: V(0, 0, 1),
+          belakang: V(0, 0, -1),
+        }[s.pasang.posisi as 'depan']
+        if (n) bias.add(n)
+      }
+      // tali yang sudah dipakai tetap ikut, supaya titik gantung (ropeTop) masuk bingkai kamera
+      const ids = s.target
+        .filter((id) => !get(id)?.hidden || get(id)?.isRope)
+        .concat(s.lem?.map((g) => g.on) ?? [])
+      if (s.pasang?.ke) ids.push(...(Array.isArray(s.pasang.ke) ? s.pasang.ke : [s.pasang.ke]))
+      camTo(ids.length ? ids : all(), start, bias)
+      tl.set({}, {}, Math.max(end, start + 1.5) + 0.5)
+      labels.push(tl.duration())
+    })
+    camTo(all(), tl.duration())
+    tl.set({}, {}, tl.duration() + 1.2)
+    labels.push(tl.duration())
+    tl.seek(tl.duration())
+    tl.seek(0)
+    tl.pause()
+  }
+
+  function goStep(k: number, play = true) {
+    current = k
+    player?.kill()
+    player = null
+    const from = labels[k],
+      to = labels[k + 1]
+    if (play) {
+      tl.seek(from)
+      player = tl.tweenFromTo(from, to)
+    } else tl.seek(to)
+  }
+  /** Dekatkan (f > 1) atau jauhkan (f < 1) kamera dari titik fokus. */
+  function zoom(f: number) {
+    camera.position
+      .sub(controls.target)
+      .multiplyScalar(1 / f)
+      .add(controls.target)
+  }
+  /** Kembalikan kamera ke sudut pandang langkah yang sedang aktif. */
+  function resetView() {
+    const t = tl.time()
+    tl.seek(0)
+    tl.seek(t)
+  }
+  /** Lompat ke posisi tertentu: langkah k, f = 0..1 di dalam langkah itu. */
+  function seek(k: number, f: number) {
+    current = k
+    player?.kill()
+    player = null
+    const from = labels[k],
+      to = labels[k + 1] ?? from
+    tl.seek(from + (to - from) * Math.min(1, Math.max(0, f)))
+  }
+  function setShading(m: 'clay' | 'real') {
+    shading = m
+    root.traverse((o: any) => {
+      if (o.userData.mats) o.material = o.userData.mats[m]
+    })
+    const real = m === 'real'
+    clayEnv.forEach((o) => (o.visible = !real))
+    table.visible = real
+    floor.visible = !real
+    scene.background = real ? REAL_BG : CLAY_BG
+    scene.fog = real ? new THREE.Fog(REAL_BG, 180, 520) : null
+    renderer.toneMappingExposure = real ? 1.08 : 1
+  }
+
+  // ----- render loop -----
+  const tmp = new THREE.Plane()
+  let onFrame: (tags: { tag: Tag; x: number; y: number; vis: boolean }[]) => void = () => {}
+  let raf = 0
+  function frame() {
+    raf = requestAnimationFrame(frame)
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    if (
+      canvas.width !== Math.floor(w * renderer.getPixelRatio()) ||
+      canvas.height !== Math.floor(h * renderer.getPixelRatio())
+    ) {
+      renderer.setSize(w, h, false)
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+    }
+    controls.update()
+    scene.updateMatrixWorld()
+    parts.forEach((p) => {
+      tmp.set(p.cut.n, p.cut.on ? p.cut.c : 1e4).applyMatrix4(p.group.matrixWorld)
+      p.cut.world.copy(tmp)
+      p.group.traverse((o) => {
+        const c = o.userData.clip
+        if (c) c.plane.set(c.n, c.c).applyMatrix4(o.matrixWorld)
+      })
+    })
+    renderer.render(scene, camera)
+    const t = tl.time()
+    onFrame(
+      tags.map((tag) => {
+        const p = tag.obj.getWorldPosition(V()).project(camera)
+        const vis = tag.step === current && t > labels[tag.step] + 0.8 && p.z < 1
+        return { tag, x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, vis }
+      }),
+    )
+  }
+  frame()
+
+  return {
+    load,
+    goStep,
+    seek,
+    zoom,
+    resetView,
+    /** durasi animasi tiap langkah (detik), termasuk langkah "hasil akhir" */
+    get durations() {
+      return labels.slice(1).map((t, i) => t - labels[i])
+    },
+    dispose() {
+      cancelAnimationFrame(raf)
+      player?.kill()
+      tl.kill()
+      controls.dispose()
+      renderer.dispose()
+    },
+    setShading,
+    get steps() {
+      return labels.length - 2
+    },
+    onTags(fn: typeof onFrame) {
+      onFrame = fn
+    },
+    tagColor: COL,
+    get timeline() {
+      return tl
+    },
+    get labels() {
+      return labels
+    },
+  }
+}
