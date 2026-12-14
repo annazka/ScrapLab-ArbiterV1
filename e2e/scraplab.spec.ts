@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { catalog } from '../src/lib/catalog'
+import { RECIPE_FOR, recipeById } from '../src/lib/reform'
 
 test('landing, mobile menu and interactive preview', async ({ page }) => {
   await page.goto('/')
@@ -33,10 +34,12 @@ for (const r of catalog)
     await page.getByLabel('Playback speed').selectOption('2')
     await page.getByRole('button', { name: 'Zoom in' }).click()
     await page.getByRole('button', { name: 'Reset camera' }).click()
-    for (let i = 1; i < r.steps.length; i++) {
+    const steps = recipeById(RECIPE_FOR[r.id])!.steps.length
+    for (let i = 1; i < steps; i++) {
       await page.getByText('Next step').click()
-      await expect(page.getByText('Step ' + (i + 1) + ' of ' + r.steps.length)).toBeVisible()
+      await expect(page.getByText('Step ' + (i + 1) + ' of ' + steps)).toBeVisible()
     }
+    await page.getByText('Next step').click()
     await page.getByRole('button', { name: 'Mark as completed' }).click()
     await page.getByLabel('Actual weight reused').fill('38')
     await page.getByLabel('I confirm').check()
@@ -90,7 +93,7 @@ test('text instructions stay usable without WebGL', async ({ browser }) => {
   await page.goto('/#workshop/holder')
   await expect(page.getByText('WebGL unavailable.', { exact: false })).toBeVisible({ timeout: 10000 })
   await page.getByText('Next step').click()
-  await expect(page.getByText('Mask the edge')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Glue the tins to the base' })).toBeVisible()
   await page.close()
 })
 test('edit inventory and save a private guest request', async ({ page }) => {

@@ -1,11 +1,12 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Check, Pause, Play, RotateCcw, ShieldCheck, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Pause, Play, RotateCcw, X } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { gsap } from 'gsap'
-import { recipes, usable, validatePlan, type Key, type Step, type Outcome } from '@/lib/catalog'
+import { recipes, usable, type Key, type Outcome } from '@/lib/catalog'
+import { RECIPE_FOR, bahanList, recipeById, stepInfo, variantsFor } from '@/lib/reform'
 import { go, uid, type Store } from '@/lib/store'
 import { Cta, Feedback, Modal, Submit, UploadPhoto } from './ui'
-const Scene = dynamic(() => import('./scene'), {
+const Viewer = dynamic(() => import('./reform-viewer'), {
   ssr: false,
   loading: () => <p role="status">Preparing your model…</p>,
 })
@@ -17,12 +18,6 @@ class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }> {
   render() {
     return this.state.failed ? this.props.fallback : this.props.children
   }
-}
-const appearance: Record<Key, number[]> = { planter: [0, 0, 6], organizer: [0, 4, 5], holder: [0, 3] }
-const parts = {
-  planter: ['Bottle', 'Cord', 'Plant'],
-  organizer: ['Box', 'Dividers', 'Stationery'],
-  holder: ['Can', 'Pencils'],
 }
 export function Workshop({
   s,
@@ -36,31 +31,33 @@ export function Workshop({
   close?: () => void
 }) {
   const recipe = recipes[id]
-  const [steps, setSteps] = useState<readonly Step[]>(() => validatePlan(id, recipe.steps))
+  const variants = variantsFor(recipe.kind)
+  const [rid, setRid] = useState(RECIPE_FOR[id])
+  const plan = recipeById(rid) ?? recipeById(RECIPE_FOR[id])!
+  const total = plan.steps.length // indeks terakhir = hasil akhir
+  const [durations, setDurations] = useState<number[]>([])
   const [index, setIndex] = useState(0),
-    [focus, setFocus] = useState(''),
     [progress, setProgress] = useState(0),
     [playing, setPlaying] = useState(true),
-    [speed, setSpeed] = useState(preview ? 2 : 1)
-  const [finish, setFinish] = useState(false),
-    [adapted, setAdapted] = useState(false)
+    [speed, setSpeed] = useState(preview ? 1.5 : 1),
+    [shading, setShading] = useState<'clay' | 'real'>('clay')
+  const [finish, setFinish] = useState(false)
   const items = s.data.materials.filter((m) => m.category === recipe.kind && usable(m))
   const [selected, select] = useState(''),
     m = items.find((x) => x.id === selected) || items[0]
-  const step = steps[index],
-    last = index === steps.length - 1
+  const last = index === total
+  const info = stepInfo(plan, index)
   const playhead = useRef({ value: 0 })
   function jump(i: number, end = false) {
-    setFocus('')
     setIndex(i)
     playhead.current.value = end ? 1 : 0
     setProgress(end ? 1 : 0)
     setPlaying(!end)
   }
   useEffect(() => {
-    if (!playing) return
+    if (!playing || !durations.length) return
     const p = playhead.current
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches && p.value === 0 && index === 0) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       p.value = 1
       setProgress(1)
       setPlaying(false)
@@ -68,8 +65,8 @@ export function Workshop({
     }
     const tween = gsap.to(p, {
       value: 1,
-      ease: 'power1.inOut',
-      duration: (step.duration * (1 - p.value)) / speed,
+      ease: 'none',
+      duration: ((durations[index] ?? 3) * (1 - p.value)) / speed,
       onUpdate: () => setProgress(p.value),
       onComplete: () => {
         if (preview && !last) jump(index + 1)
@@ -79,82 +76,70 @@ export function Workshop({
     return () => {
       tween.kill()
     }
-  }, [playing, index, step, speed, last, preview])
+  }, [playing, index, durations, speed, last, preview])
   const fallback = (
     <div className="fallback">
       <img src={'/' + id + '.webp'} alt={recipe.name} />
       <p>WebGL unavailable. Follow the text guide.</p>
     </div>
   )
-  const controls = (
-    <div className="playback">
-      <button
-        className="icon"
-        aria-label={playing ? 'Pause' : progress >= 1 ? 'Replay' : 'Play'}
-        onClick={() => {
-          if (progress >= 1) {
-            playhead.current.value = 0
-            setProgress(0)
-            if (preview && last) setIndex(0)
-          }
-          setPlaying(!playing)
-        }}
-      >
-        {playing ? <Pause /> : progress >= 1 ? <RotateCcw /> : <Play />}
-      </button>
-      <input
-        type="range"
-        min="0"
-        max="1"
-        step=".01"
-        value={progress}
-        aria-label="Animation position"
-        onChange={(e) => {
-          setPlaying(false)
-          playhead.current.value = +e.target.value
-          setProgress(+e.target.value)
-        }}
-      />
-      <select aria-label="Playback speed" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
-        {[0.5, 1, 1.5, 2].map((x) => (
-          <option key={x} value={x}>
-            {x}×
-          </option>
-        ))}
-      </select>
-    </div>
-  )
-  const scene = (
-    <div className="stage">
+  const view = (
+    <div className="r3-view">
       <Boundary fallback={fallback}>
-        <Scene dimensions={m?.dimensions || ''} {...{ id, steps, index, progress, focus, fallback }} />
+        <Viewer
+          recipe={plan}
+          index={index}
+          progress={progress}
+          shading={shading}
+          onReady={setDurations}
+        />
       </Boundary>
-      {preview ? (
-        <button aria-label="Close 3D view" className="icon close3" onClick={close}>
+      {preview && (
+        <button aria-label="Close 3D view" className="r3-close" onClick={close}>
           <X />
         </button>
-      ) : (
-        <select
-          className="inspect"
-          aria-label="Inspect component"
-          value={focus}
-          onChange={(e) => setFocus(e.target.value)}
+      )}
+      <div className="r3-bar">
+        <button
+          className="r3-play"
+          aria-label={playing ? 'Pause' : progress >= 1 ? 'Replay' : 'Play'}
+          onClick={() => {
+            if (progress >= 1) {
+              playhead.current.value = 0
+              setProgress(0)
+              if (preview && last) setIndex(0)
+            }
+            setPlaying(!playing)
+          }}
         >
-          <option value="">All components</option>
-          {parts[id].map((p, i) => (
-            <option key={p} disabled={index < appearance[id][i]} value={p}>
-              {p}
+          {playing ? <Pause /> : progress >= 1 ? <RotateCcw /> : <Play />}
+        </button>
+        <select aria-label="Playback speed" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
+          {[0.5, 1, 1.5, 2].map((x) => (
+            <option key={x} value={x}>
+              {x}×
             </option>
           ))}
         </select>
-      )}
-      {controls}
+        <div className="r3-shade" role="group" aria-label="Model appearance">
+          {(
+            [
+              ['clay', 'Clay'],
+              ['real', 'Color'],
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} aria-pressed={shading === k} onClick={() => setShading(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   )
   if (preview)
     return (
       <div className="demo3">
-        {scene}
+        <div className="r3-editor preview">{view}</div>
         <Cta href="workshop/planter">Open 3D Workshop</Cta>
       </div>
     )
@@ -166,110 +151,100 @@ export function Workshop({
           Switch project
         </a>
       </div>
-      <div className="workgrid">
-        <div>
-          {scene}
-          <p className="muted mt-3">
-            Drag to rotate. Pinch or scroll to zoom. Use two fingers or right-drag to pan.
-          </p>
-          {m && (
-            <label className="mt-4">
-              Build with
+      <div className="r3-editor">
+        <aside className="r3-side">
+          {variants.length > 1 ? (
+            <label className="r3-recipe">
+              <span>3D guide</span>
               <select
-                value={m.id}
+                value={plan.id}
                 onChange={(e) => {
-                  select(e.target.value)
-                  setSteps(recipe.steps)
-                  setAdapted(false)
+                  setRid(e.target.value)
+                  setDurations([])
                   jump(0)
                 }}
               >
-                {items.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name} · {x.dimensions || x.weight + ' g'}
+                {variants.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.nama}
                   </option>
                 ))}
               </select>
             </label>
+          ) : (
+            <b className="r3-recipe">{plan.nama}</b>
           )}
-          <div className="flex flex-wrap gap-3 mt-4">
-            <button className="btn secondary" onClick={() => jump(steps.length - 1, true)}>
-              View finished product
-            </button>
-            {s.ai && m && (
-              <button
-                disabled={s.busy}
-                className="btn"
-                onClick={() =>
-                  s.run(async () => {
-                    setSteps(
-                      validatePlan(id, await s.ask({ task: 'plan', id, dimensions: m.dimensions })),
-                    )
-                    setAdapted(true)
-                    jump(0)
-                  })
-                }
-              >
-                Adapt guide with Gemini
-              </button>
-            )}
-          </div>
-        </div>
-        <article className="instructions">
-          <div className="between">
-            <b>{adapted ? 'AI-assisted guide' : 'Workshop guide'}</b>
-            <span>
-              Step {index + 1} of {steps.length}
-            </span>
-          </div>
-          <div className="segments">
-            {steps.map((x, i) => (
-              <button
-                className={i <= index ? 'done' : ''}
-                key={x.operation}
-                onClick={() => jump(i)}
-                aria-label={'Step ' + (i + 1)}
-              />
-            ))}
-          </div>
-          <h2>
-            {
-              {
-                planter: [
-                  'Prepare materials',
-                  'Mark the cut',
-                  'Trim the bottle',
-                  'Punch the holes',
-                  'Attach the cords',
-                  'Tie the loop',
-                  'Plant and water',
-                ],
-                organizer: [
-                  'Mark the base',
-                  'Cut the corners',
-                  'Fold the walls',
-                  'Secure the corners',
-                  'Fit the dividers',
-                  'Fill your organizer',
-                ],
-                holder: ['Prepare the can', 'Mask the edge', 'Paint the base', 'Add your pencils'],
-              }[id][index]
-            }
-          </h2>
-          <p>{step.text}</p>
-          <dl>
-            <dt>Tools for this step</dt>
-            <dd>{step.tool}</dd>
-            <dt>Materials</dt>
-            <dd>
-              {recipe.material} · {recipe.extras}
-            </dd>
-          </dl>
-          <p className="safety">
-            <ShieldCheck />
-            {step.safety}
+          <p className="r3-meta">
+            {['Easy', 'Medium', 'Hard'][plan.kesulitan - 1]} · about {plan.menit} min
           </p>
-          <div className="between">
+          <ul className="r3-bahan">
+            {bahanList(plan).map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+          </ul>
+          <ol className="r3-steps">
+            {[...plan.steps, null].map((x, i) => (
+              <li key={x?.id ?? 'final'}>
+                <button
+                  className={i === index ? 'on' : i < index ? 'done' : ''}
+                  aria-current={i === index ? 'step' : undefined}
+                  onClick={() => jump(i)}
+                >
+                  <i style={{ background: stepInfo(plan, i).color }} />
+                  <em>{i + 1}</em>
+                  {x ? x.judul : 'Finished product'}
+                  {i === index && (
+                    <span className="r3-progress" style={{ width: progress * 100 + '%' }} />
+                  )}
+                </button>
+              </li>
+            ))}
+          </ol>
+          <article className="r3-card" aria-live="polite">
+            <p className="r3-kicker">
+              {last ? 'Finished' : `Step ${index + 1} of ${total}`} ·{' '}
+              <span style={{ color: info.color }}>{info.action}</span>
+            </p>
+            <h2>{info.title}</h2>
+            <p>{info.text}</p>
+            {info.details.length > 0 && (
+              <ul className="r3-detail">
+                {info.details.map((d, i) => (
+                  <li key={i} data-kind={d.kind}>
+                    <b>{d.title}</b> {d.where}
+                    {d.note && <small>{d.note}</small>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <dl>
+              {info.tools && (
+                <>
+                  <dt>Tools</dt>
+                  <dd>{info.tools}</dd>
+                </>
+              )}
+              {info.wait && (
+                <>
+                  <dt>Wait</dt>
+                  <dd>{info.wait}</dd>
+                </>
+              )}
+              {info.tips && (
+                <>
+                  <dt>Tip</dt>
+                  <dd>{info.tips}</dd>
+                </>
+              )}
+              {info.warning && (
+                <>
+                  <dt className="warn">Safety</dt>
+                  <dd className="warn">{info.warning}</dd>
+                </>
+              )}
+            </dl>
+          </article>
+          <div className="r3-nav">
             <button
               className="icon"
               aria-label="Previous step"
@@ -278,7 +253,10 @@ export function Workshop({
             >
               <ArrowLeft />
             </button>
-            <button className="btn" onClick={() => (last ? setFinish(true) : jump(index + 1))}>
+            <button className="icon" aria-label="Replay step" onClick={() => jump(index)}>
+              <RotateCcw />
+            </button>
+            <button className="btn r3-next" onClick={() => (last ? setFinish(true) : jump(index + 1))}>
               {last ? (
                 <>
                   Mark as completed <Check />
@@ -290,7 +268,25 @@ export function Workshop({
               )}
             </button>
           </div>
-        </article>
+        </aside>
+        {view}
+      </div>
+      <div className="flex flex-wrap items-end gap-3 mt-4">
+        {m && (
+          <label>
+            Build with
+            <select value={m.id} onChange={(e) => select(e.target.value)}>
+              {items.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name} · {x.dimensions || x.weight + ' g'}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button className="btn secondary" onClick={() => jump(total, true)}>
+          View finished product
+        </button>
       </div>
       {finish && (
         <Modal title="Complete project" close={() => setFinish(false)}>
