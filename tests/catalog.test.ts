@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  catalog,
+  complete,
+  defaults,
+  empty,
+  rank,
+  recipes,
+  type Material,
+  type Project,
+} from '../src/lib/catalog'
+import { buildPlan } from '../src/lib/ai'
+const can: Material = {
+  id: 'can',
+  category: 'Tin can',
+  weight: 50,
+  quantity: 1,
+  name: 'Soup',
+  dimensions: '',
+  condition: 'Clean',
+  available: true,
+  photo: '',
+}
+const holder: Project = {
+  id: '1',
+  material_id: 'can',
+  template_id: 'holder',
+  weight: 45,
+  savings: 1,
+  photo: '',
+  outcome: 'Keep',
+  created_at: '',
+  assessment: '',
+  revenue: 0,
+}
+test('All guides reject unknown objects, operations, duration and incomplete plans', () => {
+  for (const recipe of catalog) {
+    const steps = recipe.steps.map(({ object, operation, text, duration }) => ({
+      object,
+      operation,
+      text,
+      duration,
+    }))
+    assert.deepEqual(buildPlan(recipe.id, { steps }), recipe.steps)
+    for (const bad of [
+      { object: 'unsafe' },
+      { operation: 'execute' },
+      { duration: 1e7 },
+      { operation: 'fold' },
+    ])
+      assert.throws(() => buildPlan(recipe.id, { steps: [{ ...steps[0], ...bad }, ...steps.slice(1)] }))
+    assert.throws(() => buildPlan(recipe.id, { steps: steps.slice(1) }))
+  }
+})
+test('inventory outranks other preferences and excludes unsafe stock', () => {
+  const first = rank([can], { ...defaults, category: 'Garden' })[0]
+  assert.equal(first.name, recipes.holder.name)
+  assert.ok(rank([{ ...can, condition: 'Unsafe' }], defaults).every((r) => !r.match))
+})
+test('one confirmed weight per item', () => {
+  const workspace = { ...empty, materials: [can] }
+  assert.throws(() => complete(workspace, { ...holder, weight: 51 }))
+  const next = complete(workspace, holder)
+  assert.equal(next.materials[0].quantity, 0)
+  assert.throws(() => complete(next, holder))
+  assert.throws(() => complete(next, { ...holder, id: '2' }))
+})
+test('measured proportions are bounded, optional and project-specific', async () => {
+  const { proportions } = await import('../src/lib/catalog')
+  assert.deepEqual(proportions('holder', ''), [1, 1, 1])
+  assert.deepEqual(proportions('planter', '20 × 0 cm'), [1, 1, 1])
+  assert.ok(proportions('organizer', '50 x 10 cm')[2] < 1)
+  assert.ok(proportions('holder', '9 × 12 cm')[1] >= 0.68)
+})

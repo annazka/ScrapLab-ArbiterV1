@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, Camera, LoaderCircle, Upload, X } from 'lucide-react'
+import type { Store } from '@/lib/store'
+
+export function Logo() {
+  return (
+    <a className="logo" href="#home" aria-label="ScrapLab home">
+      <svg width="42" height="42" viewBox="0 0 48 48" fill="currentColor" aria-hidden>
+        <path d="M4 23 15 5Q17 2 21 2h8l7 12-12-1-9 16zM20 2q4-1 8 6l8 14-5 3 15 2 1-15-4 3-6-10q-2-3-5-3z" />
+        <path d="M3 22 16 26l-4 3 5 8q2 4 7 4h2v5H15q-4 0-6-4L3 32l-3 2zM44 30l-7 12q-2 4-6 4h-6l-6-10h11l5-7z" />
+        <path fill="var(--orange)" d="M19 29q-3-12 13-12 1 13-11 14l6-9z" />
+      </svg>
+      ScrapLab
+    </a>
+  )
+}
+export function Cta({
+  href,
+  children,
+  className = '',
+}: {
+  href: string
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <a className={'btn ' + className} href={'#' + href}>
+      {children}
+      <ArrowRight size={19} />
+    </a>
+  )
+}
+export function Modal({
+  title,
+  close,
+  children,
+}: {
+  title: string
+  close: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current!
+    d.showModal()
+    return () => d.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <section className="dialogInner">
+        <div className="between">
+          <h2>{title}</h2>
+          <button className="icon" aria-label="Close" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {children}
+      </section>
+    </dialog>
+  )
+}
+export function Feedback({ s }: { s: Store }) {
+  return (
+    <>
+      {s.error && (
+        <p role="alert" className="error">
+          {s.error}
+        </p>
+      )}
+      {s.notice && (
+        <p role="status" className="notice">
+          {s.notice}
+        </p>
+      )}
+    </>
+  )
+}
+export function Submit({
+  s,
+  children,
+  disabled = false,
+}: {
+  s: Store
+  children: ReactNode
+  disabled?: boolean
+}) {
+  return (
+    <button className="btn" disabled={s.busy || disabled}>
+      {s.busy ? <LoaderCircle className="animate-spin" /> : children}
+    </button>
+  )
+}
+export function Photo({
+  s,
+  src,
+  alt,
+  market = false,
+}: {
+  s: Store
+  src: string
+  alt: string
+  market?: boolean
+}) {
+  const [url, set] = useState('')
+  useEffect(() => {
+    let live = true
+    if (!src || src.startsWith('data:image/jpeg;') || src.startsWith('/')) return
+    if (!s.db || !/^[-a-f0-9]+\/[-a-f0-9]+\.jpg$/.test(src)) return
+    if (market) set(s.db.storage.from('scrap-market').getPublicUrl(src).data.publicUrl)
+    else
+      void s.db.storage
+        .from('scrap-photos')
+        .createSignedUrl(src, 3600)
+        .then(({ data }) => {
+          if (live) set(data?.signedUrl || '')
+        })
+    return () => {
+      live = false
+    }
+  }, [src, s.db, market])
+  const image = src.startsWith('data:image/jpeg;') || /^\/[a-z]+\.webp$/.test(src) ? src : url
+  return image ? (
+    <img className="photo" src={image} alt={alt} />
+  ) : (
+    <span className="photo placeholder">
+      <Camera />
+    </span>
+  )
+}
+export function UploadPhoto({ s, src, set }: { s: Store; src: string; set: (v: string) => void }) {
+  async function upload(file?: File) {
+    if (!file) return
+    await s.run(async () => {
+      if (file.size > 16000000 || !file.type.startsWith('image/'))
+        throw Error('Choose a photo under 16 MB.')
+      const bitmap = await createImageBitmap(file).catch(() => {
+        throw Error('Try a JPG or PNG photo.')
+      })
+      const canvas = document.createElement('canvas'),
+        ratio = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height))
+      canvas.width = bitmap.width * ratio
+      canvas.height = bitmap.height * ratio
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      bitmap.close()
+      set(canvas.toDataURL('image/jpeg', 0.82))
+    })
+  }
+  return (
+    <div className="upload">
+      {src && <Photo s={s} src={src} alt="Selected upload" />}
+      <div className="flex flex-wrap gap-2">
+        {[false, true].map((camera) => (
+          <label className={'btn secondary ' + (camera ? 'camera' : '')} key={String(camera)}>
+            {camera ? <Camera /> : <Upload />}
+            {camera ? 'Take photo' : src ? 'Change photo' : 'Upload photo'}
+            <input
+              className="sr-only"
+              type="file"
+              accept="image/*"
+              capture={camera ? 'environment' : undefined}
+              disabled={s.busy}
+              onChange={(e) => {
+                void upload(e.target.files?.[0])
+                e.target.value = ''
+              }}
+            />
+          </label>
+        ))}
+        {src && (
+          <button type="button" className="icon" aria-label="Remove photo" onClick={() => set('')}>
+            <X />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
