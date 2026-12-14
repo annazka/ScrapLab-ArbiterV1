@@ -89,6 +89,8 @@ export default function ReformViewer({ recipe, index, progress, shading, onReady
     const e = createEngine(canvas.current!)
     const detach = attachTags(e, layer.current!, svg.current!)
     eng.current = e
+    // handle debug untuk dev saja
+    if (process.env.NODE_ENV !== 'production') (window as unknown as { __reform?: Engine }).__reform = e
     return () => {
       detach()
       e.dispose()

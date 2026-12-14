@@ -12,7 +12,7 @@ export const MATERIALS: Material[] = [
       '1500ml': { w: 9, h: 31, d: 9, tebal: 0.04 },
     },
     warnaClay: '#a6a6a6',
-    warnaAsli: '#bfe0ef',
+    warnaAsli: '#cfe7f1',
     bisa: ['potong', 'lubangi', 'lem', 'ikat', 'ulir', 'gabung', 'isi', 'cat'],
     anchors: [
       { id: 'leher', label: 'Bottle neck', pos: [0.5, 0.85, 0.5], normal: [0, 1, 0] },

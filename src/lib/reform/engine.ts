@@ -43,7 +43,7 @@ export const THEMES = {
       glue: '#b8860b',
       tie: '#234d38',
       fold: '#3d6b8c',
-      fill: '#8a6a4b',
+      fill: '#b08968',
       paint: '#a8506f',
     },
   },
@@ -124,6 +124,141 @@ const PROFILE: Record<string, [number, number][]> = {
   ],
 }
 
+// ---------- profil detail untuk tampilan ----------
+// PROFILE di atas tetap dipakai untuk hitungan (tali, lubang, isi). DETAIL hanya untuk bentuk yang dirender,
+// jadi detail kecil (rusuk, ulir, kaki botol) tidak mengubah posisi tali atau lem.
+const DETAIL: Record<string, [number, number][]> = {
+  botol_plastik: [
+    [0, 0.02],
+    [0.3, 0.014],
+    [0.62, 0.003],
+    [0.82, 0],
+    [0.93, 0.012],
+    [0.985, 0.035],
+    [1, 0.07],
+    [1, 0.17],
+    [0.976, 0.18],
+    [1, 0.19],
+    [1, 0.25],
+    [0.976, 0.26],
+    [1, 0.27],
+    [1, 0.57],
+    [0.986, 0.61],
+    [0.945, 0.655],
+    [0.865, 0.7],
+    [0.75, 0.745],
+    [0.63, 0.785],
+    [0.53, 0.82],
+    [0.46, 0.848],
+    [0.42, 0.866],
+    [0.41, 0.874],
+    [0.47, 0.878],
+    [0.47, 0.888],
+    [0.41, 0.892],
+    [0.41, 0.902],
+    [0.44, 0.912],
+    [0.41, 0.922],
+    [0.44, 0.932],
+    [0.41, 0.942],
+    [0.44, 0.952],
+    [0.41, 0.962],
+    [0.41, 0.99],
+    [0.39, 1],
+  ],
+  gelas_plastik: [
+    [0, 0.012],
+    [0.66, 0.004],
+    [0.7, 0],
+    [0.73, 0.01],
+    [0.745, 0.04],
+    [0.76, 0.08],
+    [1, 0.955],
+    [1.025, 0.966],
+    [1.04, 0.98],
+    [1.035, 0.994],
+    [1.015, 1],
+    [0.995, 0.99],
+  ],
+  toples_kaca: [
+    [0, 0.014],
+    [0.85, 0.005],
+    [0.94, 0.01],
+    [0.99, 0.03],
+    [1, 0.06],
+    [1, 0.8],
+    [0.985, 0.83],
+    [0.93, 0.86],
+    [0.86, 0.885],
+    [0.81, 0.9],
+    [0.81, 0.91],
+    [0.84, 0.92],
+    [0.81, 0.935],
+    [0.84, 0.95],
+    [0.81, 0.965],
+    [0.84, 0.98],
+    [0.81, 0.99],
+    [0.8, 1],
+  ],
+}
+/** Ubah bentuk vertex lathe berdasarkan sudut (kaki botol, alur gelas, gerigi tutup). */
+function shapeLathe(
+  g: THREE.BufferGeometry,
+  f: (rad: number, y: number, a: number) => [number, number],
+) {
+  const pos = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i)
+    const rad = Math.hypot(x, z)
+    if (rad < 1e-4) continue
+    const a = Math.atan2(z, x)
+    const [r2, y2] = f(rad, y, a)
+    pos.setXYZ(i, (x / rad) * r2, y2, (z / rad) * r2)
+  }
+  g.computeVertexNormals()
+  return g
+}
+/** Profil kaleng susu: alas berlipat, rusuk melingkar, bibir tergulung. */
+function tinProfile(r: number, h: number, open: boolean): [number, number][] {
+  const pts: [number, number][] = [
+    [0, 0.25],
+    [r - 0.35, 0.25],
+    [r - 0.3, 0.08],
+    [r - 0.15, 0],
+    [r - 0.03, 0.05],
+    [r, 0.3],
+    [r, 0.16 * h],
+  ]
+  const y0 = 0.16 * h,
+    y1 = 0.86 * h,
+    ribs = 9,
+    n = ribs * 8
+  for (let k = 1; k < n; k++) {
+    const y = y0 + ((y1 - y0) * k) / n
+    pts.push([r - 0.07 * (0.5 - 0.5 * Math.cos((2 * Math.PI * ribs * k) / n)), y])
+  }
+  pts.push([r, y1], [r, h - 0.25], [r + 0.05, h - 0.12])
+  if (open)
+    pts.push(
+      [r + 0.09, h - 0.02],
+      [r + 0.06, h + 0.06],
+      [r - 0.02, h + 0.07],
+      [r - 0.08, h],
+      [r - 0.07, h - 0.12],
+    )
+  else
+    pts.push(
+      [r + 0.06, h - 0.03],
+      [r - 0.08, h + 0.02],
+      [r - 0.3, h + 0.1],
+      [r - 0.45, h + 0.06],
+      [r - 0.5, h - 0.08],
+      [0, h - 0.08],
+    )
+  return pts
+}
+
 // ---------- tekstur prosedural (tanpa file gambar) ----------
 let seed = 7
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -156,17 +291,98 @@ function speckle(base: string, dots: string[], n: number, r: [number, number]) {
     }
   })
 }
+/** Serat acak halus: dipakai kardus dan kayu supaya tidak terlihat rata seperti plastik. */
+function fibers(
+  g: CanvasRenderingContext2D,
+  s: number,
+  n: number,
+  cols: string[],
+  len: number,
+  angle = 0,
+) {
+  for (let i = 0; i < n; i++) {
+    const x = rand() * s,
+      y = rand() * s,
+      l = len * (0.4 + rand())
+    const a = angle + (rand() - 0.5) * 0.9
+    g.strokeStyle = cols[Math.floor(rand() * cols.length)]
+    g.lineWidth = 0.6 + rand() * 0.9
+    g.beginPath()
+    g.moveTo(x, y)
+    g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l)
+    g.stroke()
+  }
+}
 const TEX = {
-  rope: canvasTex(64, (g, s) => {
-    g.fillStyle = '#fff'
+  // tali: tiga pilinan dengan bayangan di sela, plus serat yang mencuat
+  rope: canvasTex(128, (g, s) => {
+    g.fillStyle = '#efe7d6'
     g.fillRect(0, 0, s, s)
-    g.strokeStyle = 'rgba(0,0,0,.3)'
-    g.lineWidth = 6
-    for (let i = -s; i < 2 * s; i += 16) {
+    for (let i = -s; i < 2 * s; i += s / 4) {
+      const grad = g.createLinearGradient(i, 0, i + s / 4, 0)
+      grad.addColorStop(0, 'rgba(60,40,20,.38)')
+      grad.addColorStop(0.35, 'rgba(255,255,255,.18)')
+      grad.addColorStop(0.7, 'rgba(60,40,20,.05)')
+      grad.addColorStop(1, 'rgba(60,40,20,.38)')
+      g.save()
+      g.translate(i, 0)
+      g.transform(1, 0, 0.9, 1, 0, 0)
+      g.fillStyle = grad
+      g.fillRect(0, 0, s / 4, s)
+      g.restore()
+    }
+    fibers(g, s, 260, ['rgba(80,60,30,.35)', 'rgba(255,250,235,.45)'], 6, 0.9)
+  }),
+  kraft: canvasTex(512, (g, s) => {
+    g.fillStyle = '#b88a5a'
+    g.fillRect(0, 0, s, s)
+    for (let i = 0; i < 40; i++) {
+      g.fillStyle = `rgba(${rand() > 0.5 ? '90,60,30' : '230,200,160'},${0.03 + rand() * 0.05})`
       g.beginPath()
-      g.moveTo(i, 0)
-      g.lineTo(i + s, s)
-      g.stroke()
+      g.ellipse(rand() * s, rand() * s, 20 + rand() * 70, 10 + rand() * 40, rand() * 3, 0, Math.PI * 2)
+      g.fill()
+    }
+    fibers(g, s, 2600, ['rgba(110,75,40,.28)', 'rgba(220,185,140,.3)', 'rgba(70,45,20,.2)'], 7)
+  }),
+  tin: canvasTex(512, (g, s) => {
+    g.fillStyle = '#c8cbcf'
+    g.fillRect(0, 0, s, s)
+    for (let y = 0; y < s; y += 1) {
+      g.fillStyle = `rgba(${rand() > 0.5 ? '255,255,255' : '60,65,70'},${rand() * 0.08})`
+      g.fillRect(0, y, s, 1)
+    }
+  }),
+  carton: canvasTex(256, (g, s) => {
+    g.fillStyle = '#f4f2ec'
+    g.fillRect(0, 0, s, s)
+    g.fillStyle = '#3b6fb6'
+    g.fillRect(0, s * 0.55, s, s * 0.3)
+    g.fillStyle = '#f4f2ec'
+    for (let i = 0; i < 5; i++) g.fillRect(0, s * (0.6 + i * 0.05), s, 2)
+    g.fillStyle = '#e8b33c'
+    g.beginPath()
+    g.arc(s * 0.3, s * 0.38, s * 0.1, 0, Math.PI * 2)
+    g.fill()
+  }),
+  wood: canvasTex(1024, (g, s) => {
+    g.fillStyle = '#9a6b43'
+    g.fillRect(0, 0, s, s)
+    const plank = s / 4
+    for (let p = 0; p < 4; p++) {
+      g.fillStyle = `rgba(${rand() > 0.5 ? '70,40,15' : '240,200,150'},${0.04 + rand() * 0.06})`
+      g.fillRect(0, p * plank, s, plank)
+      for (let k = 0; k < 26; k++) {
+        const y0 = p * plank + rand() * plank,
+          amp = 2 + rand() * 6,
+          fr = 0.004 + rand() * 0.01
+        g.strokeStyle = `rgba(70,40,15,${0.14 + rand() * 0.2})`
+        g.lineWidth = 0.6 + rand() * 1.6
+        g.beginPath()
+        for (let x = 0; x <= s; x += 8) g.lineTo(x, y0 + Math.sin(x * fr + k) * amp)
+        g.stroke()
+      }
+      g.fillStyle = 'rgba(40,22,8,.45)'
+      g.fillRect(0, p * plank, s, 2)
     }
   }),
   soil: speckle('#4a3324', ['#3a281c', '#5e4330', '#6b4d36', '#2e2018'], 900, [1, 3]),
@@ -453,22 +669,39 @@ export function createEngine(canvas: HTMLCanvasElement) {
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   scene.add(floor)
+  // objek latar khusus mode clay (grid, sumbu) dan khusus mode realistis (meja kayu)
+  const clayEnv: THREE.Object3D[] = []
   if (THEME.grid) {
     const grid = new THREE.GridHelper(600, 120, THEME.grid.major, THEME.grid.minor)
     grid.position.y = 0.01
     scene.add(grid)
+    clayEnv.push(grid)
     if (THEME.grid.axes) {
-      const axis = (a: THREE.Vector3, b: THREE.Vector3, c: string) =>
-        scene.add(
-          new THREE.Line(
-            new THREE.BufferGeometry().setFromPoints([a, b]),
-            new THREE.LineBasicMaterial({ color: c }),
-          ),
+      const axis = (a: THREE.Vector3, b: THREE.Vector3, c: string) => {
+        const l = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([a, b]),
+          new THREE.LineBasicMaterial({ color: c }),
         )
+        scene.add(l)
+        clayEnv.push(l)
+      }
       axis(V(-300, 0.03, 0), V(300, 0.03, 0), '#8a3a3a')
       axis(V(0, 0.03, -300), V(0, 0.03, 300), '#557d2b')
     }
   }
+  TEX.wood.repeat.set(8, 8)
+  TEX.wood.anisotropy = 8
+  const table = new THREE.Mesh(
+    new THREE.PlaneGeometry(600, 600),
+    new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.62, envMapIntensity: 0.6 }),
+  )
+  table.rotation.x = -Math.PI / 2
+  table.position.y = -0.02
+  table.receiveShadow = true
+  table.visible = false
+  scene.add(table)
+  const REAL_BG = new THREE.Color('#d9d1c3')
+  const CLAY_BG = THEME.background ? new THREE.Color(THEME.background) : null
 
   let root = new THREE.Group()
   scene.add(root)
@@ -519,11 +752,31 @@ export function createEngine(canvas: HTMLCanvasElement) {
   function geomFor(m: Material, s: Size, t: number, open: boolean): THREE.BufferGeometry {
     switch (m.shape) {
       case 'lathe': {
-        const prof = PROFILE[m.id] ?? PROFILE.botol_plastik
-        return new THREE.LatheGeometry(
+        const prof = DETAIL[m.id] ?? PROFILE[m.id] ?? PROFILE.botol_plastik
+        const g = new THREE.LatheGeometry(
           prof.map(([r, y]) => new THREE.Vector2(Math.max((r * s.w) / 2, 0.01), y * s.h)),
-          56,
+          96,
         )
+        if (m.id === 'botol_plastik') {
+          // kaki botol (petaloid): lima kaki di dasar, lembah di antaranya sedikit naik
+          const zone = 0.07 * s.h
+          return shapeLathe(g, (rad, y, a) => {
+            if (y > zone) return [rad, y]
+            const k = 1 - y / zone,
+              valley = 0.5 - 0.5 * Math.cos(5 * a)
+            return [
+              rad * (1 - 0.1 * valley * k),
+              y + valley * k * 0.02 * s.h * Math.min(1, rad / (s.w * 0.3)),
+            ]
+          })
+        }
+        if (m.id === 'gelas_plastik')
+          return shapeLathe(g, (rad, y, a) =>
+            y < 0.35 * s.h && y > 0.02 * s.h
+              ? [rad * (1 - 0.012 * (0.5 + 0.5 * Math.cos(28 * a))), y]
+              : [rad, y],
+          )
+        return g
       }
       case 'box': {
         if (m.id !== 'kardus_box') {
@@ -551,25 +804,37 @@ export function createEngine(canvas: HTMLCanvasElement) {
         return g
       }
       case 'cylinder': {
-        const r = s.w / 2
-        if (!open) {
-          const g = new THREE.CylinderGeometry(r, r, s.h, 48)
-          g.translate(0, s.h / 2, 0)
-          return g
-        }
-        const side = new THREE.CylinderGeometry(r, r, s.h, 48, 1, true)
-        side.translate(0, s.h / 2, 0)
-        const bottom = new THREE.CircleGeometry(r, 48)
-        bottom.rotateX(-Math.PI / 2)
-        const rim = new THREE.TorusGeometry(r, 0.1, 6, 48)
-        rim.rotateX(Math.PI / 2)
-        rim.translate(0, s.h, 0)
-        return mergeGeometries([side, bottom, rim])
+        const g = new THREE.LatheGeometry(
+          tinProfile(s.w / 2, s.h, open).map(([r, y]) => new THREE.Vector2(Math.max(r, 0.01), y)),
+          96,
+        )
+        g.computeVertexNormals()
+        return g
       }
       case 'disc': {
-        const g = new THREE.CylinderGeometry(s.w / 2, s.w / 2, s.h, 32)
-        g.translate(0, s.h / 2, 0)
-        return g
+        // tutup botol: atas sedikit membulat, sisi bergerigi, bagian dalam berongga
+        const r = s.w / 2,
+          h = s.h
+        const prof: [number, number][] = [
+          [0.01, h],
+          [r - 0.18, h],
+          [r - 0.04, h - 0.06],
+          [r, h - 0.18],
+          [r, 0.1],
+          [r - 0.06, 0],
+          [r - 0.16, 0],
+          [r - 0.16, h - 0.16],
+          [0.01, h - 0.16],
+        ]
+        const g = new THREE.LatheGeometry(
+          prof.map(([a, b]) => new THREE.Vector2(a, b)),
+          120,
+        )
+        return shapeLathe(g, (rad, y, a) =>
+          rad > r * 0.97 && y > 0.12 && y < h - 0.2
+            ? [rad * (1 - 0.035 * Math.max(0, Math.sin(30 * a))), y]
+            : [rad, y],
+        )
       }
       case 'rope': {
         const pts = Array.from({ length: 220 }, (_, i) => {
@@ -636,24 +901,41 @@ export function createEngine(canvas: HTMLCanvasElement) {
     const glassy = ['botol_plastik', 'gelas_plastik', 'toples_kaca'].includes(mat.id)
     const clay = new THREE.MeshStandardMaterial({
       color: mat.warnaClay,
-      roughness: 0.85,
-      envMapIntensity: 0.55,
+      roughness: 0.72,
+      envMapIntensity: 0.6,
       side: THREE.DoubleSide,
       clippingPlanes: [world],
       transparent: glassy,
       opacity: glassy ? 0.5 : 1,
       depthWrite: !glassy,
     })
-    const real = new THREE.MeshStandardMaterial({
+    // mode realistis: plastik/kaca mengkilap bening, kaleng logam disikat, kardus bertekstur serat
+    const real = new THREE.MeshPhysicalMaterial({
       color: mat.warnaAsli,
-      roughness: glassy ? 0.12 : 0.8,
-      metalness: mat.id === 'kaleng' ? 0.75 : 0,
+      roughness: glassy ? 0.06 : 0.82,
+      metalness: 0,
+      clearcoat: glassy ? 1 : 0,
+      clearcoatRoughness: 0.08,
       transparent: glassy,
-      opacity: glassy ? 0.38 : 1,
+      opacity: glassy ? (mat.id === 'toples_kaca' ? 0.34 : 0.32) : 1,
+      envMapIntensity: glassy ? 1.6 : 0.8,
+      sheen: glassy ? 0 : 0.2,
       depthWrite: !glassy,
       side: THREE.DoubleSide,
       clippingPlanes: [world],
     })
+    if (mat.id === 'kaleng')
+      Object.assign(real, {
+        map: TEX.tin,
+        metalness: 0.92,
+        roughness: 0.34,
+        color: new THREE.Color('#ffffff'),
+      })
+    if (mat.id === 'kardus_box' || mat.id === 'lembar_kardus')
+      Object.assign(real, { map: TEX.kraft, color: new THREE.Color('#ffffff'), roughness: 0.9 })
+    if (mat.id === 'karton_susu')
+      Object.assign(real, { map: TEX.carton, color: new THREE.Color('#ffffff'), roughness: 0.55 })
+    if (mat.id === 'tutup_botol') Object.assign(real, { roughness: 0.38, clearcoat: 0.3 })
     if (mat.shape === 'rope') {
       clay.color.set('#d8d1c1')
       clay.map = real.map = TEX.rope
@@ -826,12 +1108,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
     const pos = c.clone().addScaledVector(dir, dist)
     tl.to(
       controls.target,
-      { x: c.x, y: c.y, z: c.z, duration: 1, ease: 'power2.inOut', immediateRender: false },
+      { x: c.x, y: c.y, z: c.z, duration: 1.4, ease: 'sine.inOut', immediateRender: false },
       at,
     )
     tl.to(
       camera.position,
-      { x: pos.x, y: pos.y, z: pos.z, duration: 1, ease: 'power2.inOut', immediateRender: false },
+      { x: pos.x, y: pos.y, z: pos.z, duration: 1.4, ease: 'sine.inOut', immediateRender: false },
       at,
     )
   }
@@ -852,13 +1134,31 @@ export function createEngine(canvas: HTMLCanvasElement) {
     )
     tl.set(obj, { visible: false }, at + dur)
   }
-  function popIn(obj: THREE.Object3D, at: number, dur = 0.35) {
-    obj.scale.setScalar(0.001)
+  /** Muncul tanpa efek membal: tumbuh pelan dari `from` ke ukuran asli. */
+  function popIn(obj: THREE.Object3D, at: number, dur = 0.45, from = 0.001) {
+    obj.scale.setScalar(from)
+    obj.visible = false
+    tl.set(obj, { visible: true }, at)
+    tl.to(obj.scale, { x: 1, y: 1, z: 1, duration: dur, ease: 'power2.out', immediateRender: false }, at)
+  }
+  /** Simpul ditarik kencang: mulai sedikit longgar (lebih besar), lalu mengencang. */
+  function tighten(obj: THREE.Object3D, at: number) {
+    obj.scale.setScalar(1.35)
+    obj.visible = false
+    tl.set(obj, { visible: true }, at)
     tl.to(
       obj.scale,
-      { x: 1, y: 1, z: 1, duration: dur, ease: 'back.out(2.2)', immediateRender: false },
+      { x: 1, y: 1, z: 1, duration: 0.55, ease: 'power3.out', immediateRender: false },
       at,
     )
+  }
+  /** Tanaman tumbuh dari media: naik dari bawah, daun melebar belakangan. */
+  function grow(obj: THREE.Object3D, at: number) {
+    obj.scale.set(0.5, 0.05, 0.5)
+    obj.visible = false
+    tl.set(obj, { visible: true }, at)
+    tl.to(obj.scale, { y: 1, duration: 0.9, ease: 'power2.out', immediateRender: false }, at)
+    tl.to(obj.scale, { x: 1, z: 1, duration: 1.1, ease: 'sine.out', immediateRender: false }, at + 0.15)
   }
   function addTag(
     step: number,
@@ -931,30 +1231,43 @@ export function createEngine(canvas: HTMLCanvasElement) {
       const obstacle = others.length ? planBox(others.map((q) => q.id)).max.y : 0
       const offset = m.standing ? m.p.size.d / 2 : 0
       const lift = Math.max(obstacle + 2.5 + offset, m.p.plan.y + 2, m.to.y + 2)
-      tl.to(
-        m.p.group.position,
-        { y: lift, duration: 0.5, ease: 'power2.out', immediateRender: false },
-        tt,
-      )
+      const from = m.p.plan.clone()
+      const dist = Math.hypot(m.to.x - from.x, m.to.z - from.z)
+      const D = THREE.MathUtils.clamp(0.9 + dist / 60, 1.1, 1.8) // benda jauh dibawa sedikit lebih lama
+      // satu gerakan menyambung seperti diangkat tangan: naik, terbawa melengkung, turun pelan, lalu mantap
+      const pos = m.p.group.position
+      // setter (bukan onUpdate) supaya posisi tetap benar saat timeline di-seek
+      const place = (u: number) => {
+        const up = Math.sin(Math.min(1, u * 1.35) * Math.PI * 0.5) // naik cepat di awal
+        const down = u > 0.72 ? (u - 0.72) / 0.28 : 0
+        const yUp = from.y + (lift - from.y) * up
+        const h = THREE.MathUtils.smoothstep(u, 0.12, 0.86)
+        pos.set(
+          from.x + (m.to.x - from.x) * h,
+          yUp + (m.to.y - yUp) * (down * down * (3 - 2 * down)),
+          from.z + (m.to.z - from.z) * h,
+        )
+      }
+      const arc = {
+        _u: 0,
+        get u() {
+          return this._u
+        },
+        set u(v: number) {
+          this._u = v
+          place(v)
+        },
+      }
+      tl.fromTo(arc, { u: 0 }, { u: 1, duration: D, ease: 'sine.inOut', immediateRender: false }, tt)
       const rot = m.standing === 'x' ? STAND_X : m.standing === 'z' ? STAND_Z : new THREE.Euler()
       tl.to(
         m.p.group.rotation,
-        { x: rot.x, y: rot.y, z: rot.z, duration: 0.6, ease: 'power1.inOut', immediateRender: false },
-        tt + 0.45,
-      )
-      tl.to(
-        m.p.group.position,
-        { x: m.to.x, z: m.to.z, duration: 0.75, ease: 'power2.inOut', immediateRender: false },
-        tt + 0.45,
-      )
-      tl.to(
-        m.p.group.position,
-        { y: m.to.y, duration: 0.5, ease: 'power2.in', immediateRender: false },
-        tt + 1.2,
+        { x: rot.x, y: rot.y, z: rot.z, duration: D * 0.6, ease: 'sine.inOut', immediateRender: false },
+        tt + D * 0.2,
       )
       m.p.plan.copy(m.to)
       m.p.standing = m.standing
-      tt += 1.75
+      tt += D + 0.25
     }
     return tt
   }
@@ -1102,11 +1415,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
       side: THREE.DoubleSide,
     })
   const markMat = () =>
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshBasicMaterial({
       color: COL.hole,
-      emissive: COL.hole,
-      emissiveIntensity: 0.5,
       transparent: true,
+      opacity: 0.9,
     })
   /** Lubang yang menempel melengkung di dinding wadah bulat. */
   function holeOnRound(p: Part, ang: number, y: number, dia: number) {
@@ -1640,11 +1952,13 @@ export function createEngine(canvas: HTMLCanvasElement) {
             pts = rectPts(c, T.clone().multiplyScalar(faceW * 0.42), V(0, p.size.h * 0.4, 0))
           }
         }
-        const beadMat = new THREE.MeshStandardMaterial({
-          color: '#f3e6b0',
-          roughness: 0.2,
-          emissive: COL.glue,
-          emissiveIntensity: 0,
+        // lem panas: bening mengkilap saat basah, lalu sedikit buram saat mengering
+        const beadMat = new THREE.MeshPhysicalMaterial({
+          color: '#f4ecd2',
+          roughness: 0.05,
+          clearcoat: 1,
+          transparent: true,
+          opacity: 0.82,
           clippingPlanes: [p.cut.world],
         })
         const approach =
@@ -1663,13 +1977,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
               .addScaledVector(N, -0.08)
               .addScaledVector(T, n === 1 ? 0 : -L / 2 + ((i + 0.5) / n) * L)
             p.group.add(dot)
-            popIn(dot, tt + 0.2 + i * 0.25, 0.25)
+            popIn(dot, tt + 0.2 + i * 0.25, 0.35, 0.2)
           }
-          tl.to(beadMat, { emissiveIntensity: 0.9, duration: 0.2, immediateRender: false }, tt)
           tl.to(
             beadMat,
-            { emissiveIntensity: 0.12, duration: 0.8, immediateRender: false },
-            tt + 0.4 + n * 0.25,
+            { roughness: 0.4, opacity: 1, duration: 1.2, immediateRender: false },
+            tt + 0.6 + n * 0.25,
           )
           tagOnce(g, `Glue ${n} ${n === 1 ? 'dot' : 'dots'} · ${a0.label}`, p.group, base)
           tt += 0.4 + n * 0.25
@@ -1694,11 +2007,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
             gr.apply()
           },
         )
-        tl.to(beadMat, { emissiveIntensity: 0.9, duration: 0.2, immediateRender: false }, tt + 0.3)
         tl.to(
           beadMat,
-          { emissiveIntensity: 0.12, duration: 0.8, immediateRender: false },
-          tt + 0.3 + dur,
+          { roughness: 0.4, opacity: 1, duration: 1.2, immediateRender: false },
+          tt + 0.5 + dur,
         )
         const nama = { garis: 'line', zigzag: 'zigzag', keliling: 'around the edge' }[g.bentuk]
         tagOnce(g, `Glue ${nama}${g.panjang ? ` ${g.panjang} cm` : ''} · ${a0.label}`, p.group, pts[0])
@@ -1738,7 +2050,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const knot = knotMesh('mati', 0, V(0, 0, 1))
           knot.position.copy(top)
           root.add(knot)
-          popIn(knot, tt + 1.1)
+          tighten(knot, tt + 1.1)
           addTag(k, 'Hanging loop at the rope end', root, top.clone().add(V(0, 6.2, 0)), 'tie')
           tt += 1.8
           continue
@@ -1770,7 +2082,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const knot = knotMesh(tp.simpul, tp.sisaTali ?? 0, out)
         knot.position.copy(end).addScaledVector(out, 0.15)
         root.add(knot)
-        popIn(knot, tt + 0.5 + dur)
+        tighten(knot, tt + 0.5 + dur)
         if (tp.simpul === 'gantungan') {
           const rr = Math.hypot(end.x - c.x, end.z - c.z)
           const back = V(c.x - out.x * rr, end.y, c.z - out.z * rr)
@@ -2019,6 +2331,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
             layer.add(peb)
           }
         }
+        // tersembunyi sampai langkah isi dimulai (kalau tidak, terlihat sebagai piringan gepeng di dasar)
+        layer.visible = false
+        tl.set(layer, { visible: true }, t0)
         tl.to(layer.scale, { y: 1, duration: 1.1, ease: 'power2.out', immediateRender: false }, t0)
         end = Math.max(end, t0 + 1.2)
         if (kind === 'tanah' && /tanam|bibit|plant|seedling|succulent/.test(txt)) {
@@ -2028,7 +2343,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const plant = makePlant(Math.max(1.2, inner * 0.72))
           plant.position.y = y1
           p.group.add(plant)
-          popIn(plant, t0 + 1.1, 0.6)
+          grow(plant, t0 + 1.1)
           end = Math.max(end, t0 + 1.8)
         }
         if (kind === 'lilin') {
@@ -2237,6 +2552,13 @@ export function createEngine(canvas: HTMLCanvasElement) {
     root.traverse((o: any) => {
       if (o.userData.mats) o.material = o.userData.mats[m]
     })
+    const real = m === 'real'
+    clayEnv.forEach((o) => (o.visible = !real))
+    table.visible = real
+    floor.visible = !real
+    scene.background = real ? REAL_BG : CLAY_BG
+    scene.fog = real ? new THREE.Fog(REAL_BG, 180, 520) : null
+    renderer.toneMappingExposure = real ? 1.08 : 1
   }
 
   // ----- render loop -----

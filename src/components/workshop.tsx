@@ -125,7 +125,7 @@ export function Workshop({
           {(
             [
               ['clay', 'Clay'],
-              ['real', 'Color'],
+              ['real', 'Realistic'],
             ] as const
           ).map(([k, label]) => (
             <button key={k} aria-pressed={shading === k} onClick={() => setShading(k)}>
