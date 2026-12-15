@@ -221,7 +221,15 @@ export function Workshop({
         )}
       </Boundary>
       {poster !== 'off' && (
-        <img className={'r3-poster' + (poster === 'fade' ? ' out' : '')} src={cardImage(plan.id, cardView())} alt="" />
+        <>
+          <img
+            className={'r3-poster-bg' + (poster === 'fade' ? ' out' : '')}
+            src={cardImage(plan.id, cardView())}
+            alt=""
+            aria-hidden="true"
+          />
+          <img className={'r3-poster' + (poster === 'fade' ? ' out' : '')} src={cardImage(plan.id, cardView())} alt="" />
+        </>
       )}
       {preview ? (
         <button aria-label="Close 3D view" className="r3-close" onClick={close}>
