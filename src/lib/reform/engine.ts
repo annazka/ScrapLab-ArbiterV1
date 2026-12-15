@@ -718,7 +718,23 @@ export type Hewan = 'kucing' | 'katak' | 'kelinci' | 'beruang'
  * lilitan tali rami, wajah hewan, kertas bunga (decoupage) dan label papan tulis.
  * Untuk wadah bulat, u = 0 ada di depan, jadi wajah digambar di kedua tepi kanvas.
  */
+const WHITE_TEX = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.needsUpdate = true
+  return t
+})()
+const PATTERN_CACHE = new Map<string, THREE.Texture>()
 function patternTex(pola: Pola, c1: string, c2: string, hewan: Hewan = 'kucing', teks = '', mid = 0.5, ax = 1, fs = 1) {
+  // bagian yang sama (mis. 6 pin bowling) memakai satu tekstur: lebih ringan di GPU
+  const key = [pola, c1, c2, hewan, teks, mid.toFixed(2), ax.toFixed(2), fs.toFixed(2)].join('|')
+  const hit = PATTERN_CACHE.get(key)
+  if (hit) return hit
+  const t = makePattern(pola, c1, c2, hewan, teks, mid, ax, fs)
+  PATTERN_CACHE.set(key, t)
+  return t
+}
+function makePattern(pola: Pola, c1: string, c2: string, hewan: Hewan, teks: string, mid: number, ax: number, fs: number) {
   const S = 512
   const t = canvasTex(S, (g, s) => {
     const fill = (c: string) => {
@@ -1020,7 +1036,8 @@ function orient(obj: THREE.Object3D, travel: THREE.Vector3, outward: THREE.Vecto
 // ---------- engine ----------
 export function createEngine(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+  // layar sangat tajam: 1.5x sudah halus, 2x memakan GPU empat kali lipat
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
   renderer.localClippingEnabled = true
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.shadowMap.enabled = true
@@ -1032,6 +1049,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
   camera.position.set(60, 50, 90)
   const controls = new OrbitControls(camera, canvas)
   controls.enableDamping = true
+  // render hanya saat ada yang berubah: animasi, kamera digeser, atau sesaat setelahnya
+  let awakeUntil = 0
+  const wake = (ms = 1200) => (awakeUntil = Math.max(awakeUntil, performance.now() + ms))
+  controls.addEventListener('change', () => wake())
+  for (const ev of ['pointerdown', 'wheel', 'touchstart'] as const) canvas.addEventListener(ev, () => wake(), { passive: true })
 
   const sun = new THREE.DirectionalLight(THEME.light.sun, THEME.light.sunIntensity)
   sun.position.set(40, 90, 60)
@@ -2197,6 +2219,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
       tl.fromTo(real, { opacity: 0 }, { opacity: 1, duration: 1.2, immediateRender: false }, at + 0.2)
     } else {
       tl.to(p.real.color, { r: 1, g: 1, b: 1, duration: 1.4, immediateRender: false }, at)
+      // bahan tanpa tekstur diberi tekstur putih 1x1 dari awal, supaya pergantian peta tidak
+      // mengompilasi ulang shader (penyebab patah-patah saat melewati langkah hias)
+      if (!p.real.map) {
+        p.real.map = WHITE_TEX
+        p.real.needsUpdate = true
+      }
       const bare = p.real.map
       let cur = 0
       const sw = {
@@ -2206,10 +2234,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
         set v(x: number) {
           cur = x
           const want = x > 0.5 ? tex : bare
-          if (p.real.map !== want) {
-            p.real.map = want
-            p.real.needsUpdate = true
-          }
+          if (p.real.map !== want) p.real.map = want
         },
       }
       tl.fromTo(sw, { v: 0 }, { v: 1, duration: 1.4, ease: 'none', immediateRender: false }, at)
@@ -3361,7 +3386,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
           p.group.add(g)
           const glow = new THREE.PointLight('#ffb862', 0, 55, 2)
           glow.position.y = (y0 + Math.min(h - 0.6, h * ((pr.penuh as number) ?? 0.7))) / 2
-          g.add(glow)
+          glow.position.y += g.position.y
+          p.group.add(glow)
           const halo = makeHalo(R * 5, '#ffb862')
           halo.position.copy(glow.position)
           g.add(halo)
@@ -3392,8 +3418,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
           flame.visible = false
           tl.set(flame, { visible: true }, t0 + 1.1)
           const glow = new THREE.PointLight('#ff9a3c', 0, 45, 2)
-          glow.position.y = 3
-          g.add(glow)
+          glow.position.y = y0 + 3
+          p.group.add(glow)
           const halo = makeHalo(9, '#ff9a3c')
           halo.position.y = 2.4
           g.add(halo)
@@ -3935,8 +3961,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
+      wake()
     }
+    // tween apa pun yang berjalan (timeline langkah, kamera, intro kartu) membuat viewer tetap merender
+    if (gsap.globalTimeline.getChildren(true, true, true).some((t) => t.isActive())) wake(300)
     controls.update()
+    if (performance.now() > awakeUntil) return
     scene.updateMatrixWorld()
     parts.forEach((p) => {
       tmp.set(p.cut.n, p.cut.on ? p.cut.c : 1e4).applyMatrix4(p.group.matrixWorld)
@@ -4215,7 +4245,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     )
   }
 
-  return {
+  const api = {
     load,
     materialize,
     goStep,
@@ -4312,4 +4342,16 @@ export function createEngine(canvas: HTMLCanvasElement) {
       return labels
     },
   }
+  // setiap perintah dari luar (pindah langkah, ganti mode, zoom, ...) membangunkan render
+  for (const k of Object.keys(api) as (keyof typeof api)[]) {
+    const d = Object.getOwnPropertyDescriptor(api, k)!
+    if (typeof d.value === 'function') {
+      const fn = d.value
+      ;(api as any)[k] = (...a: unknown[]) => {
+        wake(1500)
+        return fn(...a)
+      }
+    }
+  }
+  return api
 }
