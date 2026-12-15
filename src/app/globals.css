@@ -2090,7 +2090,11 @@ p .link {
   container-type: size;
   pointer-events: none;
 }
+.mat-grid.off::before {
+  opacity: 0;
+}
 .mat-grid::before {
+  transition: opacity 0.7s ease-out;
   content: '';
   position: absolute;
   inset: 0;

@@ -152,12 +152,18 @@ export function Workshop({
   }, [playing, index, durations, speed, last, preview])
   // viewer (berat: WebGL, shader) baru dipasang setelah kartu selesai melebar, tersembunyi di bawah gambarnya
   const [mounted, setMounted] = useState(!intro)
+  // kisi papan sketch menyusul setelah kartu mendarat, supaya dua kisi yang bergeser tidak saling menimpa saat melebar
+  const [gridIn, setGridIn] = useState(!intro)
   // gambar kartu di atas viewer: 'on' → 'fade' (memudar) → 'off'
   const [poster, setPoster] = useState<'on' | 'fade' | 'off'>(intro ? 'on' : 'off')
   useEffect(() => {
     if (!intro) return
     let alive = true
-    void landed().then(() => alive && setMounted(true))
+    void landed().then(() => {
+      if (!alive) return
+      setMounted(true)
+      setGridIn(true)
+    })
     return () => {
       alive = false
     }
@@ -206,7 +212,7 @@ export function Workshop({
         } as React.CSSProperties
       }
     >
-      {shading === 'sketch' && <i className="mat-grid" aria-hidden="true" />}
+      {shading === 'sketch' && <i className={'mat-grid' + (gridIn ? '' : ' off')} aria-hidden="true" />}
       <Boundary fallback={fallback}>
         {mounted && (
           <Viewer
@@ -222,13 +228,19 @@ export function Workshop({
       </Boundary>
       {poster !== 'off' && (
         <>
+          {cardView() !== 'sketch' && (
+            <img
+              className={'r3-poster-bg' + (poster === 'fade' ? ' out' : '')}
+              src={cardImage(plan.id, cardView())}
+              alt=""
+              aria-hidden="true"
+            />
+          )}
           <img
-            className={'r3-poster-bg' + (poster === 'fade' ? ' out' : '')}
+            className={'r3-poster' + (poster === 'fade' ? ' out' : '')}
             src={cardImage(plan.id, cardView())}
             alt=""
-            aria-hidden="true"
           />
-          <img className={'r3-poster' + (poster === 'fade' ? ' out' : '')} src={cardImage(plan.id, cardView())} alt="" />
         </>
       )}
       {preview ? (
@@ -375,7 +387,9 @@ export function Workshop({
               )
             ) : (
               <button className="btn r3-next" onClick={() => jump(index + 1)}>
-                {index + 1 === total ? 'See the finished product' : `Next: ${plan.steps[index + 1].judul}`}{' '}
+                {index + 1 === total
+                  ? 'See the finished product'
+                  : `Next: ${plan.steps[index + 1].judul}`}{' '}
                 <ArrowRight />
               </button>
             )}
