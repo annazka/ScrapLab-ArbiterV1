@@ -1151,9 +1151,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
   mat.receiveShadow = true
   mat.visible = false
   scene.add(mat)
-  function fitMat(id: string, span: number, depth: number) {
-    const w = Math.max(48, Math.ceil(span + 16))
-    const d = Math.max(34, Math.ceil(Math.max(w * 0.62, depth + 16)))
+  function fitMat(id: string, box: THREE.Box3) {
+    const w = Math.max(48, Math.ceil(box.max.x - box.min.x + 16))
+    const d = Math.max(34, Math.ceil(Math.max(w * 0.62, box.max.z - box.min.z + 16)))
+    mat.position.x = (box.min.x + box.max.x) / 2
+    mat.position.z = (box.min.z + box.max.z) / 2
     const m = mat.material as THREE.MeshStandardMaterial
     m.map?.dispose()
     m.map = blueprintTexture(w, d, matFor(id))
@@ -3904,7 +3906,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       p.plan.x -= off
       p.group.position.copy(p.plan)
     })
-    fitMat(r.id, x, Math.max(...[...parts.values()].map((p) => p.size.d)))
+    const startBox = planBox([...parts.keys()])
 
     labels = [0]
     // tali yang sudah terpakai tetap dihitung supaya gantungan di atas ikut terlihat kamera
@@ -3943,6 +3945,15 @@ export function createEngine(canvas: HTMLCanvasElement) {
       tl.set({}, {}, Math.max(end, start + 1.5) + 0.5)
       labels.push(tl.duration())
     })
+    // alas menutupi susunan awal dan posisi akhir, dengan hasil akhir di tengah
+    {
+      const end = planBox([...parts.values()].filter((p) => !p.isRope && !p.hidden).map((p) => p.id))
+      const c = end.isEmpty() ? startBox.getCenter(V()) : end.getCenter(V())
+      const span = startBox.clone().union(end.isEmpty() ? startBox : end)
+      const hx = Math.max(c.x - span.min.x, span.max.x - c.x)
+      const hz = Math.max(c.z - span.min.z, span.max.z - c.z)
+      fitMat(r.id, new THREE.Box3(V(c.x - hx, 0, c.z - hz), V(c.x + hx, 0, c.z + hz)))
+    }
     camTo(all(), tl.duration())
     // hasil akhir: benda yang dipakai bersama produknya (tisu, ponsel, koin, ...)
     const t0 = tl.duration()

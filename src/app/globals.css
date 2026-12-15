@@ -2398,9 +2398,9 @@ p .link {
 }
 .r3-kit-warn svg { width: 15px; height: 15px; color: #ff9f8a; }
 @media (min-width: 761px) {
-  .r3-need.in-view h3,
-  .r3-need.in-view ul,
-  .r3-need.in-view .r3-note { display: none; }
+  .r3-need h3,
+  .r3-need ul,
+  .r3-need .r3-note { display: none; }
 }
 @media (max-width: 760px) {
   .r3-kit { display: none; }
