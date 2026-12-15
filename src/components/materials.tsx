@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { ArrowRight, Camera, Check, Clock3, Pencil, Plus, Trash2, Weight } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import dynamic from 'next/dynamic'
+import { ArrowRight, Camera, Check, Clock3, Pencil, Plus, Trash2, Weight, X } from 'lucide-react'
 import {
   alternatives,
   conditions,
@@ -15,6 +16,47 @@ import {
 import { go, money, read, uid, type Store } from '@/lib/store'
 import { Cta, Feedback, Modal, Photo, Submit, UploadPhoto } from './ui'
 import type { Detection } from '@/lib/ai'
+import { formatDims, parseDims, previewFor, ROUND_KINDS } from '@/lib/reform'
+
+const Morph = dynamic(() => import('./material-morph'), {
+  ssr: false,
+  loading: () => <p role="status">Preparing 3D preview…</p>,
+})
+
+/** Ukuran asli bahan. Wadah bulat: diameter × tinggi. Lainnya: panjang × lebar × tinggi. */
+function DimsField({ m, update }: { m: Material; update: (m: Material) => void }) {
+  const round = ROUND_KINDS.includes(m.category)
+  const d = parseDims(m.dimensions, m.category)
+  const [draft, setDraft] = useState({ l: d?.l ?? 0, w: d?.w ?? 0, h: d?.h ?? 0 })
+  const put = (k: 'l' | 'w' | 'h', v: number) => {
+    const next = { ...draft, [k]: v }
+    setDraft(next)
+    update({ ...m, dimensions: formatDims(next, m.category) })
+  }
+  const field = (k: 'l' | 'w' | 'h', label: string) => (
+    <label>
+      {label}
+      <input
+        type="number"
+        inputMode="decimal"
+        min="0.1"
+        max="500"
+        step="0.1"
+        placeholder="cm"
+        value={draft[k] || ''}
+        onChange={(e) => put(k, +e.target.value)}
+      />
+    </label>
+  )
+  return (
+    <fieldset className="dims">
+      <legend>Measured size (cm)</legend>
+      {round ? field('l', 'Diameter') : field('l', 'Length')}
+      {!round && field('w', 'Width')}
+      {field('h', 'Height')}
+    </fieldset>
+  )
+}
 
 function fresh(category: Material['category'] = 'Plastic bottle'): Material {
   return {
@@ -78,15 +120,6 @@ function MaterialFields({ m, update }: { m: Material; update: (m: Material) => v
         />
       </label>
       <label>
-        Dimensions (H × W)
-        <input
-          value={m.dimensions}
-          maxLength={100}
-          placeholder="e.g. 20 × 9 cm"
-          onChange={(e) => update({ ...m, dimensions: e.target.value })}
-        />
-      </label>
-      <label>
         Condition
         <select
           value={m.condition}
@@ -105,75 +138,139 @@ function MaterialFields({ m, update }: { m: Material; update: (m: Material) => v
         />
         Available for projects
       </label>
+      <DimsField key={m.category} m={m} update={update} />
     </div>
   )
 }
+const SIZE_NOTE = { high: 'close estimate', medium: 'rough estimate', low: 'guess' }
+
 export function Scanner({ s, back }: { s: Store; back?: Key }) {
-  const [photo, setPhoto] = useState(''),
-    [items, set] = useState<Material[]>(() => [fresh(back && recipes[back].kind)])
+  const kind = back && recipes[back].kind
+  const [photos, setPhotos] = useState<string[]>([])
+  const [pending, setPending] = useState('')
+  const [items, set] = useState<Material[]>([])
   const [detections, detect] = useState<Record<string, Detection>>({})
-  async function scan() {
-    const { items } = await s.ask({ task: 'scan' }, photo)
-    if (!items.length) throw Error('No materials identified. Try a clearer photo or enter your items.')
+  const [sel, setSel] = useState(0)
+  const at = Math.min(sel, items.length - 1)
+  const cur = items[at]
+  const preview = cur && previewFor(cur.category, cur.dimensions)
+  /** Ubah sebagian isi kartu lewat id: unggah foto selesai belakangan, jadi jangan timpa isian terbaru. */
+  const patch = (id: string, change: Partial<Material>) =>
+    set((all) => all.map((x) => (x.id === id ? { ...x, ...change } : x)))
+  const add = (made: Material[]) =>
+    set((all) => {
+      setSel(all.length)
+      return [...all, ...made]
+    })
+
+  /** Foto → Gemini mencari tiap benda → satu kartu material per benda, lengkap dengan perkiraan ukuran. */
+  async function scan(photo: string) {
+    const { items: found } = await s.ask({ task: 'scan' }, photo)
+    if (!found.length)
+      throw Error('No materials found in this photo. Try a clearer photo or enter the details yourself.')
     const notes: Record<string, Detection> = {}
-    set(
-      items.map((item) => {
-        const m = {
-          ...fresh(item.category),
-          name: item.name.slice(0, 100),
-          quantity: item.quantity,
-          condition: item.reusable ? item.condition : ('Unsafe' as const),
-        }
-        notes[m.id] = item
-        return m
-      }),
-    )
-    detect(notes)
+    const made = found.map((item) => {
+      const { length, width, height } = item.size
+      const n: Material = {
+        ...fresh(item.category),
+        name: item.name.slice(0, 100),
+        quantity: item.quantity,
+        condition: item.reusable ? item.condition : ('Unsafe' as const),
+        weight: Math.round(item.weight * 100) / 100,
+        dimensions:
+          length > 0 && height > 0
+            ? formatDims({ l: length, w: width || length, h: height }, item.category)
+            : '',
+        photo,
+      }
+      notes[n.id] = item
+      return n
+    })
+    detect((d) => ({ ...d, ...notes }))
+    add(made)
   }
+  // unggahan berjalan di dalam s.run sendiri; deteksi menunggu sampai unggahan selesai
+  useEffect(() => {
+    if (!pending || s.busy) return
+    const photo = pending
+    setPending('')
+    if (s.ai) void s.run(() => scan(photo))
+    else add([{ ...fresh(kind), photo }])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, s.busy])
+
   return (
     <>
       <h1>Scrap Scanner</h1>
-      <p className="intro">
-        Photograph household materials together or enter each item below. Check the weight and condition
-        before saving.
-      </p>
+      <p className="intro">Snap your waste. Each item becomes its own card.</p>
       <div className="split">
         <aside className="panel stack">
           <Camera size={36} />
-          <h2>Material photo</h2>
+          <h2>Your waste</h2>
+          {photos.length > 0 && (
+            <ul className="photo-strip">
+              {photos.map((p, i) => (
+                <li key={i}>
+                  <Photo s={s} src={p} alt={'Waste photo ' + (i + 1)} />
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={'Remove photo ' + (i + 1) + ' and its materials'}
+                    onClick={() => {
+                      setPhotos((all) => all.filter((_, j) => j !== i))
+                      set((all) => all.filter((m) => m.photo !== p))
+                    }}
+                  >
+                    <X />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <UploadPhoto
             s={s}
-            src={photo}
+            src=""
             set={(v) => {
-              setPhoto(v)
-              if (Object.keys(detections).length > 0) set([fresh()])
-              detect({})
+              if (!v) return
+              setPhotos((all) => [...all, v])
+              setPending(v)
             }}
           />
-          {s.ai ? (
-            <>
-              <p>
-                Scanning sends this photo to Gemini and replaces your current draft. Check every
-                suggestion.
-              </p>
-              <button disabled={!photo || s.busy} className="btn" onClick={() => s.run(scan)}>
-                {s.busy ? 'Working…' : 'Scan with Gemini'}
-              </button>
-            </>
-          ) : (
+          {s.ai ? null : (
             <p className="muted">
               {!s.session ? (
                 <>
                   <a className="link" href="#signin">
                     Sign in
                   </a>{' '}
-                  to use AI when enabled.{' '}
+                  to detect items automatically.
                 </>
               ) : (
-                'AI scanning is unavailable. '
+                'Auto-detect is off. Fill in each card yourself.'
               )}
-              Manual entry works with or without a photo.
             </p>
+          )}
+          {cur?.photo && preview && (
+            <section className="stack" aria-label="Photo to 3D">
+              <h2>From photo to 3D</h2>
+              <label>
+                What is in the photo?
+                <select
+                  value={cur.category}
+                  onChange={(e) => patch(cur.id, { category: e.target.value as Material['category'] })}
+                >
+                  {kinds.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              <Morph
+                mat={preview.mat}
+                size={preview.size}
+                photo={cur.photo}
+                label={'Material ' + (at + 1) + ' · ' + (cur.name.trim() || cur.category)}
+              />
+            </section>
           )}
         </aside>
         <form
@@ -182,7 +279,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
             e.preventDefault()
             void s.run(async () => {
               if (items.some((m) => !m.name.trim())) throw Error('Enter a name for each material.')
-              await s.materials(items.map((x) => ({ ...x, photo })))
+              await s.materials(items)
               go(
                 back && items.some((x) => x.category === recipes[back].kind && usable(x))
                   ? 'workshop/' + back
@@ -191,46 +288,57 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
             })
           }}
         >
-          {items.map((m, i) => (
-            <div key={m.id} className="stack">
-              <div className="between">
-                <h2>
-                  {detections[m.id] ? 'Review detection' : 'Material details'}
-                  {items.length > 1 ? ' ' + (i + 1) : ''}
-                </h2>
-                {items.length > 1 && (
+          {items.length === 0 && (
+            <div className="stack">
+              <h2>Items</h2>
+              <p className="muted">{s.busy ? 'Finding items…' : 'Add a photo to start.'}</p>
+            </div>
+          )}
+          {items.map((m, i) => {
+            const d = detections[m.id]
+            return (
+              <div
+                key={m.id}
+                className={'stack material-card' + (i === at ? ' current' : '')}
+                onFocusCapture={() => setSel(i)}
+              >
+                <div className="between">
+                  <h2>Material {i + 1}</h2>
                   <button
-                    aria-label="Remove item"
+                    aria-label={'Remove material ' + (i + 1)}
                     type="button"
                     className="icon"
-                    onClick={() => set(items.filter((x) => x !== m))}
+                    onClick={() => set((all) => all.filter((x) => x.id !== m.id))}
                   >
                     <Trash2 />
                   </button>
+                </div>
+                {d && (
+                  <p className="muted">
+                    Gemini · {d.reusable ? 'Potentially reusable' : 'Do not reuse'} · {d.hazards}{' '}
+                    {d.applications}
+                    {m.dimensions && <> · Size is a {SIZE_NOTE[d.size.confidence]}, check it.</>}
+                  </p>
+                )}
+                <MaterialFields m={m} update={(item) => patch(m.id, item)} />
+                {m.condition !== 'Clean' && (
+                  <p className="safety">
+                    This item will stay out of recommendations. Only use clean, uncontaminated materials.
+                  </p>
                 )}
               </div>
-              {detections[m.id] && (
-                <p className="muted">
-                  Gemini · {detections[m.id].reusable ? 'Potentially reusable' : 'Do not reuse'} ·{' '}
-                  {detections[m.id].hazards} {detections[m.id].applications}
-                </p>
-              )}
-              <MaterialFields m={m} update={(item) => set(items.map((x) => (x === m ? item : x)))} />
-              {m.condition !== 'Clean' && (
-                <p className="safety">
-                  This item will stay out of recommendations. Only use clean, uncontaminated materials.
-                </p>
-              )}
-            </div>
-          ))}
+            )
+          })}
           <div className="between">
-            <button className="link" type="button" onClick={() => set([...items, fresh()])}>
+            <button className="link" type="button" onClick={() => add([fresh(kind)])}>
               <Plus />
-              Add another
+              {items.length ? 'Add material ' + (items.length + 1) : 'Add without a photo'}
             </button>
-            <Submit s={s}>
-              Save materials <ArrowRight />
-            </Submit>
+            {items.length > 0 && (
+              <Submit s={s}>
+                Save materials <ArrowRight />
+              </Submit>
+            )}
           </div>
         </form>
       </div>

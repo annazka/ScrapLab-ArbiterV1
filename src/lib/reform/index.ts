@@ -2,7 +2,7 @@ import type { Key, Kind } from '@/lib/catalog'
 import { ACTIONS, SIMPUL_INFO, WAKTU_KERING } from './actions'
 import { MATERIAL_BY_ID } from './materials'
 import { RECIPES } from './recipes'
-import type { MaterialId, Recipe, Step, Tool } from './types'
+import type { MaterialId, Recipe, Step, Tool, Ukuran } from './types'
 
 export { RECIPES, MATERIAL_BY_ID }
 export type { Recipe }
@@ -22,6 +22,19 @@ const KIND_MATERIALS: Partial<Record<Kind, MaterialId[]>> = {
 }
 
 export const recipeById = (id: string) => RECIPES.find((r) => r.id === id)
+
+/** Semua resep dikelompokkan per bahan utama; kelompok kategori proyek ditaruh paling atas. */
+export function recipeGroups(kind: Kind) {
+  const first = new Set(KIND_MATERIALS[kind] ?? [])
+  const groups = new Map<string, Recipe[]>()
+  for (const r of RECIPES) {
+    const label = MATERIAL_BY_ID[r.parts[0].bahan].nama
+    groups.set(label, [...(groups.get(label) ?? []), r])
+  }
+  return [...groups.entries()]
+    .map(([label, list]) => ({ label, list, mine: first.has(list[0].parts[0].bahan) }))
+    .sort((a, b) => Number(b.mine) - Number(a.mine))
+}
 
 /** Resep yang bahan utamanya cocok dengan kategori proyek. */
 export function variantsFor(kind: Kind) {
@@ -185,4 +198,80 @@ export function bahanList(r: Recipe) {
     count.set(k, (count.get(k) ?? 0) + 1)
   }
   return [...count].map(([k, n]) => (n > 1 ? `${n} × ${k}` : k))
+}
+
+// ---------- ukuran asli dari pengguna ----------
+export type Dims = { l: number; w: number; h: number }
+/** Kategori yang diukur dengan diameter × tinggi, bukan panjang × lebar × tinggi. */
+export const ROUND_KINDS: Kind[] = ['Plastic bottle', 'Tin can', 'Bottle cap', 'Plastic container']
+/** Bahan 3D yang dipakai untuk pratinjau tiap kategori. */
+const PREVIEW: Partial<Record<Kind, MaterialId>> = {
+  'Plastic bottle': 'botol_plastik',
+  Cardboard: 'kardus_box',
+  'Tin can': 'kaleng',
+  'Plastic container': 'gelas_plastik',
+  'Bottle cap': 'tutup_botol',
+  Rope: 'tali_rafia',
+}
+
+/** "9 × 9 × 31 cm" → {l:9, w:9, h:31}. Dua angka pada wadah bulat dibaca sebagai diameter × tinggi. */
+export function parseDims(text: string, kind?: Kind): Dims | null {
+  const n = (text.match(/\d+(?:[.,]\d+)?/g) ?? []).map((x) => +x.replace(',', '.')).filter((x) => x > 0)
+  if (n.length >= 3) return { l: n[0], w: n[1], h: n[2] }
+  if (n.length === 2 && kind && ROUND_KINDS.includes(kind)) return { l: n[0], w: n[0], h: n[1] }
+  return null
+}
+export function formatDims(d: Partial<Dims>, kind: Kind) {
+  const f = (x?: number) => (x ? String(+x.toFixed(1)) : '')
+  if (!d.l && !d.w && !d.h) return ''
+  return ROUND_KINDS.includes(kind)
+    ? `${f(d.l)} × ${f(d.l)} × ${f(d.h)} cm`
+    : `${f(d.l)} × ${f(d.w)} × ${f(d.h)} cm`
+}
+
+/** Ukuran 3D dari ukuran pengguna. Dibatasi ke rentang wajar supaya langkah resep tetap masuk akal. */
+/** exact: pakai ukuran pengguna apa adanya (pratinjau). Tanpa exact: dibatasi 0,5–2× supaya langkah resep tetap pas. */
+function toUkuran(mat: MaterialId, d: Dims | null, exact = false): Ukuran {
+  const m = MATERIAL_BY_ID[mat]
+  const base = Object.values(m.ukuran).at(-1)!
+  if (!d) return base
+  const c = (v: number, b: number) =>
+    exact ? Math.min(Math.max(v, 0.2), 200) : Math.min(Math.max(v, b * 0.5), b * 2)
+  if (m.shape === 'lathe' || m.shape === 'cylinder' || m.shape === 'disc')
+    return { ...base, w: c(d.l, base.w), d: c(d.l, base.w), h: c(d.h, base.h) }
+  return { ...base, w: c(d.l, base.w), d: c(d.w, base.d), h: c(d.h, base.h) }
+}
+
+/** Bahan dan ukuran untuk pratinjau foto → 3D. Kardus tipis dianggap lembaran. */
+export function previewFor(kind: Kind, dims: string): { mat: MaterialId; size: Ukuran } | null {
+  let mat = PREVIEW[kind]
+  if (!mat) return null
+  const d = parseDims(dims, kind)
+  if (mat === 'kardus_box' && d && d.h <= 1.5) mat = 'lembar_kardus'
+  const size = toUkuran(mat, d, true)
+  if (mat === 'kaleng') size.terbuka = true
+  return { mat, size }
+}
+
+/**
+ * Ukuran part resep yang diganti dengan bahan milik pengguna. Hanya untuk bahan yang di resep
+ * dipakai dalam satu ukuran saja, supaya resep dengan dua ukuran botol tidak tertukar.
+ */
+export function sizesFor(r: Recipe, stock: { category: Kind; dimensions: string }[]) {
+  const out: Record<string, Ukuran> = {}
+  for (const [kind, mats] of Object.entries(KIND_MATERIALS) as [Kind, MaterialId[]][]) {
+    const d = stock
+      .map((m) => (m.category === kind ? parseDims(m.dimensions, kind) : null))
+      .find(Boolean)
+    if (!d) continue
+    for (const mat of mats) {
+      const used = r.parts.filter((p) => p.bahan === mat)
+      if (!used.length || new Set(used.map((p) => p.ukuran)).size > 1) continue
+      if (mat === 'lembar_kardus' || (mat === 'kardus_box' && d.h <= 1.5)) continue
+      const std = MATERIAL_BY_ID[mat].ukuran[used[0].ukuran]
+      const size = { ...toUkuran(mat, d), tebal: std.tebal, terbuka: std.terbuka }
+      used.forEach((p) => (out[p.id] = size))
+    }
+  }
+  return out
 }

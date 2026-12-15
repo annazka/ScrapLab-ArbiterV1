@@ -1,0 +1,80 @@
+'use client'
+import { useEffect, useRef, useState } from 'react'
+import { RotateCcw } from 'lucide-react'
+import { createEngine } from '@/lib/reform/engine'
+import type { MaterialId, Ukuran } from '@/lib/reform/types'
+
+type Engine = ReturnType<typeof createEngine>
+export type MorphProps = {
+  mat: MaterialId
+  size: Ukuran
+  /** data URL foto bahan; tanpa foto, model langsung ditampilkan */
+  photo: string
+  label: string
+}
+
+/** Foto bahan pecah menjadi partikel yang membentuk model 3D dengan ukuran milik pengguna. */
+export default function MaterialMorph({ mat, size, photo, label }: MorphProps) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const eng = useRef<Engine | null>(null)
+  const [run, setRun] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const reduce =
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  useEffect(() => {
+    const e = createEngine(canvas.current!)
+    eng.current = e
+    return () => {
+      e.dispose()
+      eng.current = null
+    }
+  }, [])
+
+  // ukuran diketik angka per angka: tunggu sebentar sebelum memutar ulang transisi
+  const live = `${mat}|${size.w}|${size.h}|${size.d}|${size.terbuka}`
+  const [key, setKey] = useState(live)
+  useEffect(() => {
+    const t = setTimeout(() => setKey(live), 450)
+    return () => clearTimeout(t)
+  }, [live])
+  useEffect(() => {
+    const e = eng.current
+    if (!e) return
+    let alive = true
+    setBusy(!!photo && !reduce)
+    // tunggu satu frame supaya ukuran canvas sudah final sebelum titik foto dihitung
+    const id = requestAnimationFrame(() => {
+      e.materialize(mat, size, reduce ? undefined : photo || undefined).finally(
+        () => alive && setBusy(false),
+      )
+    })
+    return () => {
+      alive = false
+      cancelAnimationFrame(id)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, photo, run])
+
+  return (
+    <figure className="r3-morph">
+      <canvas ref={canvas} className="canvas" aria-label={`3D model of ${label}`} />
+      <figcaption>
+        <span>
+          {label} · {+size.w.toFixed(1)} × {+size.d.toFixed(1)} × {+size.h.toFixed(1)} cm
+        </span>
+        {photo && !reduce && (
+          <button
+            type="button"
+            className="icon"
+            aria-label="Replay photo to 3D"
+            disabled={busy}
+            onClick={() => setRun((n) => n + 1)}
+          >
+            <RotateCcw size={16} />
+          </button>
+        )}
+      </figcaption>
+    </figure>
+  )
+}

@@ -1,8 +1,9 @@
+import { EXTRA_RECIPES } from './recipes-extra'
 import type { Recipe } from './types'
 
 const E7 = ['eco_1', 'eco_2', 'eco_3', 'eco_4', 'eco_5', 'eco_6', 'eco_7']
 
-export const RECIPES: Recipe[] = [
+const BASE_RECIPES: Recipe[] = [
   // ================= PLASTIC BOTTLES =================
   {
     id: 'pot_gantung_botol',
@@ -951,3 +952,5 @@ export const RECIPES: Recipe[] = [
     ],
   },
 ]
+
+export const RECIPES: Recipe[] = [...BASE_RECIPES, ...EXTRA_RECIPES]
