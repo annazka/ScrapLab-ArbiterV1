@@ -2150,6 +2150,9 @@ p .link {
   translate: -50% 0;
   pointer-events: none;
   transition: opacity 0.45s ease-out;
+  /* tepi kiri-kanan foto memudar ke latar blur, jadi tidak ada garis pemisah */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
 }
 /* sisi kiri-kanan kotak viewer diisi foto yang sama (blur), jadi kartu persegi melebar tanpa pita hitam */
 .r3-poster-bg {
