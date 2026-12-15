@@ -156,7 +156,7 @@ test('photo comes first and each photo adds a material card', async ({ page }) =
   expect(errors).toEqual([])
 })
 
-test('workshop gallery filters by search and what you have, then opens a project', async ({ page }) => {
+test('workshop gallery filters by search and material, then opens a project', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/#workshop')
@@ -167,13 +167,13 @@ test('workshop gallery filters by search and what you have, then opens a project
   await page.getByLabel('Search projects').fill('lantern')
   await expect(cards.first()).toContainText(/lantern/i)
   await page.getByLabel('Search projects').fill('')
-  await page.getByRole('button', { name: 'More plastic bottles' }).click()
-  await expect(page.getByLabel('Only what I can make')).toBeChecked()
-  const fit = await cards.count()
-  expect(fit).toBeGreaterThan(0)
-  expect(fit).toBeLessThan(all)
+  await page.getByLabel('Material').selectOption('Glass jar')
+  const jars = await cards.count()
+  expect(jars).toBeGreaterThan(0)
+  expect(jars).toBeLessThan(all)
   await expect(page.getByText('3-tier hanging planter')).toHaveCount(0)
-  await page.getByRole('heading', { name: 'Bird feeder' }).click()
+  await page.getByLabel('Material').selectOption('All')
+  await page.getByRole('heading', { name: 'Bird feeder', exact: true }).click()
   await expect(page).toHaveURL(/#workshop\/tempat_makan_burung$/)
   await expect(page.locator('.r3-view canvas')).toBeVisible({ timeout: 20000 })
   await expect(page.getByText('Step 1 of 3')).toBeVisible({ timeout: 10000 })

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Check, Minus, Plus, Search } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Check, Search } from 'lucide-react'
 import { usable, type Kind } from '@/lib/catalog'
 import { RECIPES, mainKind, missingFor, needsOf, SUPPLIES } from '@/lib/reform'
+import { hasPhoto, PHOTO_BG, photoFor } from '@/lib/reform/photos'
 import { launch } from '@/lib/flight'
 import { go, type Store } from '@/lib/store'
 
@@ -26,15 +27,6 @@ const NAME: Partial<Record<Kind, [string, string]>> = {
   Rope: ['rope', 'rope'],
   Paper: ['paper', 'paper'],
 }
-const SHORT: Partial<Record<Kind, string>> = {
-  'Plastic bottle': 'Bottles',
-  'Tin can': 'Tins',
-  Cardboard: 'Cardboard',
-  'Glass jar': 'Jars',
-  Carton: 'Cartons',
-  'Plastic container': 'Cups',
-  'Bottle cap': 'Caps',
-}
 /** Latar kartu per bahan utama. */
 export const TINT: Partial<Record<Kind, string>> = {
   'Plastic bottle': '#dde5d3',
@@ -47,7 +39,13 @@ export const TINT: Partial<Record<Kind, string>> = {
 }
 const LEVEL = ['Beginner', 'Intermediate', 'Advanced']
 const count = (k: Kind, n: number) => n + ' ' + (NAME[k]?.[n === 1 ? 0 : 1] ?? k.toLowerCase())
-const KEY = 'scraplab.have'
+/** Muat kode viewer 3D lebih awal saat kartu disentuh, supaya tidak ada jeda setelah diklik. */
+let warmed = false
+const preload = () => {
+  if (warmed) return
+  warmed = true
+  void import('./reform-viewer')
+}
 
 export function Gallery({ s }: { s: Store }) {
   const stock = useMemo(() => {
@@ -56,17 +54,7 @@ export function Gallery({ s }: { s: Store }) {
       out[m.category] = (out[m.category] ?? 0) + m.quantity
     return out
   }, [s.data.materials])
-  // jumlah bisa diubah tanpa foto; disimpan sementara supaya tetap ada setelah membuka proyek
-  const [have, setHave] = useState<Partial<Record<Kind, number>>>(stock)
-  useEffect(() => {
-    const saved = sessionStorage.getItem(KEY)
-    if (saved) setHave(JSON.parse(saved))
-  }, [])
-  const put = (k: Kind, n: number) => {
-    const next = { ...have, [k]: Math.max(0, Math.min(99, n)) }
-    setHave(next)
-    sessionStorage.setItem(KEY, JSON.stringify(next))
-  }
+  const have = stock
   const any = WASTE.some((k) => (have[k] ?? 0) > 0)
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<Kind | 'All'>('All')
@@ -84,54 +72,20 @@ export function Gallery({ s }: { s: Store }) {
     .filter((x) => !(any && fits) || x.missing.length === 0)
     .sort((a, b) => (any ? a.missing.length - b.missing.length : 0))
 
-  function open(e: React.MouseEvent<HTMLAnchorElement>, id: string, bg: string) {
+  function open(e: React.MouseEvent<HTMLAnchorElement>, id: string) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
-    const img = e.currentTarget.querySelector('img')
-    if (img && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) launch(img, bg)
-    go('workshop/' + id)
+    const still = e.currentTarget.querySelector<HTMLElement>('.still')
+    if (!still || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return go('workshop/' + id)
+    // ganti halaman setelah foto sampai di tengah, supaya render halaman baru tidak mengganggu animasi
+    void launch(still).then(() => go('workshop/' + id))
   }
 
   return (
     <>
       <h1>3D Workshop</h1>
       <p className="intro">Pick a project to see it built step by step.</p>
-      <section className="have" aria-label="What you have">
-        <div className="between">
-          <h2>What you have</h2>
-          {any && (
-            <label className="check">
-              <input type="checkbox" checked={fits} onChange={(e) => setFits(e.target.checked)} />
-              Only what I can make
-            </label>
-          )}
-        </div>
-        <ul>
-          {WASTE.map((k) => (
-            <li key={k} className={(have[k] ?? 0) > 0 ? 'on' : ''}>
-              <span>{SHORT[k]}</span>
-              <button
-                type="button"
-                className="icon"
-                aria-label={'Fewer ' + NAME[k]![1]}
-                disabled={!have[k]}
-                onClick={() => put(k, (have[k] ?? 0) - 1)}
-              >
-                <Minus />
-              </button>
-              <output aria-label={NAME[k]![1]}>{have[k] ?? 0}</output>
-              <button
-                type="button"
-                className="icon"
-                aria-label={'More ' + NAME[k]![1]}
-                onClick={() => put(k, (have[k] ?? 0) + 1)}
-              >
-                <Plus />
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
       <div className="tools">
         <label className="search">
           <Search />
@@ -156,26 +110,37 @@ export function Gallery({ s }: { s: Store }) {
             <option key={l}>{l}</option>
           ))}
         </select>
+        {any && (
+          <label className="check">
+            <input type="checkbox" checked={fits} onChange={(e) => setFits(e.target.checked)} />
+            Only what I can make
+          </label>
+        )}
       </div>
       {list.length === 0 ? (
         <div className="empty">
           <h2>No matching projects</h2>
           <p>
             {any && fits
-              ? 'Add more materials above or turn off “Only what I can make”.'
+              ? 'Scan more waste or turn off “Only what I can make”.'
               : 'Try a different search or filter.'}
           </p>
         </div>
       ) : (
         <ul className="lib">
           {list.map(({ r, kind: k, missing }) => {
-            const bg = TINT[k] ?? '#e8e2d4'
+            const bg = hasPhoto(r.id) ? PHOTO_BG : (TINT[k] ?? '#e8e2d4')
             const needs = Object.entries(needsOf(r)).filter(([x]) => !SUPPLIES.includes(x as Kind))
             return (
               <li key={r.id}>
-                <a href={'#workshop/' + r.id} onClick={(e) => open(e, r.id, bg)}>
+                <a
+                  href={'#workshop/' + r.id}
+                  onClick={(e) => open(e, r.id)}
+                  onPointerEnter={preload}
+                  onFocus={preload}
+                >
                   <div className="still" style={{ background: bg }}>
-                    <img loading="lazy" src={'/recipes/' + r.id + '.webp'} alt="" />
+                    <img loading="lazy" decoding="async" src={photoFor(r.id)} alt="" />
                   </div>
                   <h2>{r.nama}</h2>
                   <p className="meta">

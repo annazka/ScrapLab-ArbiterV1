@@ -53,7 +53,9 @@ export default function Page() {
       toggle(false)
       setError('')
       setNotice('')
-      if (!['explore', 'how', 'our-impact'].includes(hash)) window.scrollTo(0, 0)
+      // langsung ke atas tanpa animasi gulir, supaya transisi kartu → 3D mendarat di tempat yang benar
+      if (!['explore', 'how', 'our-impact'].includes(hash))
+        window.scrollTo({ top: 0, behavior: 'instant' })
       else requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView())
     }
     route()

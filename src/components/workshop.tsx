@@ -4,7 +4,8 @@ import dynamic from 'next/dynamic'
 import { gsap } from 'gsap'
 import { recipes, usable, type Key, type Outcome } from '@/lib/catalog'
 import { RECIPE_FOR, bahanList, mainKind, recipeById, sizesFor, stepInfo } from '@/lib/reform'
-import { land, pending, release } from '@/lib/flight'
+import { land, pending, release, settle } from '@/lib/flight'
+import { hasPhoto, PHOTO_MODEL, photoFor } from '@/lib/reform/photos'
 import { go, uid, type Store } from '@/lib/store'
 import { Cta, Feedback, Modal, Submit, UploadPhoto } from './ui'
 const Viewer = dynamic(() => import('./reform-viewer'), {
@@ -94,41 +95,58 @@ export function Workshop({
       tween.kill()
     }
   }, [playing, index, durations, speed, last, preview])
+  // viewer (berat: WebGL, shader) baru dipasang setelah foto mendarat, tersembunyi di bawahnya
+  const [mounted, setMounted] = useState(!intro)
   useEffect(() => {
     if (!intro) return
-    land(box.current!)
+    let alive = true
+    void land(box.current!).then(() => alive && setMounted(true))
     // cadangan kalau viewer tidak pernah siap (mis. tanpa WebGL)
-    const t = setTimeout(() => release(), 2500)
-    return () => clearTimeout(t)
+    const t = setTimeout(() => release(), 4000)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
   }, [intro])
   const loaded = durations.length > 0
   useEffect(() => {
     if (!intro || !loaded) return
-    release(0.7)
-    // tunjukkan hasil jadinya sebentar, lalu mulai dari langkah pertama
-    const t = setTimeout(() => {
-      setShading('clay')
-      jump(0)
-    }, 2400)
-    return () => clearTimeout(t)
+    let alive = true,
+      t = 0
+    // foto baru memudar setelah WebGL selesai menyiapkan shader dan frame sudah lancar
+    void settle().then(() => {
+      if (!alive) return
+      release()
+      // tunjukkan hasil jadinya sebentar, lalu mulai dari langkah pertama
+      t = window.setTimeout(() => {
+        setShading('clay')
+        jump(0)
+      }, 1800)
+    })
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
   }, [intro, loaded])
   const fallback = (
     <div className="fallback">
-      <img src={'/recipes/' + plan.id + '.webp'} alt={plan.nama} />
+      <img src={photoFor(plan.id)} alt={plan.nama} />
       <p>WebGL unavailable. Follow the text guide.</p>
     </div>
   )
   const view = (
     <div className="r3-view" ref={box}>
       <Boundary fallback={fallback}>
-        <Viewer
-          recipe={plan}
-          sizes={sizes}
-          index={index}
-          progress={progress}
-          shading={shading}
-          onReady={setDurations}
-        />
+        {mounted && (
+          <Viewer
+            recipe={plan}
+            sizes={sizes}
+            index={index}
+            progress={progress}
+            shading={shading}
+            onReady={setDurations}
+          />
+        )}
       </Boundary>
       {preview && (
         <button aria-label="Close 3D view" className="r3-close" onClick={close}>
@@ -294,6 +312,15 @@ export function Workshop({
         </aside>
         {view}
       </div>
+      {hasPhoto(plan.id) && (
+        <p className="credit">
+          The card image is AI-generated with{' '}
+          <a href={PHOTO_MODEL} target="_blank" rel="noreferrer">
+            FLUX.1 schnell
+          </a>
+          .
+        </p>
+      )}
       <div className="flex flex-wrap items-end gap-3 mt-4">
         {m && (
           <label>
