@@ -37,6 +37,35 @@ export function fly(still: HTMLElement, go: () => void) {
   )
 }
 
+/** Kebalikan dari fly: kotak viewer mengecil kembali ke kartunya di galeri. */
+export function flyBack(view: HTMLElement | null, id: string, go: () => void) {
+  const doc = document as Doc
+  if (!view || !doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return go()
+  view.style.setProperty('view-transition-name', HERO)
+  let card: HTMLElement | null = null
+  const vt = doc.startViewTransition(async () => {
+    view.style.removeProperty('view-transition-name')
+    go()
+    card = await cardOf(id)
+    if (!card) return
+    card.scrollIntoView({ block: 'center' })
+    card.style.setProperty('view-transition-name', HERO)
+  })
+  void vt.finished.finally(() => card?.style.removeProperty('view-transition-name'))
+}
+
+function cardOf(id: string, max = 1500) {
+  return new Promise<HTMLElement | null>((done) => {
+    const start = performance.now()
+    const check = () => {
+      const el = document.querySelector<HTMLElement>(`[data-card="${id}"] .still`)
+      if (el || performance.now() - start > max) done(el)
+      else setTimeout(check, 16)
+    }
+    check()
+  })
+}
+
 /** Halaman workshop dibuka dari kartu? */
 export const pending = () => active
 /** Selesai saat kartu sudah menjadi kotak viewer. */

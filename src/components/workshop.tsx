@@ -33,7 +33,7 @@ import dynamic from 'next/dynamic'
 import { gsap } from 'gsap'
 import { recipes, usable, type Key, type Outcome } from '@/lib/catalog'
 import { RECIPE_FOR, bahanList, mainKind, recipeById, sizesFor, stepInfo, type Need } from '@/lib/reform'
-import { landed, pending, release, settle } from '@/lib/flight'
+import { flyBack, landed, pending, release, settle } from '@/lib/flight'
 import type { View } from '@/lib/reform/engine'
 import { cardImage, cardView, matFor } from '@/lib/reform/card'
 import { go, uid, type Store } from '@/lib/store'
@@ -183,6 +183,11 @@ export function Workshop({
       clearTimeout(t)
     }
   }, [intro, loaded])
+  function back(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+    e.preventDefault()
+    flyBack(box.current, plan.id, () => go('workshop'))
+  }
   const fallback = (
     <div className="fallback">
       <img src={cardImage(plan.id)} alt={plan.nama} />
@@ -223,7 +228,7 @@ export function Workshop({
           <X />
         </button>
       ) : (
-        <a className="r3-back" href="#workshop">
+        <a className="r3-back" href="#workshop" onClick={back}>
           <ArrowLeft /> Projects
         </a>
       )}
@@ -315,7 +320,7 @@ export function Workshop({
     )
   return (
     <>
-      <header className="r3-head">
+      <header className={'r3-head' + (intro ? ' rise' : '')}>
         <h1>{recipe?.name ?? plan.nama}</h1>
         <p>
           {['Easy', 'Medium', 'Hard'][plan.kesulitan - 1]} · about {plan.menit} min · {total}{' '}
@@ -325,7 +330,7 @@ export function Workshop({
         <p className="r3-uses">Uses {bahanList(plan).join(', ')}</p>
       </header>
       <div className="r3-editor r3-cinema">{view}</div>
-      <section className="r3-explain" aria-live="polite">
+      <section className={'r3-explain' + (intro ? ' rise' : '')} aria-live="polite">
         <div>
           <p className="r3-kicker">
             {last ? 'Finished' : `Step ${index + 1} of ${total}`} ·{' '}
@@ -356,7 +361,7 @@ export function Workshop({
                   Mark as completed <Check />
                 </button>
               ) : (
-                <a className="btn r3-next" href="#workshop">
+                <a className="btn r3-next" href="#workshop" onClick={back}>
                   More projects <ArrowRight />
                 </a>
               )
