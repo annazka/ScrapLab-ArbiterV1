@@ -22,6 +22,8 @@ import { Logo, Feedback } from '@/components/ui'
 import { Auth, Overview, Settings, Projects, SignOut } from '@/components/account'
 import { Discover, Inventory, Scanner } from '@/components/materials'
 import { Workshop } from '@/components/workshop'
+import { Gallery } from '@/components/gallery'
+import { RECIPE_FOR, projectFor, recipeById } from '@/lib/reform'
 import { Market, Requests } from '@/components/market'
 const Impact = dynamic(() => import('@/components/impact'), { ssr: false })
 const links = [
@@ -42,6 +44,7 @@ export default function Page() {
     [open, toggle] = useState(false)
   const [page, param = ''] = path.split('/')
   const id = ids.find((x) => x === param)
+  const rid = id ? RECIPE_FOR[id] : recipeById(param) ? param : undefined
   const { setError, setNotice } = s
   useEffect(() => {
     function route() {
@@ -125,7 +128,11 @@ export default function Page() {
           ) : page === 'discover' ? (
             <Discover s={s} selection={param} />
           ) : page === 'workshop' ? (
-            <Workshop key={id || 'planter'} id={id || 'planter'} s={s} />
+            rid ? (
+              <Workshop key={rid} rid={rid} id={id ?? projectFor(rid)} s={s} />
+            ) : (
+              <Gallery s={s} />
+            )
           ) : page === 'market' ? (
             <Market s={s} pid={param} />
           ) : page === 'requests' ? (

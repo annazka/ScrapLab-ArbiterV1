@@ -3052,6 +3052,63 @@ export function createEngine(canvas: HTMLCanvasElement) {
       renderer.render(scene, camera)
       return canvas.toDataURL(type, 0.85)
     },
+    /**
+     * Foto produk jadi untuk kartu galeri: mode realistis, latar transparan dengan bayangan lembut,
+     * kamera dibingkai ke model. Kondisi viewer dikembalikan seperti semula setelahnya.
+     */
+    portrait(px = 640) {
+      const keep = {
+        shading,
+        pos: camera.position.clone(),
+        target: controls.target.clone(),
+        aspect: camera.aspect,
+      }
+      setShading('real')
+      scene.background = null
+      scene.fog = null
+      table.visible = false
+      floor.visible = true
+      // bingkai hanya bagian yang benar-benar terlihat (potongan yang dibuang sudah transparan)
+      const box = new THREE.Box3()
+      root.updateMatrixWorld(true)
+      root.traverseVisible((o: any) => {
+        if (!o.isMesh && !o.isLine) return
+        const ms = Array.isArray(o.material) ? o.material : [o.material]
+        if (ms.every((m: any) => m.visible === false || (m.transparent && m.opacity < 0.05))) return
+        box.expandByObject(o)
+      })
+      if (box.isEmpty()) visibleParts().forEach((p) => box.expandByObject(p.group))
+      const c = box.getCenter(V()),
+        size = box.getSize(V())
+      const r = Math.max(size.length() / 2, 4)
+      renderer.setSize(px / renderer.getPixelRatio(), px / renderer.getPixelRatio(), false)
+      camera.aspect = 1
+      camera.updateProjectionMatrix()
+      const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.08
+      const dir = V(0.75, 0.55, 1.3).normalize()
+      camera.position.copy(c).addScaledVector(dir, dist)
+      camera.lookAt(c)
+      camera.updateMatrixWorld()
+      scene.updateMatrixWorld()
+      parts.forEach((p) => {
+        tmp.set(p.cut.n, p.cut.on ? p.cut.c : 1e4).applyMatrix4(p.group.matrixWorld)
+        p.cut.world.copy(tmp)
+        p.group.traverse((o) => {
+          const cl = o.userData.clip
+          if (cl) cl.plane.set(cl.n, cl.c).applyMatrix4(o.matrixWorld)
+        })
+      })
+      renderer.setClearColor(0x000000, 0)
+      renderer.render(scene, camera)
+      const url = canvas.toDataURL('image/webp', 0.9)
+      camera.position.copy(keep.pos)
+      controls.target.copy(keep.target)
+      camera.aspect = keep.aspect
+      camera.updateProjectionMatrix()
+      renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
+      setShading(keep.shading)
+      return url
+    },
     get steps() {
       return labels.length - 2
     },

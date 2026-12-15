@@ -46,6 +46,10 @@ Private photos use signed links. Publishing a listing copies its photo to a publ
 
 To verify the connected experience, use two accounts in separate browser profiles. Publish a listing with one account, then find it, save it and send an inquiry from the other. Refresh the seller's market and open the listing to see the inquiry. Confirm the transfer and check visibility and impact. Repeat with a custom request and an offer.
 
+## 3D project thumbnails
+
+The 3D Workshop gallery shows a render of each finished recipe from `public/recipes/<id>.webp`. After adding or changing a recipe, start `npm run dev` and run `node scripts/render-thumbnails.mjs` (optionally followed by recipe ids) to render them again.
+
 ## Vercel
 
 Import the GitHub repository, select `main`, use the repository root and Next.js framework preset, and keep the build command as `npm run build`. Add the variables above in Vercel's project settings for each intended environment. Cloud development credentials do not transfer automatically. Deploy when ready, update the Supabase redirect settings and repeat the connected workflow.

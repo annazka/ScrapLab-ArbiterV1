@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef } from 'react'
 import { createEngine, type Tag } from '@/lib/reform/engine'
+import { RECIPES } from '@/lib/reform/recipes'
 import type { Recipe, Ukuran } from '@/lib/reform/types'
 
 type Engine = ReturnType<typeof createEngine>
@@ -92,7 +93,7 @@ export default function ReformViewer({ recipe, sizes, index, progress, shading, 
     const detach = attachTags(e, layer.current!, svg.current!)
     eng.current = e
     // handle debug untuk dev saja
-    if (process.env.NODE_ENV !== 'production') (window as unknown as { __reform?: Engine }).__reform = e
+    if (process.env.NODE_ENV !== 'production') Object.assign(window, { __reform: e, __recipes: RECIPES })
     return () => {
       detach()
       e.dispose()
