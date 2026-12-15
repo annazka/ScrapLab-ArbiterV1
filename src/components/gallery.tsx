@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react'
 import { Check, Search } from 'lucide-react'
 import { usable, type Kind } from '@/lib/catalog'
 import { RECIPES, mainKind, missingFor, needsOf, SUPPLIES } from '@/lib/reform'
-import { hasPhoto, PHOTO_BG, photoFor } from '@/lib/reform/photos'
-import { launch } from '@/lib/flight'
+import { cardImage, cardView, matFor, setCardView, VIEWS } from '@/lib/reform/card'
+import { fly } from '@/lib/flight'
 import { go, type Store } from '@/lib/store'
 
 /** Jenis sampah yang bisa dihitung di galeri, urut dari yang paling banyak resepnya. */
@@ -26,16 +26,6 @@ const NAME: Partial<Record<Kind, [string, string]>> = {
   'Bottle cap': ['bottle cap', 'bottle caps'],
   Rope: ['rope', 'rope'],
   Paper: ['paper', 'paper'],
-}
-/** Latar kartu per bahan utama. */
-export const TINT: Partial<Record<Kind, string>> = {
-  'Plastic bottle': '#dde5d3',
-  'Tin can': '#f1d6bf',
-  Cardboard: '#eee1cb',
-  'Glass jar': '#d9e3e3',
-  Carton: '#efe5c3',
-  'Plastic container': '#e4dfe9',
-  'Bottle cap': '#f1d9d2',
 }
 const LEVEL = ['Beginner', 'Intermediate', 'Advanced']
 const count = (k: Kind, n: number) => n + ' ' + (NAME[k]?.[n === 1 ? 0 : 1] ?? k.toLowerCase())
@@ -60,6 +50,7 @@ export function Gallery({ s }: { s: Store }) {
   const [kind, setKind] = useState<Kind | 'All'>('All')
   const [level, setLevel] = useState('All')
   const [fits, setFits] = useState(true)
+  const [view, pickView] = useState(cardView)
 
   const q = query.trim().toLowerCase()
   const list = RECIPES.map((r) => ({ r, kind: mainKind(r), missing: missingFor(r, have) }))
@@ -76,10 +67,8 @@ export function Gallery({ s }: { s: Store }) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
     const still = e.currentTarget.querySelector<HTMLElement>('.still')
-    if (!still || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-      return go('workshop/' + id)
-    // ganti halaman setelah foto sampai di tengah, supaya render halaman baru tidak mengganggu animasi
-    void launch(still).then(() => go('workshop/' + id))
+    if (!still) return go('workshop/' + id)
+    fly(still, () => go('workshop/' + id))
   }
 
   return (
@@ -117,6 +106,20 @@ export function Gallery({ s }: { s: Store }) {
           </label>
         )}
       </div>
+      <div className="views" role="group" aria-label="Card style">
+        {VIEWS.map(([v, label]) => (
+          <button
+            key={v}
+            aria-pressed={view === v}
+            onClick={() => {
+              setCardView(v)
+              pickView(v)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {list.length === 0 ? (
         <div className="empty">
           <h2>No matching projects</h2>
@@ -129,7 +132,6 @@ export function Gallery({ s }: { s: Store }) {
       ) : (
         <ul className="lib">
           {list.map(({ r, kind: k, missing }) => {
-            const bg = hasPhoto(r.id) ? PHOTO_BG : (TINT[k] ?? '#e8e2d4')
             const needs = Object.entries(needsOf(r)).filter(([x]) => !SUPPLIES.includes(x as Kind))
             return (
               <li key={r.id}>
@@ -139,8 +141,12 @@ export function Gallery({ s }: { s: Store }) {
                   onPointerEnter={preload}
                   onFocus={preload}
                 >
-                  <div className="still" style={{ background: bg }}>
-                    <img loading="lazy" decoding="async" src={photoFor(r.id)} alt="" />
+                  <div
+                    className={'still' + (view === 'sketch' ? ' mat' : '')}
+                    style={{ '--mat': matFor(r.id) } as React.CSSProperties}
+                  >
+                    {view === 'sketch' && <i className="mat-grid" aria-hidden="true" />}
+                    <img loading="lazy" decoding="async" src={cardImage(r.id, view)} alt="" />
                   </div>
                   <h2>{r.nama}</h2>
                   <p className="meta">

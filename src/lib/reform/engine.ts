@@ -57,6 +57,79 @@ const ROPE_R = 0.2
 const PITCH = 0.46
 
 type Size = { w: number; h: number; d: number }
+/**
+ * Gaya tampilan model: penyesuaian warna (saturasi, kehangatan, terang), kilap, goyangan bentuk
+ * supaya terlihat buatan tangan, dan opsi gaya ilustrasi (cahaya bertingkat + garis tinta).
+ * Disuntikkan ke shader, jadi berlaku juga untuk warna cat yang dianimasikan.
+ */
+export const LOOKS = {
+  studio: { sat: 1, warm: 0, lift: 0, con: 1, rough: 0, wob: 0, bands: 0, ink: 0, sun: 1, hemi: 1, exp: 1 },
+  sketch: { sat: 0.88, warm: 0.02, lift: 0.015, con: 1, rough: 0.75, wob: 0.35, bands: 2.4, ink: 0.22, sun: 1, hemi: 1.25, exp: 1 },
+  blender: { sat: 1, warm: 0, lift: 0, con: 1, rough: 0, wob: 0, bands: 0, ink: 0.09, sun: 1, hemi: 1, exp: 1 },
+}
+export type LookName = keyof typeof LOOKS
+/** Gaya yang dipakai aplikasi (thumbnail galeri dirender dengan gaya ini juga). */
+export const DEFAULT_LOOK: LookName = 'sketch'
+/** Latar viewer di mode sketch; sama dengan latar kartu galeri supaya transisinya menyatu. */
+export const SKETCH_PAPER = '#ece5d9'
+export type View = 'clay' | 'sketch' | 'real'
+const GU = {
+  uSat: { value: 1 },
+  uWarm: { value: 0 },
+  uLift: { value: 0 },
+  uCon: { value: 1 },
+  uRough: { value: 0 },
+  uWob: { value: 0 },
+  uBands: { value: 0 },
+  uInk: { value: 0 },
+}
+const WOB = `
+float wh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float wn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(wh(i), wh(i + vec3(1,0,0)), f.x), mix(wh(i + vec3(0,1,0)), wh(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(wh(i + vec3(0,0,1)), wh(i + vec3(1,0,1)), f.x), mix(wh(i + vec3(0,1,1)), wh(i + vec3(1,1,1)), f.x), f.y), f.z) - .5; }
+vec3 wob(vec3 p){ p *= .22; return vec3(wn(p), 0., wn(p + 41.7)); }`
+function graded(m: any) {
+  if (!m || m.userData.graded || !(m.isMeshStandardMaterial || m.isMeshBasicMaterial)) return
+  m.userData.graded = true
+  const std = !!m.isMeshStandardMaterial
+  m.onBeforeCompile = (sh: any) => {
+    Object.assign(sh.uniforms, GU)
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWob;' + WOB)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += uWob * wob(position);')
+    let f = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uSat, uWarm, uLift, uCon, uRough, uBands, uInk;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(.2126, .7152, .0722));
+          c = mix(vec3(l), c, uSat); c = (c - .18) * uCon + .18 + uLift;
+          c += vec3(uWarm, uWarm * .45, -uWarm * .5); diffuseColor.rgb = clamp(c, 0., 1.); }`,
+      )
+    if (std)
+      f = f
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor = max(roughnessFactor, uRough);',
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `if (uBands > 0.) { float l = max(dot(outgoingLight, vec3(.2126, .7152, .0722)), 1e-3);
+            float q = (floor(l * uBands * 1.6) + .7) / (uBands * 1.6); outgoingLight *= mix(1., q / l, .8); }
+          // benda bening: garis tepi tinta dari sudut pandang (garis luar biasa tidak bisa dipakai di kaca)
+          if (uInk > 0. && diffuseColor.a < .9) {
+            float e = 1. - smoothstep(.16, .3, abs(dot(normalize(normal), normalize(vViewPosition))));
+            outgoingLight = mix(outgoingLight, vec3(.03, .025, .02), e);
+            diffuseColor.a = mix(diffuseColor.a, 1., e);
+          }
+          #include <opaque_fragment>`,
+        )
+    sh.fragmentShader = f
+  }
+  m.needsUpdate = true
+}
+
 type FlapKind = 'dalam' | 'luar'
 type Flap = {
   pivot: THREE.Group
@@ -705,6 +778,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
   table.visible = false
   scene.add(table)
   const REAL_BG = new THREE.Color('#d9d1c3')
+  const SKETCH_BG = new THREE.Color(SKETCH_PAPER)
   const CLAY_BG = THEME.background ? new THREE.Color(THEME.background) : null
 
   let root = new THREE.Group()
@@ -1819,7 +1893,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
 
     lubangi(s, k, t) {
       const pr = s.params as any
-      const dia = pr.diameter ?? 0.5
+      const realDia = pr.diameter ?? 0.5
+      // lubang kecil (paku) tetap digambar minimal 3,5 mm supaya kelihatan; labelnya tetap ukuran asli
+      const dia = Math.max(0.35, realDia)
       const slot = pr.bentuk === 'celah' ? (pr.panjang ?? 4) : undefined
       let tt = t
       const markers: THREE.Object3D[] = []
@@ -1936,7 +2012,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
                 k,
                 slot
                   ? `Slot ${slot} × ${dia} cm`
-                  : `${jumlah} ${jumlah === 1 ? 'hole' : 'holes'} Ø${dia} cm`,
+                  : `${jumlah} ${jumlah === 1 ? 'hole' : 'holes'} Ø${realDia} cm`,
                 p.group,
                 h.center,
                 'hole',
@@ -2462,10 +2538,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
           pasir: new THREE.MeshStandardMaterial({ color: '#fff', map: TEX.sand, roughness: 1 }),
           tanah: new THREE.MeshStandardMaterial({ color: '#fff', map: TEX.soil, roughness: 1 }),
           air: new THREE.MeshStandardMaterial({
-            color: '#7fb6d8',
+            color: '#4f9fd8',
             roughness: 0.05,
             transparent: true,
-            opacity: 0.55,
+            opacity: 0.8,
             depthWrite: false,
           }),
           lilin: new THREE.MeshStandardMaterial({ color: '#efe5cf', roughness: 0.5 }),
@@ -2683,6 +2759,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     tl.seek(tl.duration())
     tl.seek(0)
     tl.pause()
+    applyLook()
   }
 
   function goStep(k: number, play = true) {
@@ -2718,18 +2795,122 @@ export function createEngine(canvas: HTMLCanvasElement) {
       to = labels[k + 1] ?? from
     tl.seek(from + (to - from) * Math.min(1, Math.max(0, f)))
   }
-  function setShading(m: 'clay' | 'real') {
+  // ----- gaya tampilan -----
+  let look: LookName = 'studio'
+  const hemiLight = scene.children.find((o: any) => o.isHemisphereLight) as THREE.HemisphereLight
+  const base = { sun: sun.intensity, hemi: hemiLight.intensity }
+  let hulls: { hull: THREE.Mesh; src: THREE.Mesh }[] = []
+  const inkMat = (src: any, w: number) => {
+    const m = new THREE.MeshBasicMaterial({
+      color: '#2f2a24',
+      side: THREE.BackSide,
+      clippingPlanes: src.clippingPlanes,
+      transparent: true,
+    })
+    m.onBeforeCompile = (sh: any) => {
+      Object.assign(sh.uniforms, GU)
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uWob;' + WOB)
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>\ntransformed += uWob * wob(position) + normalize(normal) * ${w.toFixed(3)};`,
+        )
+    }
+    return m
+  }
+  function applyLook() {
+    const L = LOOKS[look]
+    GU.uSat.value = L.sat
+    GU.uWarm.value = L.warm
+    GU.uLift.value = L.lift
+    GU.uCon.value = L.con
+    GU.uRough.value = L.rough
+    GU.uWob.value = L.wob
+    GU.uBands.value = L.bands
+    GU.uInk.value = L.ink ? 1 : 0
+    sun.intensity = base.sun * L.sun
+    hemiLight.intensity = base.hemi * L.hemi
+    const mats = (o: any) => [
+      ...(Array.isArray(o.material) ? o.material : [o.material]),
+      ...(o.userData.mats ? [o.userData.mats.clay, o.userData.mats.real] : []),
+    ]
+    root.traverse((o: any) => o.isMesh && !o.userData.ink && mats(o).forEach(graded))
+    hulls.forEach(({ hull }) => hull.parent?.remove(hull))
+    hulls = []
+    if (!L.ink) return
+    const src: THREE.Mesh[] = []
+    root.traverse((o: any) => {
+      if (o.isMesh && !o.userData.ink && o.geometry?.attributes?.normal && o.castShadow) src.push(o)
+    })
+    for (const s of src) {
+      s.geometry.computeBoundingSphere()
+      const r = s.geometry.boundingSphere?.radius ?? 1
+      const hull = new THREE.Mesh(s.geometry, inkMat(s.material, Math.min(L.ink, r * 0.04)))
+      hull.userData.ink = true
+      hull.raycast = () => {}
+      s.add(hull)
+      hulls.push({ hull, src: s })
+    }
+  }
+  function syncInk() {
+    for (const { hull, src } of hulls) {
+      const m = src.material as THREE.Material & { opacity: number }
+      const im = hull.material as THREE.MeshBasicMaterial
+      im.visible = m.visible !== false && (!m.transparent || m.opacity > 0.6)
+      im.opacity = m.transparent ? Math.min(1, m.opacity * 1.4) : 1
+    }
+  }
+  function setLook(n: LookName) {
+    look = n
+    applyLook()
+    renderer.toneMappingExposure = (shading === 'real' ? 1.08 : 1) * LOOKS[look].exp
+  }
+
+  /**
+   * Tampilan model: "clay" abu-abu polos seperti editor 3D, "sketch" berwarna bergaya ilustrasi
+   * (sama dengan gambar kartu galeri), "real" bahan realistis di atas meja kayu.
+   */
+  let view: View = 'clay'
+  function setShading(v: View) {
+    view = v
+    const m = v === 'clay' ? 'clay' : 'real'
     shading = m
+    look = v === 'sketch' ? DEFAULT_LOOK : v === 'clay' ? 'blender' : 'studio'
     root.traverse((o: any) => {
       if (o.userData.mats) o.material = o.userData.mats[m]
     })
-    const real = m === 'real'
+    applyLook()
+    const real = m === 'real',
+      sketch = v === 'sketch'
     clayEnv.forEach((o) => (o.visible = !real))
-    table.visible = real
-    floor.visible = !real
-    scene.background = real ? REAL_BG : CLAY_BG
-    scene.fog = real ? new THREE.Fog(REAL_BG, 180, 520) : null
-    renderer.toneMappingExposure = real ? 1.08 : 1
+    table.visible = real && !sketch
+    floor.visible = !table.visible
+    scene.background = sketch ? SKETCH_BG : real ? REAL_BG : CLAY_BG
+    scene.fog = real && !sketch ? new THREE.Fog(REAL_BG, 180, 520) : null
+    renderer.toneMappingExposure = (real ? 1.08 : 1) * LOOKS[look].exp
+  }
+
+  /** Bingkai kamera gambar kartu galeri: dibingkai menurut tinggi, jadi sama di kotak selebar apa pun. */
+  function heroFrame() {
+    // bingkai hanya bagian yang benar-benar terlihat (potongan yang dibuang sudah transparan)
+    const box = new THREE.Box3()
+    root.updateMatrixWorld(true)
+    root.traverseVisible((o: any) => {
+      if (!o.isMesh && !o.isLine) return
+      const ms = Array.isArray(o.material) ? o.material : [o.material]
+      if (ms.every((m: any) => m.visible === false || (m.transparent && m.opacity < 0.05))) return
+      box.expandByObject(o)
+    })
+    if (box.isEmpty()) visibleParts().forEach((p) => box.expandByObject(p.group))
+    const c = box.getCenter(V()),
+      size = box.getSize(V())
+    const r = Math.max(size.length() / 2, 4)
+    const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.08
+    // agak dari atas supaya bukaan, tutup dan isi bendanya terlihat
+    const dir = V(0.7, 0.8, 1.25).normalize()
+    camera.position.copy(c).addScaledVector(dir, dist)
+    camera.lookAt(c)
+    controls.target.copy(c)
   }
 
   // ----- render loop -----
@@ -2758,6 +2939,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
         if (c) c.plane.set(c.n, c.c).applyMatrix4(o.matrixWorld)
       })
     })
+    syncInk()
     renderer.render(scene, camera)
     const t = tl.time()
     onFrame(
@@ -3046,6 +3228,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
       renderer.dispose()
     },
     setShading,
+    setLook,
+    /** Kamera ke bingkai gambar kartu (dipakai saat transisi dari galeri). */
+    hero: heroFrame,
     /** Render satu frame sekarang dan kembalikan gambarnya (untuk pratinjau dan pengecekan). */
     snapshot(type = 'image/jpeg') {
       controls.update()
@@ -3056,38 +3241,25 @@ export function createEngine(canvas: HTMLCanvasElement) {
      * Foto produk jadi untuk kartu galeri: mode realistis, latar transparan dengan bayangan lembut,
      * kamera dibingkai ke model. Kondisi viewer dikembalikan seperti semula setelahnya.
      */
-    portrait(px = 640) {
+    portrait(px = 640, v: View = 'sketch', withBg = false) {
       const keep = {
-        shading,
+        view,
         pos: camera.position.clone(),
         target: controls.target.clone(),
         aspect: camera.aspect,
       }
-      setShading('real')
-      scene.background = null
-      scene.fog = null
-      table.visible = false
-      floor.visible = true
-      // bingkai hanya bagian yang benar-benar terlihat (potongan yang dibuang sudah transparan)
-      const box = new THREE.Box3()
-      root.updateMatrixWorld(true)
-      root.traverseVisible((o: any) => {
-        if (!o.isMesh && !o.isLine) return
-        const ms = Array.isArray(o.material) ? o.material : [o.material]
-        if (ms.every((m: any) => m.visible === false || (m.transparent && m.opacity < 0.05))) return
-        box.expandByObject(o)
-      })
-      if (box.isEmpty()) visibleParts().forEach((p) => box.expandByObject(p.group))
-      const c = box.getCenter(V()),
-        size = box.getSize(V())
-      const r = Math.max(size.length() / 2, 4)
+      setShading(v)
+      if (!withBg) {
+        scene.background = null
+        scene.fog = null
+        table.visible = false
+        floor.visible = true
+        clayEnv.forEach((o) => (o.visible = false))
+      }
       renderer.setSize(px / renderer.getPixelRatio(), px / renderer.getPixelRatio(), false)
       camera.aspect = 1
       camera.updateProjectionMatrix()
-      const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.08
-      const dir = V(0.75, 0.55, 1.3).normalize()
-      camera.position.copy(c).addScaledVector(dir, dist)
-      camera.lookAt(c)
+      heroFrame()
       camera.updateMatrixWorld()
       scene.updateMatrixWorld()
       parts.forEach((p) => {
@@ -3099,6 +3271,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
         })
       })
       renderer.setClearColor(0x000000, 0)
+      syncInk()
       renderer.render(scene, camera)
       const url = canvas.toDataURL('image/webp', 0.9)
       camera.position.copy(keep.pos)
@@ -3106,7 +3279,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       camera.aspect = keep.aspect
       camera.updateProjectionMatrix()
       renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
-      setShading(keep.shading)
+      setShading(keep.view)
       return url
     },
     get steps() {
