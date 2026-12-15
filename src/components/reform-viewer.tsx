@@ -108,8 +108,28 @@ export default function ReformViewer({ recipe, sizes, index, progress, shading, 
     e.load(recipe, sizes)
     ready.current?.(e.durations)
   }, [recipe, sizes])
+  // ganti gaya dengan crossfade: frame lama dibekukan di atas kanvas lalu memudar
+  const fade = useRef<HTMLCanvasElement>(null)
+  const shown = useRef<View | null>(null)
   useEffect(() => {
-    eng.current?.setShading(shading)
+    const e = eng.current,
+      f = fade.current
+    if (!e) return
+    const swap = shown.current !== null && shown.current !== shading
+    shown.current = shading
+    if (!swap || !f || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      e.setShading(shading)
+      return
+    }
+    e.freezeTo(f)
+    f.getAnimations().forEach((a) => a.cancel())
+    e.setShading(shading)
+    const anim = f.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 650,
+      easing: 'cubic-bezier(.4,0,.2,1)',
+      fill: 'forwards',
+    })
+    return () => anim.cancel()
   }, [shading, recipe, sizes])
   useEffect(() => {
     eng.current?.seek(index, progress)
@@ -122,6 +142,7 @@ export default function ReformViewer({ recipe, sizes, index, progress, shading, 
         className="canvas"
         aria-label={'3D model of ' + recipe.nama + '. Drag to orbit, right-drag to pan, scroll to zoom.'}
       />
+      <canvas ref={fade} className="r3-fade" aria-hidden="true" />
       <svg ref={svg} className="r3-leaders" aria-hidden="true" />
       <div ref={layer} className="r3-tags" aria-hidden="true" />
       <p className="r3-hud" aria-hidden="true">

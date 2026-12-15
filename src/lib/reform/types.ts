@@ -11,6 +11,8 @@ export type MaterialId =
   | 'tali_rafia'
   | 'toples_kaca'
   | 'koran'
+  | 'kertas'
+  | 'tabung_kertas'
 
 export type Shape = 'lathe' | 'box' | 'sheet' | 'cylinder' | 'rope' | 'disc'
 
@@ -107,6 +109,8 @@ export type Step = {
   tunggu?: number // detik, mis. lem kering
   tips?: string
   peringatan?: string
+  /** Urutan kerja tulisan tangan; kalau kosong dibuat otomatis dari params (lihat guide.ts). */
+  cara?: string[]
 }
 
 export type Part = {
@@ -127,3 +131,20 @@ export type Recipe = {
   sumber: 'tim' | 'ai' | 'komunitas'
   terverifikasi: boolean
 }
+
+/** Benda yang dipakai bersama produk jadi, ditampilkan di langkah terakhir. */
+export type Prop =
+  | 'tisu'
+  | 'hp'
+  | 'majalah'
+  | 'koin'
+  | 'mainan'
+  | 'sikat'
+  | 'kabel'
+  | 'foto'
+  | 'bunga'
+  | 'kucing'
+  | 'barang'
+  | 'sepatu'
+  | 'bumbu'
+  | 'gelas'

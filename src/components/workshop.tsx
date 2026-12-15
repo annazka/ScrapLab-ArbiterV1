@@ -1,9 +1,38 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Check, Pause, Play, RotateCcw, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Flame,
+  Grid3x3,
+  Hammer,
+  Lightbulb,
+  Newspaper,
+  Package,
+  Paintbrush,
+  PaintBucket,
+  Paperclip,
+  Pause,
+  Pencil,
+  Pin,
+  Pipette,
+  Play,
+  RotateCcw,
+  Ruler,
+  Scissors,
+  Slice,
+  Spline,
+  Sprout,
+  Sticker,
+  TriangleAlert,
+  Wrench,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { gsap } from 'gsap'
 import { recipes, usable, type Key, type Outcome } from '@/lib/catalog'
-import { RECIPE_FOR, bahanList, mainKind, recipeById, sizesFor, stepInfo } from '@/lib/reform'
+import { RECIPE_FOR, bahanList, mainKind, recipeById, sizesFor, stepInfo, type Need } from '@/lib/reform'
 import { landed, pending, release, settle } from '@/lib/flight'
 import type { View } from '@/lib/reform/engine'
 import { cardImage, cardView, matFor } from '@/lib/reform/card'
@@ -13,6 +42,31 @@ const Viewer = dynamic(() => import('./reform-viewer'), {
   ssr: false,
   loading: () => <p role="status">Preparing your model…</p>,
 })
+const NEED_ICON: Record<Need['icon'], LucideIcon> = {
+  part: Package,
+  knife: Slice,
+  scissors: Scissors,
+  ruler: Ruler,
+  pencil: Pencil,
+  mat: Grid3x3,
+  nail: Pin,
+  hammer: Hammer,
+  glue: Pipette,
+  tape: Sticker,
+  brush: Paintbrush,
+  paint: PaintBucket,
+  rope: Spline,
+  fill: Sprout,
+  flame: Flame,
+  pliers: Wrench,
+  paper: Newspaper,
+  clip: Paperclip,
+}
+const VIEW_LABEL: [View, string][] = [
+  ['clay', 'Clay'],
+  ['sketch', 'Sketch'],
+  ['real', 'Realistic'],
+]
 class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }> {
   state = { failed: false }
   static getDerivedStateFromError() {
@@ -173,10 +227,25 @@ export function Workshop({
           <ArrowLeft /> Projects
         </a>
       )}
-      <div className="r3-bar">
+      <div className="r3-shade" role="group" aria-label="Model appearance">
+        {VIEW_LABEL.map(([k, label]) => (
+          <button key={k} aria-pressed={shading === k} onClick={() => setShading(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="r3-dock">
         <button
-          className="r3-play"
-          aria-label={playing ? 'Pause' : progress >= 1 ? 'Replay' : 'Play'}
+          className="r3-round"
+          aria-label="Previous step"
+          disabled={index === 0}
+          onClick={() => jump(index - 1)}
+        >
+          <ArrowLeft />
+        </button>
+        <button
+          className="r3-round r3-play"
+          aria-label={playing ? 'Pause' : progress >= 1 ? 'Replay step' : 'Play'}
           onClick={() => {
             if (progress >= 1) {
               playhead.current.value = 0
@@ -188,26 +257,52 @@ export function Workshop({
         >
           {playing ? <Pause /> : progress >= 1 ? <RotateCcw /> : <Play />}
         </button>
-        <select aria-label="Playback speed" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
+        <button
+          className="r3-round"
+          aria-label="Next step"
+          disabled={last}
+          onClick={() => jump(index + 1)}
+        >
+          <ArrowRight />
+        </button>
+        <ol className="r3-track" aria-label="Steps">
+          {[...plan.steps, null].map((x, i) => (
+            <li key={x?.id ?? 'final'}>
+              <button
+                className={i === index ? 'on' : i < index ? 'done' : ''}
+                aria-current={i === index ? 'step' : undefined}
+                aria-label={`Step ${i + 1}: ${x ? x.judul : 'Finished product'}`}
+                onClick={() => jump(i)}
+              >
+                <span className="r3-seg">
+                  <span style={{ width: (i < index ? 1 : i === index ? progress : 0) * 100 + '%' }} />
+                </span>
+                <span className="r3-seg-label">
+                  {x ? (
+                    <>
+                      {i + 1}
+                      <span> {x.judul}</span>
+                    </>
+                  ) : (
+                    'Finished'
+                  )}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <select
+          className="r3-speed"
+          aria-label="Playback speed"
+          value={speed}
+          onChange={(e) => setSpeed(+e.target.value)}
+        >
           {[0.5, 1, 1.5, 2].map((x) => (
             <option key={x} value={x}>
               {x}×
             </option>
           ))}
         </select>
-        <div className="r3-shade" role="group" aria-label="Model appearance">
-          {(
-            [
-              ['clay', 'Clay'],
-              ['sketch', 'Sketch'],
-              ['real', 'Realistic'],
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} aria-pressed={shading === k} onClick={() => setShading(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
       </div>
     </div>
   )
@@ -220,136 +315,101 @@ export function Workshop({
     )
   return (
     <>
-      <div className="between mb-6">
+      <header className="r3-head">
         <h1>{recipe?.name ?? plan.nama}</h1>
-        <a className="link" href="#workshop">
-          <ArrowLeft /> All projects
-        </a>
-      </div>
-      <div className="r3-editor">
-        <aside className="r3-side">
-          <b className="r3-recipe">{plan.nama}</b>
-          <p className="r3-meta">
-            {['Easy', 'Medium', 'Hard'][plan.kesulitan - 1]} · about {plan.menit} min
-            {sized && m && <> · sized to your {m.dimensions}</>}
+        <p>
+          {['Easy', 'Medium', 'Hard'][plan.kesulitan - 1]} · about {plan.menit} min · {total}{' '}
+          {total === 1 ? 'step' : 'steps'}
+          {sized && m && <> · sized to your {m.dimensions}</>}
+        </p>
+        <p className="r3-uses">Uses {bahanList(plan).join(', ')}</p>
+      </header>
+      <div className="r3-editor r3-cinema">{view}</div>
+      <section className="r3-explain" aria-live="polite">
+        <div>
+          <p className="r3-kicker">
+            {last ? 'Finished' : `Step ${index + 1} of ${total}`} ·{' '}
+            <span style={{ color: info.color }}>{info.action}</span>
+            {info.wait && <> · wait {info.wait}</>}
           </p>
-          <ul className="r3-bahan">
-            {bahanList(plan).map((b) => (
-              <li key={b}>{b}</li>
-            ))}
-          </ul>
-          <ol className="r3-steps">
-            {[...plan.steps, null].map((x, i) => (
-              <li key={x?.id ?? 'final'}>
-                <button
-                  className={i === index ? 'on' : i < index ? 'done' : ''}
-                  aria-current={i === index ? 'step' : undefined}
-                  onClick={() => jump(i)}
-                >
-                  <i style={{ background: stepInfo(plan, i).color }} />
-                  <em>{i + 1}</em>
-                  {x ? x.judul : 'Finished product'}
-                  {i === index && (
-                    <span className="r3-progress" style={{ width: progress * 100 + '%' }} />
-                  )}
-                </button>
-              </li>
+          <h2>{last ? 'How to use it' : info.title}</h2>
+          <ol className="r3-how">
+            {info.how.map((t, i) => (
+              <li key={i}>{t}</li>
             ))}
           </ol>
-          <article className="r3-card" aria-live="polite">
-            <p className="r3-kicker">
-              {last ? 'Finished' : `Step ${index + 1} of ${total}`} ·{' '}
-              <span style={{ color: info.color }}>{info.action}</span>
+          {info.tips && (
+            <p className="r3-note tip">
+              <Lightbulb aria-hidden="true" />
+              <span>{info.tips}</span>
             </p>
-            <h2>{info.title}</h2>
-            <p>{info.text}</p>
-            {info.details.length > 0 && (
-              <ul className="r3-detail">
-                {info.details.map((d, i) => (
-                  <li key={i} data-kind={d.kind}>
-                    <b>{d.title}</b> {d.where}
-                    {d.note && <small>{d.note}</small>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <dl>
-              {info.tools && (
-                <>
-                  <dt>Tools</dt>
-                  <dd>{info.tools}</dd>
-                </>
-              )}
-              {info.wait && (
-                <>
-                  <dt>Wait</dt>
-                  <dd>{info.wait}</dd>
-                </>
-              )}
-              {info.tips && (
-                <>
-                  <dt>Tip</dt>
-                  <dd>{info.tips}</dd>
-                </>
-              )}
-              {info.warning && (
-                <>
-                  <dt className="warn">Safety</dt>
-                  <dd className="warn">{info.warning}</dd>
-                </>
-              )}
-            </dl>
-          </article>
+          )}
           <div className="r3-nav">
-            <button
-              className="icon"
-              aria-label="Previous step"
-              disabled={index === 0}
-              onClick={() => jump(index - 1)}
-            >
-              <ArrowLeft />
-            </button>
-            <button className="icon" aria-label="Replay step" onClick={() => jump(index)}>
-              <RotateCcw />
-            </button>
-            {last && !id ? (
-              <a className="btn r3-next" href="#workshop">
-                More projects <ArrowRight />
-              </a>
+            {index > 0 && (
+              <button className="btn secondary" onClick={() => jump(index - 1)}>
+                <ArrowLeft /> Previous
+              </button>
+            )}
+            {last ? (
+              id ? (
+                <button className="btn r3-next" onClick={() => setFinish(true)}>
+                  Mark as completed <Check />
+                </button>
+              ) : (
+                <a className="btn r3-next" href="#workshop">
+                  More projects <ArrowRight />
+                </a>
+              )
             ) : (
-              <button className="btn r3-next" onClick={() => (last ? setFinish(true) : jump(index + 1))}>
-                {last ? (
-                  <>
-                    Mark as completed <Check />
-                  </>
-                ) : (
-                  <>
-                    Next step <ArrowRight />
-                  </>
-                )}
+              <button className="btn r3-next" onClick={() => jump(index + 1)}>
+                {index + 1 === total ? 'See the finished product' : `Next: ${plan.steps[index + 1].judul}`}{' '}
+                <ArrowRight />
               </button>
             )}
           </div>
+        </div>
+        <aside className="r3-need">
+          {info.need.length > 0 && (
+            <>
+              <h3>{last ? 'You also need' : 'You need'}</h3>
+              <ul>
+                {info.need.map((n) => {
+                  const Icon = NEED_ICON[n.icon]
+                  return (
+                    <li key={n.name}>
+                      <i aria-hidden="true">
+                        <Icon />
+                      </i>
+                      <span>
+                        {n.name}
+                        {n.note && <small>{n.note}</small>}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          )}
+          {info.warning && (
+            <p className="r3-note warn">
+              <TriangleAlert aria-hidden="true" />
+              <span>{info.warning}</span>
+            </p>
+          )}
+          {m && items.length > 1 && (
+            <label className="r3-build">
+              Build with
+              <select value={m.id} onChange={(e) => select(e.target.value)}>
+                {items.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name} · {x.dimensions || x.weight + ' g'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </aside>
-        {view}
-      </div>
-      <div className="flex flex-wrap items-end gap-3 mt-4">
-        {m && (
-          <label>
-            Build with
-            <select value={m.id} onChange={(e) => select(e.target.value)}>
-              {items.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name} · {x.dimensions || x.weight + ' g'}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <button className="btn secondary" onClick={() => jump(total, true)}>
-          View finished product
-        </button>
-      </div>
+      </section>
       {finish && id && recipe && (
         <Modal title="Complete project" close={() => setFinish(false)}>
           {!m ? (

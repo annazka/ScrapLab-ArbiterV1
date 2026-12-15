@@ -1,10 +1,13 @@
 import type { Key, Kind } from '@/lib/catalog'
-import { ACTIONS, SIMPUL_INFO, WAKTU_KERING } from './actions'
+import { ACTIONS, WAKTU_KERING } from './actions'
 import { MATERIAL_BY_ID } from './materials'
 import { RECIPES } from './recipes'
-import type { MaterialId, Recipe, Step, Tool, Ukuran } from './types'
+import type { MaterialId, Recipe, Step, Ukuran } from './types'
+import { TOOL_NAME, allNeeds, howTo, needsFor, sizeName, type Need } from './guide'
+import { USE } from './use'
 
 export { RECIPES, MATERIAL_BY_ID }
+export type { Need }
 export type { Recipe }
 
 /** Resep 3D default untuk tiap proyek di katalog ScrapLab. */
@@ -48,9 +51,11 @@ export const KIND_OF: Record<MaterialId, Kind> = {
   tali_rafia: 'Rope',
   toples_kaca: 'Glass jar',
   koran: 'Paper',
+  kertas: 'Paper',
+  tabung_kertas: 'Paper',
 }
 /** Bahan pelengkap yang biasanya ada di rumah: tidak dihitung saat mencocokkan stok. */
-export const SUPPLIES: Kind[] = ['Rope', 'Paper']
+export const SUPPLIES: Kind[] = ['Rope']
 
 /**
  * Jumlah sampah yang dibutuhkan resep, per jenis. Lembaran kardus bisa dipotong dari satu kardus,
@@ -91,110 +96,6 @@ export function variantsFor(kind: Kind) {
   return RECIPES.filter((r) => ok.includes(r.parts[0].bahan))
 }
 
-const POSISI: Record<string, string> = {
-  atas: 'on top of',
-  dalam: 'inside',
-  sisi_kiri: 'on the left side of',
-  sisi_kanan: 'on the right side of',
-  depan: 'on the front of',
-  belakang: 'on the back of',
-  rapat: 'packed tightly together',
-  tumpuk: 'stacked on',
-}
-
-/** Nama bagian untuk ditampilkan: "botol_A" → "bottle A", "sekat_1" → "divider 1". */
-const PART_WORD: Record<string, string> = {
-  botol: 'bottle',
-  kaleng: 'tin',
-  sekat: 'divider',
-  dudukan: 'seat',
-  alas: 'base',
-  karton: 'carton',
-  toples: 'jar',
-  gelas: 'cup',
-  tutup: 'lid',
-  tali: 'rope',
-  eco: 'ecobrick',
-}
-const partName = (id: string) =>
-  id
-    .split('_')
-    .map((w) => PART_WORD[w] ?? w)
-    .join(' ')
-
-const TOOL_NAME: Record<Tool, string> = {
-  gunting: 'scissors',
-  cutter: 'craft knife',
-  paku_panas: 'heated nail and pliers',
-  paku_palu: 'nail and hammer',
-  lem_tembak: 'hot glue gun',
-  lem_putih: 'white craft glue',
-  selotip: 'tape',
-  penggaris: 'ruler',
-  kuas: 'paintbrush',
-}
-
-const SIZE_NAME: Record<string, string> = {
-  '1500ml': '1.5 L',
-  sepatu: 'shoebox',
-  mie: 'large',
-  kecil: 'small',
-  sedang: 'medium',
-  susu: 'milk tin',
-  biskuit: 'biscuit tin',
-  standar: 'standard',
-  lembar: 'sheet',
-  a4: 'A4',
-  a3: 'A3',
-}
-
-function anchorLabel(r: Recipe, partId: string, anchor: string) {
-  const p = r.parts.find((x) => x.id === partId)
-  const m = p && MATERIAL_BY_ID[p.bahan]
-  return (m?.anchors.find((a) => a.id === anchor)?.label ?? anchor).toLowerCase()
-}
-
-export type Detail = { kind: 'glue' | 'tie' | 'join'; title: string; where: string; note?: string }
-
-function details(r: Recipe, s: Step): Detail[] {
-  const rows: Detail[] = []
-  for (const g of s.lem ?? []) {
-    const bentuk =
-      g.bentuk === 'titik'
-        ? `${g.jumlahTitik ?? 4} ${(g.jumlahTitik ?? 4) === 1 ? 'dot' : 'dots'}`
-        : { garis: 'line', zigzag: 'zigzag', keliling: 'around the edge' }[g.bentuk] +
-          (g.panjang ? ` ${g.panjang} cm` : '')
-    rows.push({
-      kind: 'glue',
-      title: `Glue ${bentuk}`,
-      where: `${anchorLabel(r, g.on, g.anchor)} · ${partName(g.on)}`,
-    })
-  }
-  for (const t of s.ikat ?? []) {
-    const solid = t.on.find((id) => r.parts.find((p) => p.id === id)?.bahan !== 'tali_rafia')
-    const who = t.on.filter((id) => id !== 'tali')
-    const whoTxt = who.length > 3 ? `${who.length} pieces` : who.map(partName).join(' + ')
-    rows.push({
-      kind: 'tie',
-      title: `Wrap ${t.lilitan}×`,
-      where: (solid ? anchorLabel(r, solid, t.anchor) : 'rope end') + (whoTxt ? ` · ${whoTxt}` : ''),
-      note: SIMPUL_INFO[t.simpul] + (t.sisaTali ? ` Leave about ${t.sisaTali} cm spare.` : ''),
-    })
-  }
-  if (s.pasang) {
-    const ke = s.pasang.ke ? (Array.isArray(s.pasang.ke) ? s.pasang.ke : [s.pasang.ke]) : []
-    const keTxt = ke.length > 2 ? `${ke.length} pieces` : ke.map(partName).join(' + ')
-    const bagian = (s.pasang.bagian ?? s.target).filter((id) => !ke.includes(id))
-    const what = bagian.length > 3 ? `${bagian.length} pieces` : bagian.map(partName).join(', ')
-    rows.push({
-      kind: 'join',
-      title: 'Place',
-      where: `${what} ${POSISI[s.pasang.posisi]}${keTxt ? ` ${keTxt}` : ''}`,
-    })
-  }
-  return rows
-}
-
 const fmt = (sec: number) =>
   sec >= 3600 ? `${Math.round(sec / 3600)} h` : sec >= 60 ? `${Math.round(sec / 60)} min` : `${sec} s`
 
@@ -202,27 +103,51 @@ export type StepInfo = {
   title: string
   action: string
   color: string
+  /** Ringkasan satu kalimat. */
   text: string
-  details: Detail[]
+  /** Urutan kerja bernomor. */
+  how: string[]
+  /** Bahan dan alat untuk langkah ini (di hasil akhir: semua yang dipakai). */
+  need: Need[]
   tools: string
   wait?: string
   tips?: string
   warning?: string
 }
 
+/** Peringatan bawaan untuk alat yang berbahaya, kalau resep tidak menulis sendiri. */
+function safety(s: Step, alat: string[]): string | undefined {
+  const p = s.params as any
+  if (s.aksi === 'lubangi' && alat.includes('paku_panas'))
+    return 'The nail gets very hot. Hold it with pliers, never with your fingers, and ask an adult to help.'
+  if (s.aksi === 'lubangi' && alat.includes('paku_palu'))
+    return 'Hold the nail low down and tap gently. Keep your other fingers well away from the hammer.'
+  if (alat.includes('cutter') && (s.aksi === 'potong' || s.aksi === 'lubangi'))
+    return 'Always cut away from your hand, and retract the blade when you put the knife down.'
+  if (s.aksi === 'lem' && alat.includes('lem_tembak'))
+    return 'The nozzle and fresh glue are hot. Do not touch them until the glue turns cloudy.'
+  if (s.aksi === 'isi' && /wax|tea ?light|candle/i.test(String(p.dengan)))
+    return 'Hot wax and open flames: an adult must be present.'
+  return undefined
+}
+
 /** Teks panduan untuk langkah ke-i. i === steps.length berarti hasil akhir. */
 export function stepInfo(r: Recipe, i: number): StepInfo {
   const s = r.steps[i]
-  if (!s)
+  if (!s) {
+    const use = USE[r.id]
     return {
       title: 'Finished product',
       action: 'Done',
       color: 'var(--green)',
       text: r.deskripsi,
-      details: [],
+      how: use?.teks ?? [r.deskripsi],
+      need: use?.butuh?.map((name) => ({ name, icon: 'part' as const })) ?? [],
       tools: '',
+      tips: use?.tips,
       warning: r.parts.map((p) => MATERIAL_BY_ID[p.bahan].catatanKeamanan).find(Boolean),
     }
+  }
   const a = ACTIONS[s.aksi]
   const alat = s.alat ?? a.alatDefault
   const tunggu = s.tunggu ?? (s.aksi === 'lem' ? WAKTU_KERING[alat[0]] : undefined)
@@ -231,19 +156,23 @@ export function stepInfo(r: Recipe, i: number): StepInfo {
     action: a.nama,
     color: a.visual.highlight,
     text: a.teksDefault(s.params as never),
-    details: details(r, s),
+    how: howTo(r, s),
+    need: needsFor(r, s),
     tools: alat.map((x) => TOOL_NAME[x]).join(', '),
     wait: tunggu ? fmt(tunggu) : undefined,
     tips: s.tips,
-    warning: s.peringatan,
+    warning: s.peringatan ?? safety(s, alat),
   }
 }
+
+/** Semua bahan dan alat resep, untuk ringkasan di atas panduan. */
+export const recipeNeeds = allNeeds
 
 /** Daftar bahan, mis. "3 × Plastic bottle (PET), 600ml". */
 export function bahanList(r: Recipe) {
   const count = new Map<string, number>()
   for (const p of r.parts) {
-    const k = `${MATERIAL_BY_ID[p.bahan].nama}, ${SIZE_NAME[p.ukuran] ?? p.ukuran}`
+    const k = `${MATERIAL_BY_ID[p.bahan].nama}, ${sizeName(p.ukuran)}`
     count.set(k, (count.get(k) ?? 0) + 1)
   }
   return [...count].map(([k, n]) => (n > 1 ? `${n} × ${k}` : k))
@@ -269,7 +198,7 @@ const PREVIEW: Partial<Record<Kind, MaterialId>> = {
   Rope: 'tali_rafia',
   'Glass jar': 'toples_kaca',
   Carton: 'karton_susu',
-  Paper: 'koran',
+  Paper: 'kertas',
 }
 
 /** "9 × 9 × 31 cm" → {l:9, w:9, h:31}. Dua angka pada wadah bulat dibaca sebagai diameter × tinggi. */

@@ -15,6 +15,7 @@ const WASTE: Kind[] = [
   'Carton',
   'Plastic container',
   'Bottle cap',
+  'Paper',
 ]
 const NAME: Partial<Record<Kind, [string, string]>> = {
   'Plastic bottle': ['plastic bottle', 'plastic bottles'],
@@ -25,7 +26,7 @@ const NAME: Partial<Record<Kind, [string, string]>> = {
   'Plastic container': ['plastic cup', 'plastic cups'],
   'Bottle cap': ['bottle cap', 'bottle caps'],
   Rope: ['rope', 'rope'],
-  Paper: ['paper', 'paper'],
+  Paper: ['paper item', 'paper items'],
 }
 const LEVEL = ['Beginner', 'Intermediate', 'Advanced']
 const count = (k: Kind, n: number) => n + ' ' + (NAME[k]?.[n === 1 ? 0 : 1] ?? k.toLowerCase())

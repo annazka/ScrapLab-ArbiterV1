@@ -6,7 +6,7 @@ test('landing, mobile menu and interactive preview', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /Build a Better/ })).toBeVisible()
   await page.getByText('View in 3D').click()
-  await expect(page.locator('canvas')).toBeVisible({ timeout: 20000 })
+  await expect(page.locator('canvas.canvas').first()).toBeVisible({ timeout: 20000 })
   await page.getByRole('button', { name: 'Close 3D view' }).click()
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
@@ -18,6 +18,8 @@ test('landing, mobile menu and interactive preview', async ({ page }) => {
 })
 for (const r of catalog)
   test(r.id + ' inventory to completion and impact', async ({ page }) => {
+    // alur penuh dengan WebGL software di CI: lebih lama dari batas bawaan
+    test.setTimeout(120000)
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     if (r.id === 'organizer') await page.setViewportSize({ width: 390, height: 844 })
@@ -31,16 +33,16 @@ for (const r of catalog)
     const first = page.locator('.idea').first()
     await expect(first.locator('h2')).toHaveText(r.name)
     await first.getByText('Start 3D guide').click()
-    await expect(page.locator('canvas')).toBeVisible({ timeout: 20000 })
+    await expect(page.locator('canvas.canvas').first()).toBeVisible({ timeout: 20000 })
     await page.getByLabel('Playback speed').selectOption('2')
     await page.getByRole('button', { name: 'Zoom in' }).click()
     await page.getByRole('button', { name: 'Reset camera' }).click()
     const steps = recipeById(RECIPE_FOR[r.id])!.steps.length
     for (let i = 1; i < steps; i++) {
-      await page.getByText('Next step').click()
+      await page.getByRole('button', { name: 'Next step', exact: true }).click()
       await expect(page.getByText('Step ' + (i + 1) + ' of ' + steps)).toBeVisible()
     }
-    await page.getByText('Next step').click()
+    await page.getByRole('button', { name: 'Next step', exact: true }).click()
     await page.getByRole('button', { name: 'Mark as completed' }).click()
     await page.getByLabel('Actual weight reused').fill('38')
     await page.getByLabel('I confirm').check()
@@ -93,7 +95,7 @@ test('text instructions stay usable without WebGL', async ({ browser }) => {
   })
   await page.goto('/#workshop/holder')
   await expect(page.getByText('WebGL unavailable.', { exact: false })).toBeVisible({ timeout: 10000 })
-  await page.getByText('Next step').click()
+  await page.getByRole('button', { name: 'Next step', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Glue the tins to the base' })).toBeVisible()
   await page.close()
 })
@@ -175,7 +177,7 @@ test('workshop gallery filters by search and material, then opens a project', as
   await page.getByLabel('Material').selectOption('All')
   await page.getByRole('heading', { name: 'Bird feeder', exact: true }).click()
   await expect(page).toHaveURL(/#workshop\/tempat_makan_burung$/)
-  await expect(page.locator('.r3-view canvas')).toBeVisible({ timeout: 20000 })
+  await expect(page.locator('.r3-view canvas.canvas')).toBeVisible({ timeout: 20000 })
   await expect(page.getByText('Step 1 of 3')).toBeVisible({ timeout: 10000 })
   // gambar kartu di atas viewer hilang setelah model 3D tampil
   await expect(page.locator('.r3-poster')).toHaveCount(0)

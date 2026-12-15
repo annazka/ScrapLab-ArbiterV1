@@ -7,7 +7,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js'
 import gsap from 'gsap'
 import { MATERIAL_BY_ID } from './materials'
-import type { Material, MaterialId, Recipe, Step, TiePoint, Ukuran } from './types'
+import type { Material, MaterialId, Prop, Recipe, Step, TiePoint, Ukuran } from './types'
+import { USE } from './use'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const UP = V(0, 1, 0)
@@ -168,6 +169,10 @@ export type Tag = { step: number; text: string; obj: THREE.Object3D; kind: keyof
 
 // ---------- profil wadah bulat (radius relatif, tinggi relatif) ----------
 const PROFILE: Record<string, [number, number][]> = {
+  tabung_kertas: [
+    [1, 0],
+    [1, 1],
+  ],
   botol_plastik: [
     [0, 0],
     [0.86, 0],
@@ -407,16 +412,100 @@ const TEX = {
     }
     fibers(g, s, 260, ['rgba(80,60,30,.35)', 'rgba(255,250,235,.45)'], 6, 0.9)
   }),
+  // kardus cokelat: bercak tipis dan serat halus rapat, tanpa noda besar yang terlihat seperti kulit
   kraft: canvasTex(512, (g, s) => {
-    g.fillStyle = '#b88a5a'
+    g.fillStyle = '#a06f42'
     g.fillRect(0, 0, s, s)
-    for (let i = 0; i < 40; i++) {
-      g.fillStyle = `rgba(${rand() > 0.5 ? '90,60,30' : '230,200,160'},${0.03 + rand() * 0.05})`
+    for (let i = 0; i < 160; i++) {
+      g.fillStyle = `rgba(${rand() > 0.5 ? '120,80,40' : '235,205,165'},${0.015 + rand() * 0.03})`
       g.beginPath()
-      g.ellipse(rand() * s, rand() * s, 20 + rand() * 70, 10 + rand() * 40, rand() * 3, 0, Math.PI * 2)
+      g.ellipse(rand() * s, rand() * s, 8 + rand() * 40, 4 + rand() * 18, rand() * 3, 0, Math.PI * 2)
       g.fill()
     }
-    fibers(g, s, 2600, ['rgba(110,75,40,.28)', 'rgba(220,185,140,.3)', 'rgba(70,45,20,.2)'], 7)
+    fibers(g, s, 3000, ['rgba(110,72,36,.22)', 'rgba(236,206,160,.28)', 'rgba(80,52,24,.14)'], 5)
+    // bekas lakban dan cetakan tipis di satu sisi supaya terbaca sebagai kardus bekas
+    g.fillStyle = 'rgba(214,190,140,.55)'
+    g.fillRect(0, s * 0.46, s, s * 0.08)
+    g.fillStyle = 'rgba(255,255,255,.12)'
+    g.fillRect(0, s * 0.47, s, s * 0.012)
+    g.strokeStyle = 'rgba(60,40,25,.35)'
+    g.lineWidth = 6
+    g.strokeRect(s * 0.08, s * 0.08, s * 0.16, s * 0.16)
+    g.beginPath()
+    g.moveTo(s * 0.16, s * 0.21)
+    g.lineTo(s * 0.16, s * 0.11)
+    g.moveTo(s * 0.12, s * 0.15)
+    g.lineTo(s * 0.16, s * 0.11)
+    g.lineTo(s * 0.2, s * 0.15)
+    g.stroke()
+  }),
+  /** Relief kardus: serat dan alur gelombang tipis di bawah lapisan luar. */
+  kraftBump: canvasTex(512, (g, s) => {
+    g.fillStyle = '#808080'
+    g.fillRect(0, 0, s, s)
+    for (let x = 0; x < s; x += 8) {
+      const grad = g.createLinearGradient(x, 0, x + 8, 0)
+      grad.addColorStop(0, 'rgba(0,0,0,.05)')
+      grad.addColorStop(0.5, 'rgba(255,255,255,.05)')
+      grad.addColorStop(1, 'rgba(0,0,0,.05)')
+      g.fillStyle = grad
+      g.fillRect(x, 0, 8, s)
+    }
+    fibers(g, s, 2000, ['rgba(0,0,0,.25)', 'rgba(255,255,255,.25)'], 4)
+  }),
+  /** Kertas bekas: bergaris seperti buku tulis, dengan garis margin merah. */
+  paper: canvasTex(512, (g, s) => {
+    g.fillStyle = '#f5f2ea'
+    g.fillRect(0, 0, s, s)
+    fibers(g, s, 1500, ['rgba(150,140,120,.08)', 'rgba(255,255,255,.4)'], 4)
+    g.fillStyle = 'rgba(80,130,190,.35)'
+    for (let y = s * 0.12; y < s; y += s / 22) g.fillRect(0, y, s, 1.5)
+    g.fillStyle = 'rgba(210,80,80,.45)'
+    g.fillRect(s * 0.14, 0, 2, s)
+  }),
+  /** Koran: judul, foto abu-abu dan kolom teks. */
+  news: canvasTex(512, (g, s) => {
+    g.fillStyle = '#e8e3d6'
+    g.fillRect(0, 0, s, s)
+    const m = s * 0.05
+    g.fillStyle = 'rgba(30,30,30,.85)'
+    g.fillRect(m, m, s * 0.62, s * 0.05)
+    g.fillRect(m, m + s * 0.075, s * 0.4, s * 0.03)
+    g.fillStyle = 'rgba(70,70,70,.55)'
+    g.fillRect(m, s * 0.2, s * 0.44, s * 0.3)
+    g.fillStyle = 'rgba(40,40,40,.25)'
+    g.fillRect(m + 10, s * 0.2 + 10, s * 0.44 - 20, s * 0.3 - 20)
+    const cols = 4,
+      cw = (s - 2 * m) / cols
+    for (let c = 0; c < cols; c++)
+      for (let y = c < 2 ? s * 0.53 : s * 0.2; y < s - m; y += 6) {
+        if (rand() < 0.06) continue
+        g.fillStyle = `rgba(40,40,40,${0.35 + rand() * 0.2})`
+        g.fillRect(m + c * cw, y, cw - 8 - (rand() < 0.15 ? rand() * cw * 0.5 : 0), 3)
+      }
+  }),
+  /** Tabung tisu: karton abu-cokelat dengan sambungan spiral. */
+  roll: canvasTex(512, (g, s) => {
+    g.fillStyle = '#bea283'
+    g.fillRect(0, 0, s, s)
+    fibers(g, s, 1500, ['rgba(110,85,55,.2)', 'rgba(240,225,200,.25)'], 4)
+    g.strokeStyle = 'rgba(95,70,45,.45)'
+    g.lineWidth = 3
+    for (let i = -2; i < 3; i++) {
+      g.beginPath()
+      g.moveTo(0, s * 0.5 + i * s * 0.5)
+      g.lineTo(s, i * s * 0.5)
+      g.stroke()
+    }
+  }),
+  /** Permukaan yang sudah dicat: hampir putih dengan bekas sapuan kuas, warnanya dari material. */
+  paint: canvasTex(256, (g, s) => {
+    g.fillStyle = '#f2f2f2'
+    g.fillRect(0, 0, s, s)
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = `rgba(${rand() > 0.5 ? '0,0,0' : '255,255,255'},${0.015 + rand() * 0.02})`
+      g.fillRect(rand() * s, rand() * s, 6 + rand() * 20, 1 + rand() * 2)
+    }
   }),
   tin: canvasTex(512, (g, s) => {
     g.fillStyle = '#c8cbcf'
@@ -426,16 +515,30 @@ const TEX = {
       g.fillRect(0, y, s, 1)
     }
   }),
-  carton: canvasTex(256, (g, s) => {
-    g.fillStyle = '#f4f2ec'
+  // karton susu: putih, panel biru bergelombang, logo dan baris teks kecil
+  carton: canvasTex(512, (g, s) => {
+    g.fillStyle = '#f6f5f0'
     g.fillRect(0, 0, s, s)
-    g.fillStyle = '#3b6fb6'
-    g.fillRect(0, s * 0.55, s, s * 0.3)
-    g.fillStyle = '#f4f2ec'
-    for (let i = 0; i < 5; i++) g.fillRect(0, s * (0.6 + i * 0.05), s, 2)
-    g.fillStyle = '#e8b33c'
+    g.fillStyle = '#2f6fb8'
     g.beginPath()
-    g.arc(s * 0.3, s * 0.38, s * 0.1, 0, Math.PI * 2)
+    g.moveTo(0, s * 0.5)
+    for (let x = 0; x <= s; x += 8) g.lineTo(x, s * 0.5 + Math.sin((x / s) * Math.PI * 2) * s * 0.04)
+    g.lineTo(s, s)
+    g.lineTo(0, s)
+    g.fill()
+    g.fillStyle = '#ffffff'
+    g.beginPath()
+    g.roundRect(s * 0.2, s * 0.16, s * 0.6, s * 0.2, s * 0.05)
+    g.fill()
+    g.fillStyle = '#2f6fb8'
+    g.fillRect(s * 0.27, s * 0.21, s * 0.46, s * 0.045)
+    g.fillStyle = '#e94f3d'
+    g.fillRect(s * 0.33, s * 0.285, s * 0.34, s * 0.025)
+    g.fillStyle = 'rgba(255,255,255,.85)'
+    for (let i = 0; i < 6; i++) g.fillRect(s * 0.14, s * (0.66 + i * 0.045), s * (0.5 + (i % 3) * 0.12), 5)
+    g.fillStyle = '#f1c232'
+    g.beginPath()
+    g.arc(s * 0.8, s * 0.82, s * 0.07, 0, Math.PI * 2)
     g.fill()
   }),
   wood: canvasTex(1024, (g, s) => {
@@ -1017,9 +1120,39 @@ export function createEngine(canvas: HTMLCanvasElement) {
         color: new THREE.Color('#ffffff'),
       })
     if (mat.id === 'kardus_box' || mat.id === 'lembar_kardus')
-      Object.assign(real, { map: TEX.kraft, color: new THREE.Color('#ffffff'), roughness: 0.9 })
+      Object.assign(real, {
+        map: TEX.kraft,
+        bumpMap: TEX.kraftBump,
+        bumpScale: 0.6,
+        color: new THREE.Color('#ffffff'),
+        roughness: 0.93,
+        sheen: 0.35,
+        sheenColor: new THREE.Color('#f3dcb8'),
+      })
     if (mat.id === 'karton_susu')
-      Object.assign(real, { map: TEX.carton, color: new THREE.Color('#ffffff'), roughness: 0.55 })
+      Object.assign(real, {
+        map: TEX.carton,
+        color: new THREE.Color('#ffffff'),
+        roughness: 0.38,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.3,
+        sheen: 0,
+      })
+    if (mat.id === 'kertas' || mat.id === 'koran')
+      Object.assign(real, {
+        map: mat.id === 'kertas' ? TEX.paper : TEX.news,
+        color: new THREE.Color('#ffffff'),
+        roughness: 0.95,
+        sheen: 0.3,
+      })
+    if (mat.id === 'tabung_kertas')
+      Object.assign(real, {
+        map: TEX.roll,
+        bumpMap: TEX.kraftBump,
+        bumpScale: 0.4,
+        color: new THREE.Color('#ffffff'),
+        roughness: 0.95,
+      })
     if (mat.id === 'tutup_botol') Object.assign(real, { roughness: 0.38, clearcoat: 0.3 })
     if (mat.shape === 'rope') {
       clay.color.set('#d8d1c1')
@@ -1722,6 +1855,450 @@ export function createEngine(canvas: HTMLCanvasElement) {
     return { g, bulbs }
   }
   /** Lilin teh: mangkuk aluminium kecil, lilin, sumbu dan nyala api. */
+  // ----- benda pemakaian di hasil akhir (tisu, ponsel, koin, ...) -----
+  /** Mesh benda: abu-abu di mode clay, berwarna di mode lain, ikut garis tinta. */
+  function pm(geo: THREE.BufferGeometry, color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) {
+    const real = new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o })
+    const clay = new THREE.MeshStandardMaterial({ color: '#c4c4c4', roughness: 0.75, side: o.side })
+    const m = dual(new THREE.Mesh(geo), clay, real)
+    m.receiveShadow = true
+    return m
+  }
+  const photoTex = () =>
+    canvasTex(256, (g, s) => {
+      const sky = g.createLinearGradient(0, 0, 0, s)
+      sky.addColorStop(0, '#7fb2e0')
+      sky.addColorStop(1, '#f3d9b0')
+      g.fillStyle = sky
+      g.fillRect(0, 0, s, s)
+      g.fillStyle = '#f7c948'
+      g.beginPath()
+      g.arc(s * 0.7, s * 0.35, s * 0.09, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = '#4f7d4a'
+      g.beginPath()
+      g.moveTo(0, s * 0.7)
+      g.quadraticCurveTo(s * 0.3, s * 0.45, s * 0.6, s * 0.68)
+      g.quadraticCurveTo(s * 0.85, s * 0.58, s, s * 0.66)
+      g.lineTo(s, s)
+      g.lineTo(0, s)
+      g.fill()
+      g.fillStyle = '#2f5a35'
+      g.fillRect(0, s * 0.85, s, s * 0.15)
+    })
+  const screenTex = () =>
+    canvasTex(256, (g, s) => {
+      const bg = g.createLinearGradient(0, 0, s, s)
+      bg.addColorStop(0, '#1f3b5c')
+      bg.addColorStop(1, '#3f7a5c')
+      g.fillStyle = bg
+      g.fillRect(0, 0, s, s)
+      g.fillStyle = 'rgba(255,255,255,.92)'
+      g.font = `600 ${s * 0.2}px sans-serif`
+      g.textAlign = 'center'
+      g.fillText('9:41', s / 2, s * 0.32)
+      g.fillStyle = 'rgba(255,255,255,.75)'
+      g.fillRect(s * 0.3, s * 0.4, s * 0.4, s * 0.025)
+      g.fillStyle = '#7bd389'
+      g.fillRect(s * 0.38, s * 0.62, s * 0.24 * 0.8, s * 0.06)
+      g.strokeStyle = 'rgba(255,255,255,.8)'
+      g.lineWidth = 3
+      g.strokeRect(s * 0.38, s * 0.62, s * 0.24, s * 0.06)
+    })
+  function makePhone() {
+    const g = new THREE.Group()
+    const body = pm(new THREE.BoxGeometry(7.2, 15, 0.8), '#1c1d20', { roughness: 0.35, metalness: 0.4 })
+    body.position.y = 7.5
+    const screen = pm(new THREE.PlaneGeometry(6.7, 14.4), '#ffffff', {
+      map: screenTex(),
+      emissive: new THREE.Color('#ffffff'),
+      emissiveIntensity: 0.25,
+      roughness: 0.15,
+    })
+    screen.material = (screen.userData.mats.real as THREE.MeshStandardMaterial)
+    screen.userData.mats.real.emissiveMap = screen.userData.mats.real.map
+    screen.position.set(0, 7.5, 0.41)
+    screen.castShadow = false
+    g.add(body, screen)
+    return g
+  }
+  function cable(pts: THREE.Vector3[], color = '#f1f1f1') {
+    return pm(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.22, 8), color, { roughness: 0.5 })
+  }
+  /** Tampilkan benda di awal segmen hasil akhir; jatuh pelan dari atas. */
+  function showProp(obj: THREE.Object3D, at: number, drop = 6) {
+    const y = obj.position.y
+    obj.visible = false
+    obj.position.y = y + drop
+    tl.set(obj, { visible: true }, at)
+    tl.to(obj.position, { y, duration: 0.7, ease: 'power2.out', immediateRender: false }, at)
+  }
+
+  function addProp(r: Recipe, kind: Prop, at: number): number {
+    const solid = [...parts.values()].filter((p) => !p.hidden && !p.isRope)
+    if (!solid.length) return at
+    const vol = (p: Part) => p.size.w * p.size.h * p.size.d
+    const main = solid.slice().sort((a, b) => vol(b) - vol(a))[0]
+    const cutTop = r.steps.some((s) => s.aksi === 'potong' && s.target.includes(main.id) && !(s.params as any).ukuran)
+    const { w, d } = main.size
+    const top = topY(main)
+    const inner = (main.mat.id === 'kardus_box' ? main.t : 0.05) + 0.05
+    let end = at + 1
+    switch (kind) {
+      case 'tisu': {
+        // selembar tisu yang tertarik keluar dari celah: lengkung lembut, ujung atas bergelombang
+        const geo = new THREE.PlaneGeometry(11, 9, 24, 18)
+        const pos = geo.attributes.position as THREE.BufferAttribute
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i),
+            y = pos.getY(i) + 4.5
+          const k = y / 9
+          pos.setXYZ(
+            i,
+            x * (1 - k * 0.35) + Math.sin(y * 0.8) * 0.3,
+            y + Math.sin(x * 1.3) * 0.5 * k,
+            Math.sin(k * Math.PI) * 1.6 * (1 - (x / 5.5) ** 2) + Math.sin(x * 2.1 + y) * 0.25 * k,
+          )
+        }
+        geo.computeVertexNormals()
+        const t = pm(geo, '#fbfbf8', { roughness: 1, side: THREE.DoubleSide })
+        t.position.set(0, top - 1.2, 0)
+        main.group.add(t)
+        t.visible = false
+        t.scale.y = 0.02
+        tl.set(t, { visible: true }, at)
+        tl.to(t.scale, { y: 1, duration: 1.1, ease: 'power2.out', immediateRender: false }, at + 0.1)
+        addTag(r.steps.length, 'Pull up the first tissue', main.group, V(0, top + 6, 0), 'fill')
+        end = at + 1.4
+        break
+      }
+      case 'hp': {
+        const phone = makePhone()
+        const lathe = main.mat.shape === 'lathe'
+        if (lathe) {
+          const R = radiusAt(main, 1)
+          phone.position.set(0, 0.6, 0)
+          phone.rotation.x = -0.06
+          main.group.add(phone)
+          main.group.add(
+            cable([
+              V(0, 0.8, -0.3),
+              V(0, 4, -R * 0.75),
+              V(0, top + 0.5, -R),
+              V(0, top + 3, -R - 1.5),
+              V(0, top + 9, -R - 2.5),
+            ]),
+          )
+        } else {
+          phone.position.set(0, inner + 0.1, d * 0.12)
+          phone.rotation.x = -0.32
+          main.group.add(phone)
+          main.group.add(
+            cable([
+              V(0, inner + 0.3, d * 0.22),
+              V(0, 1, d / 2 - 0.4),
+              V(0, 1, d / 2 + 1.5),
+              V(1.5, 0.25, d / 2 + 5),
+              V(6, 0.25, d / 2 + 13),
+            ]),
+          )
+        }
+        showProp(phone, at, 8)
+        const c = main.group.children.at(-1)!
+        c.visible = false
+        tl.set(c, { visible: true }, at + 0.6)
+        addTag(r.steps.length, 'Phone charges here', main.group, V(0, top, 0), 'fill')
+        end = at + 1.4
+        break
+      }
+      case 'koin': {
+        const coin = () => {
+          const m = pm(new THREE.CylinderGeometry(1.2, 1.2, 0.22, 32), '#d4a73a', {
+            metalness: 0.85,
+            roughness: 0.3,
+          })
+          return m
+        }
+        for (let i = 0; i < 4; i++) {
+          const c = coin()
+          c.position.set(w / 2 + 3 + (i % 2) * 0.3, 0.11 + i * 0.22, d * 0.2)
+          main.group.add(c)
+          showProp(c, at + i * 0.12, 3)
+        }
+        if (!round(main)) {
+          const c = coin()
+          c.rotation.x = Math.PI / 2
+          c.position.set(0, top + 10, 0)
+          main.group.add(c)
+          c.visible = false
+          tl.set(c, { visible: true }, at + 0.6)
+          tl.to(c.position, { y: top - 1.5, duration: 0.8, ease: 'power2.in', immediateRender: false }, at + 0.6)
+          tl.set(c, { visible: false }, at + 1.4)
+        }
+        addTag(r.steps.length, 'Coins go in the slot', main.group, V(0, top, 0), 'fill')
+        end = at + 1.6
+        break
+      }
+      case 'majalah': {
+        const cols = ['#c0392b', '#2e86ab', '#f2b134', '#4b8f63']
+        if (main.mat.id === 'kardus_box' && cutTop) {
+          const H = Math.min(27, main.h0 * 0.85),
+            D = Math.min(20, d * 0.75)
+          for (let i = 0; i < 3; i++) {
+            const m = pm(new THREE.BoxGeometry(0.9, H, D), cols[i], { roughness: 0.4 })
+            m.position.set((i - 1) * 2.2, inner + H / 2, 0)
+            m.rotation.z = (i - 1) * 0.05 + 0.08
+            main.group.add(m)
+            showProp(m, at + i * 0.15, 10)
+          }
+        } else if (main.mat.shape === 'sheet') {
+          const b = new THREE.Group()
+          const pages = pm(new THREE.BoxGeometry(13.4, 2, 19.4), '#f3eee2', { roughness: 0.9 })
+          pages.position.set(0.3, 1.25, 0)
+          const back = pm(new THREE.BoxGeometry(14, 0.25, 20), '#2e6f9e', { roughness: 0.5 })
+          back.position.y = 0.125
+          // bukan clone(): clone menyalin userData lewat JSON, material clay/real jadi rusak
+          const front = pm(new THREE.BoxGeometry(14, 0.25, 20), '#2e6f9e', { roughness: 0.5 })
+          front.position.y = 2.375
+          const spine = pm(new THREE.BoxGeometry(0.25, 2.5, 20), '#2e6f9e', { roughness: 0.5 })
+          spine.position.set(-7, 1.25, 0)
+          b.add(pages, back, front, spine)
+          b.position.set(main.size.w / 2 + 9, 0, 0)
+          main.group.add(b)
+          showProp(b, at, 4)
+        } else {
+          const host = solid.slice().sort((a, b) => topY(b) + b.plan.y - (topY(a) + a.plan.y))[0]
+          for (let i = 0; i < 2; i++) {
+            const m = pm(new THREE.BoxGeometry(21, 0.8, 28), cols[i], { roughness: 0.45 })
+            m.position.set(i * 1.2, topY(host) + 0.4 + i * 0.8, i * 0.8)
+            m.rotation.y = i * 0.15
+            host.group.add(m)
+            showProp(m, at + i * 0.2, 5)
+          }
+        }
+        end = at + 1.3
+        break
+      }
+      case 'mainan': {
+        if (main.mat.id !== 'kardus_box') {
+          // permainan (mis. bowling botol): bola di depan, siap digelindingkan
+          const ball = pm(new THREE.SphereGeometry(4, 32, 16), '#d94b4b', { roughness: 0.4 })
+          const box = planBox(solid.map((p) => p.id))
+          ball.position.set(box.getCenter(V()).x, 4, box.max.z + 14)
+          root.add(ball)
+          showProp(ball, at, 0)
+          tl.fromTo(ball.position, { z: box.max.z + 30 }, { z: box.max.z + 14, duration: 0.9, ease: 'power2.out', immediateRender: false }, at)
+          end = at + 1.2
+          break
+        }
+        const items: THREE.Mesh[] = [
+          pm(new THREE.SphereGeometry(4, 32, 16), '#d94b4b', { roughness: 0.4 }),
+          pm(new THREE.BoxGeometry(4.5, 4.5, 4.5), '#f2b134', { roughness: 0.5 }),
+          pm(new THREE.BoxGeometry(4.5, 4.5, 4.5), '#2e86ab', { roughness: 0.5 }),
+          pm(new THREE.BoxGeometry(4.5, 4.5, 4.5), '#4b8f63', { roughness: 0.5 }),
+          pm(new THREE.TorusGeometry(3, 1, 12, 32), '#8e4ec6', { roughness: 0.45 }),
+        ]
+        const spots: [number, number, number][] = [
+          [-w * 0.2, top - 2.5, d * 0.1],
+          [w * 0.12, top - 3.2, -d * 0.15],
+          [w * 0.25, top - 4, d * 0.18],
+          [-w * 0.02, top - 4.2, -d * 0.05],
+          [w * 0.02, top - 2.2, d * 0.22],
+        ]
+        items.forEach((m, i) => {
+          m.position.set(...spots[i])
+          m.rotation.set(i * 0.4, i * 0.7, i * 0.2)
+          main.group.add(m)
+          showProp(m, at + i * 0.12, 12)
+        })
+        end = at + 1.4
+        break
+      }
+      case 'sikat': {
+        const spoons = main.mat.id === 'kaleng'
+        const cols = spoons ? ['#c99a62', '#b5854f', '#d8ad73'] : ['#2e86ab', '#d94b4b', '#4b8f63']
+        cols.forEach((c, i) => {
+          const a = (i / 3) * Math.PI * 2 + 0.4
+          const L = main.size.h + (spoons ? 10 : 6)
+          const g = new THREE.Group()
+          g.position.set(Math.cos(a) * w * 0.15, inner, Math.sin(a) * w * 0.15)
+          g.rotation.set(Math.sin(a) * 0.16, 0, -Math.cos(a) * 0.16)
+          const h = pm(new THREE.CylinderGeometry(0.4, 0.45, L, 10), c, { roughness: spoons ? 0.8 : 0.3 })
+          h.position.y = L / 2
+          const head = spoons
+            ? pm(new THREE.SphereGeometry(1, 20, 12), c, { roughness: 0.8 })
+            : pm(new THREE.BoxGeometry(0.9, 2.6, 1.1), c, { roughness: 0.3 })
+          if (spoons) head.scale.set(2.2, 3, 0.6)
+          head.position.y = L + (spoons ? 2.2 : 1.3)
+          g.add(h, head)
+          if (!spoons) {
+            const br = pm(new THREE.BoxGeometry(0.7, 2.2, 0.9), '#f4f4f4', { roughness: 0.9 })
+            br.position.set(0, L + 1.4, 0.85)
+            g.add(br)
+          }
+          main.group.add(g)
+          showProp(g, at + i * 0.15, 12)
+        })
+        end = at + 1.3
+        break
+      }
+      case 'kabel': {
+        const rolls = solid.filter((p) => p.mat.id === 'tabung_kertas')
+        const cols = ['#222', '#f1f1f1', '#2e86ab', '#d94b4b', '#222']
+        if (rolls.length) {
+          rolls.forEach((p, i) => {
+            const g = new THREE.Group()
+            const coil = pm(new THREE.TorusGeometry(1.5, 0.24, 8, 32), cols[i % 5], { roughness: 0.5 })
+            coil.rotation.x = Math.PI / 2
+            coil.position.y = topY(p) - 0.6
+            const plug = pm(new THREE.BoxGeometry(1.1, 2, 0.7), cols[i % 5], { roughness: 0.4 })
+            plug.position.set(0.9, topY(p) + 0.8, 0)
+            g.add(coil, plug)
+            p.group.add(g)
+            showProp(g, at + i * 0.12, 6)
+          })
+        } else {
+          main.holes.slice(0, 3).forEach((h, i) => {
+            const o = h.pos.clone()
+            const out = h.n.clone().setY(0).normalize()
+            const c = cable(
+              [
+                o.clone().addScaledVector(out, -3),
+                o.clone().addScaledVector(out, 2),
+                o.clone().addScaledVector(out, 6).setY(0.3),
+                o.clone().addScaledVector(out, 16).add(V((i - 1) * 6, 0, 0)).setY(0.3),
+              ],
+              cols[i],
+            )
+            main.group.add(c)
+            c.visible = false
+            tl.set(c, { visible: true }, at + i * 0.15)
+          })
+        }
+        end = at + 1.2
+        break
+      }
+      case 'foto': {
+        const cards = solid.filter((p) => p.mat.id === 'kertas')
+        // bingkai: foto di atas jendela bagian depan supaya terlihat di lubangnya
+        const hosts = cards.length ? cards : solid.filter((p) => p.id === 'depan')
+        hosts.forEach((p, i) => {
+          const big = !cards.length
+          const ph = pm(new THREE.PlaneGeometry(big ? 10 : 7, big ? 14 : 8.5), '#ffffff', {
+            map: photoTex(),
+            roughness: 0.3,
+            polygonOffset: true,
+            polygonOffsetFactor: -6,
+          })
+          ph.renderOrder = 2
+          ph.rotation.x = -Math.PI / 2
+          ph.position.set(0, p.size.h + (big ? 0.15 : 0.03), big ? 0 : 0.8)
+          ph.castShadow = false
+          p.group.add(ph)
+          ph.visible = false
+          tl.set(ph, { visible: true }, at + i * 0.15)
+        })
+        end = at + 1
+        break
+      }
+      case 'bumbu': {
+        const cols = ['#b5432b', '#d9a21b', '#5d7a2e']
+        solid
+          .filter((p) => p.mat.id === 'kaleng')
+          .forEach((p, i) => {
+            const g = new THREE.Group()
+            const H = p.size.h + 1.5
+            const jar = pm(new THREE.CylinderGeometry(1.7, 1.7, H, 24), cols[i % 3], { roughness: 0.7 })
+            jar.position.y = H / 2
+            const lid = pm(new THREE.CylinderGeometry(1.8, 1.8, 1, 24), '#2b2b2b', { roughness: 0.4 })
+            lid.position.y = H + 0.5
+            g.add(jar, lid)
+            g.position.set(0, 0.1, 0)
+            p.group.add(g)
+            showProp(g, at + i * 0.15, 10)
+          })
+        end = at + 1.3
+        break
+      }
+      case 'gelas': {
+        const host = solid.find((p) => p.id === 'tutup_1') ?? main
+        const prof = [
+          [0.01, 0],
+          [3.4, 0],
+          [3.6, 0.4],
+          [3.8, 9],
+          [3.5, 9],
+          [3.3, 0.6],
+          [0.01, 0.6],
+        ].map(([a, b]) => new THREE.Vector2(a, b))
+        const g = new THREE.Group()
+        const mug = pm(new THREE.LatheGeometry(prof, 48), '#c65d3b', { roughness: 0.35, side: THREE.DoubleSide })
+        const handle = pm(new THREE.TorusGeometry(2, 0.45, 10, 24, Math.PI), '#c65d3b', { roughness: 0.35 })
+        handle.rotation.z = -Math.PI / 2
+        handle.position.set(3.8, 4.5, 0)
+        const tea = pm(new THREE.CircleGeometry(3.4, 32), '#5a3418', { roughness: 0.1 })
+        tea.rotation.x = -Math.PI / 2
+        tea.position.y = 7.5
+        g.add(mug, handle, tea)
+        g.position.y = topY(host) + 0.05
+        host.group.add(g)
+        showProp(g, at, 8)
+        end = at + 1
+        break
+      }
+      case 'bunga': {
+        const cols = ['#f2b134', '#e07a9b', '#f4f1ea']
+        cols.forEach((c, i) => {
+          const a = (i / 3) * Math.PI * 2
+          const L = main.size.h + 7 + i * 2
+          const g = new THREE.Group()
+          g.position.set(Math.cos(a) * 1.2, 1, Math.sin(a) * 1.2)
+          g.rotation.set(Math.sin(a) * 0.18, 0, -Math.cos(a) * 0.18)
+          const stem = pm(new THREE.CylinderGeometry(0.15, 0.18, L, 6), '#4b7a3a')
+          stem.position.y = L / 2
+          g.add(stem)
+          for (let k = 0; k < 6; k++) {
+            const pet = pm(new THREE.SphereGeometry(0.9, 12, 8), c, { roughness: 0.7 })
+            const q = (k / 6) * Math.PI * 2
+            pet.scale.set(1, 0.35, 0.6)
+            pet.position.set(Math.cos(q) * 1.1, L, Math.sin(q) * 1.1)
+            pet.rotation.y = -q
+            g.add(pet)
+          }
+          const mid = pm(new THREE.SphereGeometry(0.6, 12, 8), '#8a5a1a')
+          mid.position.y = L + 0.1
+          g.add(mid)
+          main.group.add(g)
+          showProp(g, at + i * 0.15, 10)
+        })
+        end = at + 1.3
+        break
+      }
+      case 'barang': {
+        const iw = main.size.w - 2 * (main.mat.id === 'kardus_box' ? main.t : 0)
+        const xs = [-iw / 3, 0, iw / 3]
+        const items: THREE.Mesh[] = [
+          pm(new THREE.BoxGeometry(7, 1.6, 7), '#f7d046', { roughness: 0.8 }),
+          pm(new THREE.TorusGeometry(2.1, 0.8, 12, 28), '#d8cdb8', { roughness: 0.6 }),
+          pm(new THREE.BoxGeometry(4.5, 1.2, 2), '#f08a8a', { roughness: 0.7 }),
+        ]
+        items.forEach((m, i) => {
+          if (i === 1) m.rotation.x = Math.PI / 2
+          const hh = i === 1 ? 0.8 : i === 0 ? 0.8 : 0.6
+          m.position.set(xs[i] ?? 0, inner + hh, (i - 1) * d * 0.12)
+          m.rotation.y = i * 0.5
+          main.group.add(m)
+          showProp(m, at + i * 0.12, 8)
+        })
+        end = at + 1.2
+        break
+      }
+      default:
+        return at
+    }
+    return end
+  }
+
   function makeTeaLight() {
     const g = new THREE.Group()
     const cup = new THREE.Mesh(
@@ -2630,6 +3207,27 @@ export function createEngine(canvas: HTMLCanvasElement) {
         runTool(makeBrush(), p.group, polyCurve(zz), () => out, tt + 0.2, 1.4, 0.5)
         for (const m of [p.clay, p.real])
           tl.to(m.color, { r: c.r, g: c.g, b: c.b, duration: 1.4, immediateRender: false }, tt + 0.2)
+        // plastik bening yang dicat menjadi tidak tembus pandang
+        if (p.real.transparent)
+          tl.to(p.real, { opacity: 0.96, roughness: 0.5, clearcoat: 0.2, duration: 1.4, immediateRender: false } as gsap.TweenVars, tt + 0.2)
+        // logam yang dicat tidak lagi mengkilap seperti logam
+        if (p.real.metalness > 0.5)
+          tl.to(p.real, { metalness: 0.05, roughness: 0.55, duration: 1.4, immediateRender: false }, tt + 0.2)
+        // cat menutupi cetakan dan serat: tekstur diganti lapisan cat di tengah sapuan
+        const bare = p.real.map
+        if (bare && bare !== TEX.paint) {
+          let cur = 0
+          const sw = {
+            get v() {
+              return cur
+            },
+            set v(x: number) {
+              cur = x
+              p.real.map = x > 0.5 ? TEX.paint : bare
+            },
+          }
+          tl.fromTo(sw, { v: 0 }, { v: 1, duration: 1.4, ease: 'none', immediateRender: false }, tt + 0.2)
+        }
         addTag(k, `Paint ${(s.params as any).warna ?? ''}`, p.group, zz[1], 'paint')
         tt += 1.8
       })
@@ -2754,7 +3352,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
       labels.push(tl.duration())
     })
     camTo(all(), tl.duration())
-    tl.set({}, {}, tl.duration() + 1.2)
+    // hasil akhir: benda yang dipakai bersama produknya (tisu, ponsel, koin, ...)
+    const t0 = tl.duration()
+    const prop = USE[r.id]?.prop
+    const endProp = prop ? addProp(r, prop, t0 + 0.5) : t0
+    tl.set({}, {}, Math.max(t0 + 1.2, endProp + 0.6))
     labels.push(tl.duration())
     tl.seek(tl.duration())
     tl.seek(0)
@@ -3231,6 +3833,15 @@ export function createEngine(canvas: HTMLCanvasElement) {
     setLook,
     /** Kamera ke bingkai gambar kartu (dipakai saat transisi dari galeri). */
     hero: heroFrame,
+    /** Salin frame saat ini ke kanvas 2D (untuk crossfade saat gaya tampilan berganti). */
+    freezeTo(out: HTMLCanvasElement) {
+      controls.update()
+      syncInk()
+      renderer.render(scene, camera)
+      out.width = canvas.width
+      out.height = canvas.height
+      out.getContext('2d')?.drawImage(canvas, 0, 0)
+    },
     /** Render satu frame sekarang dan kembalikan gambarnya (untuk pratinjau dan pengecekan). */
     snapshot(type = 'image/jpeg') {
       controls.update()
