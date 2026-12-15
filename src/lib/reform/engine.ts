@@ -3916,8 +3916,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
     clayEnv.forEach((o) => (o.visible = !real))
     table.visible = real && !sketch
     floor.visible = !table.visible
-    scene.background = sketch ? SKETCH_BG : real ? REAL_BG : CLAY_BG
-    bgBase = scene.background as THREE.Color
+    // sketch: latar transparan, jadi papan berwarna di belakang kanvas (sama dengan kartu galeri) tetap terlihat
+    scene.background = sketch ? null : real ? REAL_BG : CLAY_BG
+    bgBase = sketch ? null : (scene.background as THREE.Color)
     scene.fog = real && !sketch ? new THREE.Fog(REAL_BG, 180, 520) : null
     applyNight()
     renderer.toneMappingExposure = (real ? 1.08 : 1) * LOOKS[look].exp

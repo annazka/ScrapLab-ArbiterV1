@@ -2090,7 +2090,11 @@ p .link {
   container-type: size;
   pointer-events: none;
 }
+.mat-grid.off::before {
+  opacity: 0;
+}
 .mat-grid::before {
+  transition: opacity 0.7s ease-out;
   content: '';
   position: absolute;
   inset: 0;
@@ -2150,6 +2154,24 @@ p .link {
   translate: -50% 0;
   pointer-events: none;
   transition: opacity 0.45s ease-out;
+  /* tepi kiri-kanan foto memudar ke latar blur, jadi tidak ada garis pemisah */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+}
+/* sisi kiri-kanan kotak viewer diisi foto yang sama (blur), jadi kartu persegi melebar tanpa pita hitam */
+.r3-poster-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(28px);
+  scale: 1.2;
+  pointer-events: none;
+  transition: opacity 0.45s ease-out;
+}
+.r3-poster-bg.out {
+  opacity: 0;
 }
 .r3-poster.out {
   opacity: 0;
