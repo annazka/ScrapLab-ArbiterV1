@@ -41,6 +41,15 @@ export const detection = z.object({
   reusable: z.boolean(),
   hazards: short,
   applications: short,
+  /** Perkiraan per item, dalam cm dan gram. 0 berarti tidak bisa diperkirakan. Bahan bulat: length = diameter. */
+  size: z.object({
+    length: z.number().min(0).max(500),
+    width: z.number().min(0).max(500),
+    height: z.number().min(0).max(500),
+    confidence: z.enum(['high', 'medium', 'low']),
+    basis: short,
+  }),
+  weight: z.number().min(0).max(100000),
 })
 export type Detection = z.infer<typeof detection>
 export const responses = {

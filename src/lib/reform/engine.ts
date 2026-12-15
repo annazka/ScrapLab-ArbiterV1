@@ -4,9 +4,10 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js'
 import gsap from 'gsap'
 import { MATERIAL_BY_ID } from './materials'
-import type { Material, Recipe, Step, TiePoint } from './types'
+import type { Material, MaterialId, Recipe, Step, TiePoint, Ukuran } from './types'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const UP = V(0, 1, 0)
@@ -530,6 +531,9 @@ const WARNA: Record<string, string> = {
   gray: '#8e9399',
   teal: '#3fb4a5',
   cream: '#e9dcc0',
+  navy: '#2d4263',
+  mustard: '#d4a72c',
+  terracotta: '#c0683f',
 }
 const warnaDari = (s?: string) => {
   const k = Object.keys(WARNA).find((w) => (s ?? '').toLowerCase().includes(w))
@@ -892,9 +896,16 @@ export function createEngine(canvas: HTMLCanvasElement) {
     p.flapState = open ? 'buka' : 'semua'
   }
 
-  function makePart(id: string, matId: string, ukuran: string, flapsOpen: boolean): Part {
+  function makePart(
+    id: string,
+    matId: string,
+    ukuran: string,
+    flapsOpen: boolean,
+    custom?: Ukuran,
+  ): Part {
     const mat = MATERIAL_BY_ID[matId] as Material
-    const s0 = mat.ukuran[ukuran]
+    // ukuran dari pengguna (diukur sendiri) menggantikan varian standar
+    const s0 = custom ? { ...mat.ukuran[ukuran], ...custom } : mat.ukuran[ukuran]
     const size: Size = mat.shape === 'rope' ? { w: 9.5, h: 1.8, d: 9.5 } : { w: s0.w, h: s0.h, d: s0.d }
     const t = s0.tebal ?? (mat.shape === 'box' ? 0.4 : 0.3)
     const world = new THREE.Plane(V(0, -1, 0), 1e4)
@@ -1563,6 +1574,112 @@ export function createEngine(canvas: HTMLCanvasElement) {
     return g
   }
 
+  /** Sendok, garpu dan pisau berdiri miring di dalam wadah. */
+  function makeCutlery(R: number, h: number) {
+    const g = new THREE.Group()
+    const steel = new THREE.MeshStandardMaterial({ color: '#cfd3d6', metalness: 0.9, roughness: 0.28 })
+    const L = Math.min(19, h * 1.7)
+    const kinds = ['sendok', 'garpu', 'pisau', 'sendok', 'garpu']
+    kinds.forEach((kind, i) => {
+      const a = (i / kinds.length) * Math.PI * 2 + 0.5
+      const pivot = new THREE.Group()
+      pivot.position.set(Math.cos(a) * R * 0.45, 0, Math.sin(a) * R * 0.45)
+      pivot.rotation.set(Math.sin(a) * 0.14, a, -Math.cos(a) * 0.14)
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.9, L * 0.62, 0.22), steel)
+      handle.position.y = L * 0.31
+      pivot.add(handle)
+      const top = L * 0.62
+      if (kind === 'sendok') {
+        const bowl = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), steel)
+        bowl.scale.set(1.5, 2.2, 0.45)
+        bowl.position.y = top + 2
+        pivot.add(bowl)
+      } else if (kind === 'garpu') {
+        const neck = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 0.22), steel)
+        neck.position.y = top + 0.5
+        pivot.add(neck)
+        for (let t = 0; t < 4; t++) {
+          const tine = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.2, 0.2), steel)
+          tine.position.set(-0.66 + t * 0.44, top + 2.7, 0)
+          pivot.add(tine)
+        }
+      } else {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(1.4, 6, 0.12), steel)
+        blade.position.y = top + 3
+        pivot.add(blade)
+      }
+      g.add(pivot)
+    })
+    return g
+  }
+  /** Lampu tumbler: kawat spiral dengan butir lampu kecil yang menyala satu per satu. */
+  function makeLights(R: number, y0: number, y1: number) {
+    const g = new THREE.Group()
+    const turns = Math.max(3, Math.round((y1 - y0) / 2.2))
+    const pts = Array.from({ length: turns * 24 + 1 }, (_, i) => {
+      const u = i / (turns * 24)
+      const a = u * turns * Math.PI * 2
+      const r = R * (0.55 + 0.25 * Math.sin(u * 9.0))
+      return V(Math.cos(a) * r, y0 + 0.4 + (y1 - y0 - 0.8) * u, Math.sin(a) * r)
+    })
+    const curve = new THREE.CatmullRomCurve3(pts)
+    g.add(
+      new THREE.Mesh(
+        new THREE.TubeGeometry(curve, pts.length * 2, 0.06, 5),
+        new THREE.MeshStandardMaterial({ color: '#8a7a5a', metalness: 0.6, roughness: 0.4 }),
+      ),
+    )
+    const n = turns * 5
+    const bulbs: THREE.Mesh[] = []
+    for (let i = 0; i < n; i++) {
+      const b = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 10, 8),
+        new THREE.MeshStandardMaterial({
+          color: '#fff1c9',
+          emissive: '#ffc56b',
+          emissiveIntensity: 0,
+          roughness: 0.3,
+        }),
+      )
+      b.position.copy(curve.getPointAt((i + 0.5) / n))
+      g.add(b)
+      bulbs.push(b)
+    }
+    return { g, bulbs }
+  }
+  /** Lilin teh: mangkuk aluminium kecil, lilin, sumbu dan nyala api. */
+  function makeTeaLight() {
+    const g = new THREE.Group()
+    const cup = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.9, 1.9, 1.5, 28, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: '#d9dcdf',
+        metalness: 0.85,
+        roughness: 0.3,
+        side: THREE.DoubleSide,
+      }),
+    )
+    cup.position.y = 0.75
+    const wax = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.85, 1.85, 1.3, 28),
+      new THREE.MeshStandardMaterial({ color: '#f3eee2', roughness: 0.6 }),
+    )
+    wax.position.y = 0.65
+    const wick = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.05, 0.5, 6),
+      new THREE.MeshStandardMaterial({ color: '#222' }),
+    )
+    wick.position.y = 1.5
+    const flame = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 14, 10),
+      new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.9 }),
+    )
+    flame.scale.set(1, 2.2, 1)
+    flame.position.y = 2.1
+    g.add(cup, wax, wick, flame)
+    return { g, flame }
+  }
+
   // ----- library animasi (dibuat tim sekali, dipakai semua resep) -----
   const ANIM: Record<string, (s: Step, k: number, t: number) => number> = {
     potong(s, k, t) {
@@ -1833,34 +1950,38 @@ export function createEngine(canvas: HTMLCanvasElement) {
     },
 
     lipat(s, k, t) {
-      const p = get(s.target[0])
-      if (!p || !p.flaps.length) return t
+      // semua kardus di target dilipat bersamaan; label cukup di kardus pertama
+      const boxes = s.target.map(get).filter((p): p is Part => !!p && p.flaps.length > 0)
+      if (!boxes.length) return t
       const which = (s.params as any).flap ?? 'semua'
       const kinds: FlapKind[] =
         which === 'dalam' ? ['dalam'] : which === 'luar' ? ['luar'] : ['dalam', 'luar']
       let tt = t
       for (const kind of kinds) {
-        const fl = p.flaps.filter((f) => f.kind === kind)
-        for (const f of fl) {
-          const line = dashed(f.hinge, COL.fold, false)
-          p.group.add(line)
-          tl.to(line.material, { opacity: 1, duration: 0.3, immediateRender: false }, tt)
-          tl.to(
-            f.pivot.rotation,
-            { [f.axis]: f.closed, duration: 1, ease: 'power2.inOut', immediateRender: false },
-            tt + 0.4,
-          )
-          tl.to(line.material, { opacity: 0, duration: 0.3, immediateRender: false }, tt + 1.5)
-        }
-        addTag(
-          k,
-          kind === 'dalam' ? 'Fold short flaps' : 'Fold long flaps',
-          p.group,
-          fl[0].hinge[0].clone().lerp(fl[0].hinge[1], 0.5),
-          'fold',
-        )
+        boxes.forEach((p, bi) => {
+          const fl = p.flaps.filter((f) => f.kind === kind)
+          for (const f of fl) {
+            const line = dashed(f.hinge, COL.fold, false)
+            p.group.add(line)
+            tl.to(line.material, { opacity: 1, duration: 0.3, immediateRender: false }, tt)
+            tl.to(
+              f.pivot.rotation,
+              { [f.axis]: f.closed, duration: 1, ease: 'power2.inOut', immediateRender: false },
+              tt + 0.4,
+            )
+            tl.to(line.material, { opacity: 0, duration: 0.3, immediateRender: false }, tt + 1.5)
+          }
+          if (bi === 0 && fl.length)
+            addTag(
+              k,
+              kind === 'dalam' ? 'Fold short flaps' : 'Fold long flaps',
+              p.group,
+              fl[0].hinge[0].clone().lerp(fl[0].hinge[1], 0.5),
+              'fold',
+            )
+          p.flapState = kind === 'dalam' ? 'dalam' : 'semua'
+        })
         tt += 1.7
-        p.flapState = kind === 'dalam' ? 'dalam' : 'semua'
       }
       return tt
     },
@@ -2228,23 +2349,29 @@ export function createEngine(canvas: HTMLCanvasElement) {
       const pr = s.params as any
       const txt = String(pr.dengan ?? '').toLowerCase()
       // kata kunci Indonesia dan Inggris; urutan penting ("lilin cair" / "melted wax" bukan air)
-      const kind = /kerikil|batu|gravel|pebble|stone/.test(txt)
-        ? 'kerikil'
-        : /pasir|sand/.test(txt)
-          ? 'pasir'
-          : /tanah|soil/.test(txt)
-            ? 'tanah'
-            : /lilin|wax|candle/.test(txt)
-              ? 'lilin'
-              : /\bair\b|\bwater\b/.test(txt)
-                ? 'air'
-                : /pensil|alat tulis|pulpen|pencil|\bpens?\b|stationery/.test(txt)
-                  ? 'pensil'
-                  : /biji|pakan|seed|birdseed/.test(txt)
-                    ? 'biji'
-                    : /plastik|kresek|plastic|bag/.test(txt)
-                      ? 'plastik'
-                      : 'lain'
+      const kind = /tea ?light/.test(txt)
+        ? 'teh'
+        : /fairy|\blights?\b|\bled\b/.test(txt)
+          ? 'lampu'
+          : /cutlery|spoon|fork|utensil|sendok|garpu/.test(txt)
+            ? 'alat'
+            : /kerikil|batu|gravel|pebble|stone/.test(txt)
+              ? 'kerikil'
+              : /pasir|sand/.test(txt)
+                ? 'pasir'
+                : /tanah|soil/.test(txt)
+                  ? 'tanah'
+                  : /lilin|wax|candle/.test(txt)
+                    ? 'lilin'
+                    : /\bair\b|\bwater\b/.test(txt)
+                      ? 'air'
+                      : /pensil|alat tulis|pulpen|pencil|\bpens?\b|stationery/.test(txt)
+                        ? 'pensil'
+                        : /biji|pakan|seed|birdseed/.test(txt)
+                          ? 'biji'
+                          : /plastik|kresek|plastic|bag/.test(txt)
+                            ? 'plastik'
+                            : 'lain'
       let end = t
       s.target.forEach((id, i) => {
         const p = get(id)
@@ -2252,9 +2379,43 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const t0 = t + i * 0.35
         const h = p.size.h
         const y0 = p.fill
-        if (kind === 'pensil') {
+        if (kind === 'lampu') {
+          const { rTop, box } = innerLayer(p, y0, y0 + 0.1)
+          const R = box ? Math.min(...box) / 2 : rTop
+          const { g, bulbs } = makeLights(R, y0, Math.min(h - 0.6, h * ((pr.penuh as number) ?? 0.7)))
+          p.group.add(g)
+          g.visible = false
+          tl.set(g, { visible: true }, t0)
+          // lampu menyala bergantian dari bawah ke atas, lalu tetap menyala
+          bulbs.forEach((b, j) =>
+            tl.to(
+              b.material,
+              { emissiveIntensity: 1.1, duration: 0.25, ease: 'sine.out', immediateRender: false },
+              t0 + 0.4 + (j / bulbs.length) * 1.4,
+            ),
+          )
+          if (i === 0) addTag(k, 'Add the lights', p.group, V(0, h * 0.6, 0), 'fill')
+          end = Math.max(end, t0 + 2.2)
+          return
+        }
+        if (kind === 'teh') {
+          const { g, flame } = makeTeaLight()
+          g.position.y = y0
+          p.group.add(g)
+          const fromY = y0 + h + 8
+          g.position.y = fromY
+          g.visible = false
+          tl.set(g, { visible: true }, t0)
+          tl.to(g.position, { y: y0, duration: 0.9, ease: 'power2.inOut', immediateRender: false }, t0)
+          flame.visible = false
+          tl.set(flame, { visible: true }, t0 + 1.1)
+          if (i === 0) addTag(k, 'Place a tea light', p.group, V(0, y0 + 2, 0), 'fill')
+          end = Math.max(end, t0 + 1.5)
+          return
+        }
+        if (kind === 'pensil' || kind === 'alat') {
           const { rTop } = innerLayer(p, y0, y0 + 0.1)
-          const pen = makePencils(rTop, h)
+          const pen = kind === 'alat' ? makeCutlery(rTop, h) : makePencils(rTop, h)
           pen.position.y = y0
           p.group.add(pen)
           pen.children.forEach((c, j) => {
@@ -2269,7 +2430,14 @@ export function createEngine(canvas: HTMLCanvasElement) {
               t0 + j * 0.15,
             )
           })
-          if (i === 0) addTag(k, 'Add your pencils', p.group, V(0, h, 0), 'fill')
+          if (i === 0)
+            addTag(
+              k,
+              kind === 'alat' ? 'Add the cutlery' : 'Add your pencils',
+              p.group,
+              V(0, h, 0),
+              'fill',
+            )
           end = Math.max(end, t0 + 1.4)
           return
         }
@@ -2442,7 +2610,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
   // ----- memuat resep -----
   let current = -1
   let player: gsap.core.Tween | null = null
-  function load(r: Recipe) {
+  /** `sizes`: ukuran asli bahan milik pengguna per part id, menggantikan varian standar resep. */
+  function load(r: Recipe, sizes: Record<string, Ukuran> = {}) {
+    intro?.kill()
+    intro = null
     player?.kill()
     player = null
     tl.kill()
@@ -2458,7 +2629,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     const folded = new Set(r.steps.filter((s) => s.aksi === 'lipat').flatMap((s) => s.target))
     let x = 0
     for (const pd of r.parts) {
-      const p = makePart(pd.id, pd.bahan, pd.ukuran, folded.has(pd.id))
+      const p = makePart(pd.id, pd.bahan, pd.ukuran, folded.has(pd.id), sizes[pd.id])
       p.plan.set(x + p.size.w / 2, 0, 0)
       x += p.size.w + 6
       parts.set(p.id, p)
@@ -2599,8 +2770,265 @@ export function createEngine(canvas: HTMLCanvasElement) {
   }
   frame()
 
+  // ---------- transisi foto → model 3D ----------
+  let intro: gsap.core.Timeline | null = null
+  const PARTICLE_VS = `
+    attribute vec3 aEnd; attribute vec3 aColor; attribute float aDelay; attribute vec3 aSwirl;
+    uniform float uT; uniform float uSize; uniform vec3 uClay;
+    varying vec3 vColor; varying float vE;
+    void main() {
+      float t = clamp((uT - aDelay) / 0.55, 0.0, 1.0);
+      float e = t * t * (3.0 - 2.0 * t);
+      vec3 p = mix(position, aEnd, e) + aSwirl * sin(e * 3.14159);
+      vColor = mix(aColor, uClay, smoothstep(0.8, 1.0, e));
+      vE = e;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_PointSize = uSize * (1.0 - 0.35 * sin(e * 3.14159)) / -mv.z;
+      gl_Position = projectionMatrix * mv;
+    }`
+  const PARTICLE_FS = `
+    uniform float uFade; varying vec3 vColor; varying float vE;
+    void main() {
+      vec2 d = gl_PointCoord - 0.5;
+      float r = dot(d, d);
+      if (r > 0.25) discard;
+      gl_FragColor = vec4(vColor, uFade * (1.0 - smoothstep(0.16, 0.25, r)));
+    }`
+  function loadImage(src: string) {
+    return new Promise<HTMLImageElement>((res, rej) => {
+      const img = new Image()
+      img.onload = () => res(img)
+      img.onerror = rej
+      img.src = src
+    })
+  }
+  /** Urutkan titik ke pita baris lalu kolom, supaya bagian atas foto mendarat di bagian atas model. */
+  function bandOrder(xy: [number, number][], bands: number) {
+    const idx = xy.map((_, i) => i).sort((a, b) => xy[b][1] - xy[a][1])
+    const per = Math.ceil(idx.length / bands)
+    const out: number[] = []
+    for (let b = 0; b < bands; b++)
+      out.push(...idx.slice(b * per, (b + 1) * per).sort((i, j) => xy[i][0] - xy[j][0]))
+    return out
+  }
+  /**
+   * Tampilkan satu bahan dengan ukuran milik pengguna. Kalau ada foto, foto itu pecah menjadi
+   * partikel berwarna yang terbang menempel ke permukaan model, lalu modelnya muncul.
+   */
+  async function materialize(matId: MaterialId, size: Ukuran, photo?: string) {
+    player?.kill()
+    player = null
+    intro?.kill()
+    intro = null
+    tl.kill()
+    tl = gsap.timeline({ paused: true })
+    scene.remove(root)
+    root = new THREE.Group()
+    scene.add(root)
+    parts = new Map()
+    tags = []
+    labels = [0]
+    const mat = MATERIAL_BY_ID[matId] as Material
+    const p = makePart('bahan', matId, Object.keys(mat.ukuran)[0], false, size)
+    parts.set(p.id, p)
+    if (p.isRope) p.group.position.y = 0
+    const box = new THREE.Box3().setFromObject(p.group)
+    const c = box.getCenter(V())
+    const r = Math.max(box.getSize(V()).length() / 2, 6)
+    const dist =
+      (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * (camera.aspect < 1 ? 1.7 : 1.35)
+    controls.target.copy(c)
+    camera.position.copy(c).addScaledVector(camDir, dist)
+    camera.lookAt(c)
+    camera.updateMatrixWorld()
+    root.updateMatrixWorld(true)
+    if (!photo) return
+
+    const img = await loadImage(photo).catch(() => null)
+    if (!img || !parts.has('bahan') || parts.get('bahan') !== p) return
+    // titik awal: piksel foto di bidang yang menghadap kamera
+    const N = 16000
+    const aspect = img.width / img.height
+    const cols = Math.round(Math.sqrt(N * aspect)),
+      rows = Math.round(N / cols)
+    const cv = document.createElement('canvas')
+    cv.width = cols
+    cv.height = rows
+    const g = cv.getContext('2d')!
+    g.drawImage(img, 0, 0, cols, rows)
+    const px = g.getImageData(0, 0, cols, rows).data
+    const viewH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+    let H = viewH * 0.78,
+      W = H * aspect
+    const viewW = viewH * camera.aspect
+    if (W > viewW * 0.85) {
+      W = viewW * 0.85
+      H = W / aspect
+    }
+    const right = V().setFromMatrixColumn(camera.matrixWorld, 0)
+    const up = V().setFromMatrixColumn(camera.matrixWorld, 1)
+    // warna latar = rata-rata piksel di tepi foto; piksel yang mirip latar tidak ikut terbang
+    const edge = [0, 0, 0]
+    let ec = 0
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) {
+        if (x > 1 && x < cols - 2 && y > 1 && y < rows - 2) continue
+        const k = (y * cols + x) * 4
+        edge[0] += px[k]
+        edge[1] += px[k + 1]
+        edge[2] += px[k + 2]
+        ec++
+      }
+    const bg = edge.map((v) => v / ec)
+    const isBg = (k: number) => Math.hypot(px[k] - bg[0], px[k + 1] - bg[1], px[k + 2] - bg[2]) < 48
+    let fg = 0
+    for (let k = 0; k < px.length; k += 4) if (!isBg(k)) fg++
+    // foto tanpa latar polos (mis. difoto di lantai): pakai semua piksel
+    const keepAll = fg < cols * rows * 0.06
+    const starts: THREE.Vector3[] = [],
+      startXY: [number, number][] = [],
+      colors: THREE.Color[] = []
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) {
+        const u = x / (cols - 1) - 0.5,
+          v = 0.5 - y / (rows - 1)
+        if (!keepAll && isBg((y * cols + x) * 4)) continue
+        starts.push(
+          c
+            .clone()
+            .addScaledVector(right, u * W)
+            .addScaledVector(up, v * H),
+        )
+        startXY.push([u, v])
+        const k = (y * cols + x) * 4
+        colors.push(
+          new THREE.Color().setRGB(px[k] / 255, px[k + 1] / 255, px[k + 2] / 255, THREE.SRGBColorSpace),
+        )
+      }
+    const n = starts.length
+    // titik akhir: sampel acak di permukaan model
+    const meshes: THREE.Mesh[] = []
+    p.group.traverse((o) => (o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh))
+    const areas = meshes.map((m) => {
+      const b = new THREE.Box3().setFromObject(m).getSize(V())
+      return b.x * b.y + b.y * b.z + b.x * b.z + 1e-3
+    })
+    const total = areas.reduce((a, b) => a + b, 0)
+    const ends: THREE.Vector3[] = []
+    meshes.forEach((m, i) => {
+      const k = i === meshes.length - 1 ? n - ends.length : Math.round((areas[i] / total) * n)
+      const sm = new MeshSurfaceSampler(m).build()
+      const tmp = V()
+      for (let j = 0; j < k; j++) {
+        sm.sample(tmp)
+        ends.push(tmp.clone().applyMatrix4(m.matrixWorld))
+      }
+    })
+    const endXY = ends.map((e) => {
+      const q = e.clone().project(camera)
+      return [q.x, q.y] as [number, number]
+    })
+    const bands = Math.max(8, Math.round(Math.sqrt(n) / 2))
+    const so = bandOrder(startXY, bands),
+      eo = bandOrder(endXY, bands)
+    const pos = new Float32Array(n * 3),
+      end = new Float32Array(n * 3),
+      col = new Float32Array(n * 3),
+      delay = new Float32Array(n),
+      swirl = new Float32Array(n * 3)
+    const toCam = camera.position.clone().sub(c).normalize()
+    for (let i = 0; i < n; i++) {
+      const a = so[i],
+        b = eo[i]
+      starts[a].toArray(pos, i * 3)
+      ends[b].toArray(end, i * 3)
+      colors[a].toArray(col, i * 3)
+      // menyapu dari atas ke bawah foto, dengan sedikit acak supaya tidak kaku
+      delay[i] = (0.5 - startXY[a][1]) * 0.35 + rand() * 0.1
+      V(rand() - 0.5, rand() * 0.6, rand() - 0.5)
+        .multiplyScalar(r * 0.25)
+        .addScaledVector(toCam, r * 0.15 * rand())
+        .toArray(swirl, i * 3)
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    geo.setAttribute('aEnd', new THREE.BufferAttribute(end, 3))
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3))
+    geo.setAttribute('aDelay', new THREE.BufferAttribute(delay, 1))
+    geo.setAttribute('aSwirl', new THREE.BufferAttribute(swirl, 3))
+    const pxSize = (H / rows) * 1.25 * (canvas.clientHeight / viewH) * dist * renderer.getPixelRatio()
+    const um = {
+      uT: { value: 0 },
+      uFade: { value: 1 },
+      uSize: { value: pxSize },
+      uClay: {
+        value: new THREE.Color(shading === 'real' ? (mat.warnaAsli ?? '#cccccc') : '#bdbdbd'),
+      },
+    }
+    const pts = new THREE.Points(
+      geo,
+      new THREE.ShaderMaterial({
+        uniforms: um,
+        vertexShader: PARTICLE_VS,
+        fragmentShader: PARTICLE_FS,
+        transparent: true,
+        depthWrite: false,
+      }),
+    )
+    pts.frustumCulled = false
+    root.add(pts)
+    // foto utuh dulu sebentar, lalu baru pecah
+    const tex = new THREE.Texture(img)
+    tex.colorSpace = THREE.SRGBColorSpace
+    tex.needsUpdate = true
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(W, H),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }),
+    )
+    plane.position.copy(c)
+    plane.quaternion.copy(camera.quaternion)
+    root.add(plane)
+    pts.visible = false
+    // model disembunyikan dulu
+    const fades: { m: THREE.Material & { opacity: number }; o: number; t: boolean }[] = []
+    // panel kardus berbagi material: catat tiap material sekali, sebelum opacity-nya dinolkan
+    const seen = new Set<THREE.Material>()
+    p.group.traverse((o: any) => {
+      if (!o.userData.mats) return
+      for (const m of Object.values(o.userData.mats) as any[]) {
+        if (seen.has(m)) continue
+        seen.add(m)
+        fades.push({ m, o: m.opacity, t: m.transparent })
+        m.transparent = true
+        m.opacity = 0
+      }
+    })
+    const lock = { enabled: controls.enabled }
+    controls.enabled = false
+    intro = gsap.timeline()
+    intro
+      .to({}, { duration: 0.7 })
+      .set(pts, { visible: true })
+      .to(plane.material, { opacity: 0, duration: 0.35, ease: 'sine.out' })
+      .to(um.uT, { value: 1.45, duration: 2.6, ease: 'none' }, '<')
+      .add('land', '-=0.7')
+      .to(um.uFade, { value: 0, duration: 0.7, ease: 'sine.in' }, 'land+=0.2')
+    fades.forEach((f) => intro!.to(f.m, { opacity: f.o, duration: 0.8, ease: 'sine.out' }, 'land'))
+    await new Promise<void>((res) =>
+      intro!.eventCallback('onComplete', () => {
+        fades.forEach((f) => (f.m.transparent = f.t))
+        root.remove(pts, plane)
+        geo.dispose()
+        tex.dispose()
+        controls.enabled = lock.enabled
+        res()
+      }),
+    )
+  }
+
   return {
     load,
+    materialize,
     goStep,
     seek,
     zoom,
@@ -2611,12 +3039,19 @@ export function createEngine(canvas: HTMLCanvasElement) {
     },
     dispose() {
       cancelAnimationFrame(raf)
+      intro?.kill()
       player?.kill()
       tl.kill()
       controls.dispose()
       renderer.dispose()
     },
     setShading,
+    /** Render satu frame sekarang dan kembalikan gambarnya (untuk pratinjau dan pengecekan). */
+    snapshot(type = 'image/jpeg') {
+      controls.update()
+      renderer.render(scene, camera)
+      return canvas.toDataURL(type, 0.85)
+    },
     get steps() {
       return labels.length - 2
     },

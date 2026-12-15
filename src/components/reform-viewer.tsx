@@ -1,11 +1,13 @@
 'use client'
 import { useEffect, useRef } from 'react'
 import { createEngine, type Tag } from '@/lib/reform/engine'
-import type { Recipe } from '@/lib/reform/types'
+import type { Recipe, Ukuran } from '@/lib/reform/types'
 
 type Engine = ReturnType<typeof createEngine>
 export type ViewerProps = {
   recipe: Recipe
+  /** ukuran asli bahan pengguna per part id */
+  sizes?: Record<string, Ukuran>
   /** langkah aktif; recipe.steps.length = hasil akhir */
   index: number
   /** posisi animasi di dalam langkah, 0..1 */
@@ -76,7 +78,7 @@ function attachTags(eng: Engine, layer: HTMLDivElement, svg: SVGSVGElement) {
   }
 }
 
-export default function ReformViewer({ recipe, index, progress, shading, onReady }: ViewerProps) {
+export default function ReformViewer({ recipe, sizes, index, progress, shading, onReady }: ViewerProps) {
   const canvas = useRef<HTMLCanvasElement>(null),
     layer = useRef<HTMLDivElement>(null),
     svg = useRef<SVGSVGElement>(null)
@@ -100,15 +102,15 @@ export default function ReformViewer({ recipe, index, progress, shading, onReady
   useEffect(() => {
     const e = eng.current
     if (!e) return
-    e.load(recipe)
+    e.load(recipe, sizes)
     ready.current?.(e.durations)
-  }, [recipe])
+  }, [recipe, sizes])
   useEffect(() => {
     eng.current?.setShading(shading)
-  }, [shading, recipe])
+  }, [shading, recipe, sizes])
   useEffect(() => {
     eng.current?.seek(index, progress)
-  }, [index, progress, recipe])
+  }, [index, progress, recipe, sizes])
   return (
     <>
       <canvas

@@ -1,9 +1,9 @@
-import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Pause, Play, RotateCcw, X } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { gsap } from 'gsap'
 import { recipes, usable, type Key, type Outcome } from '@/lib/catalog'
-import { RECIPE_FOR, bahanList, recipeById, stepInfo, variantsFor } from '@/lib/reform'
+import { RECIPE_FOR, bahanList, recipeById, recipeGroups, sizesFor, stepInfo } from '@/lib/reform'
 import { go, uid, type Store } from '@/lib/store'
 import { Cta, Feedback, Modal, Submit, UploadPhoto } from './ui'
 const Viewer = dynamic(() => import('./reform-viewer'), {
@@ -31,7 +31,7 @@ export function Workshop({
   close?: () => void
 }) {
   const recipe = recipes[id]
-  const variants = variantsFor(recipe.kind)
+  const groups = recipeGroups(recipe.kind)
   const [rid, setRid] = useState(RECIPE_FOR[id])
   const plan = recipeById(rid) ?? recipeById(RECIPE_FOR[id])!
   const total = plan.steps.length // indeks terakhir = hasil akhir
@@ -46,6 +46,14 @@ export function Workshop({
   const [selected, select] = useState(''),
     m = items.find((x) => x.id === selected) || items[0]
   const last = index === total
+  // model mengikuti ukuran bahan yang diukur pengguna (kalau ada)
+  const dimsKey = m ? m.category + m.dimensions : ''
+  const sizes = useMemo(
+    () => (m ? sizesFor(plan, [m]) : {}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [plan, dimsKey],
+  )
+  const sized = Object.keys(sizes).length > 0
   const info = stepInfo(plan, index)
   const playhead = useRef({ value: 0 })
   function jump(i: number, end = false) {
@@ -88,6 +96,7 @@ export function Workshop({
       <Boundary fallback={fallback}>
         <Viewer
           recipe={plan}
+          sizes={sizes}
           index={index}
           progress={progress}
           shading={shading}
@@ -153,7 +162,7 @@ export function Workshop({
       </div>
       <div className="r3-editor">
         <aside className="r3-side">
-          {variants.length > 1 ? (
+          {groups.length > 0 ? (
             <label className="r3-recipe">
               <span>3D guide</span>
               <select
@@ -164,10 +173,14 @@ export function Workshop({
                   jump(0)
                 }}
               >
-                {variants.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.nama}
-                  </option>
+                {groups.map((g) => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.list.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.nama}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </label>
@@ -176,6 +189,7 @@ export function Workshop({
           )}
           <p className="r3-meta">
             {['Easy', 'Medium', 'Hard'][plan.kesulitan - 1]} · about {plan.menit} min
+            {sized && m && <> · sized to your {m.dimensions}</>}
           </p>
           <ul className="r3-bahan">
             {bahanList(plan).map((b) => (
