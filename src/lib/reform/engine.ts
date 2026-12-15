@@ -1,6 +1,7 @@
 // Engine REFORM: membaca Recipe (JSON) lalu merakit animasi dari library aksi.
 // Satuan 1 unit = 1 cm. Semua state digerakkan lewat satu timeline GSAP supaya bisa maju/mundur.
 import * as THREE from 'three'
+import { matFor } from './card'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -1034,6 +1035,46 @@ function orient(obj: THREE.Object3D, travel: THREE.Vector3, outward: THREE.Vecto
 }
 
 // ---------- engine ----------
+/** Alas kerja bergaya blueprint: garis 1 cm halus, 5 cm tegas, jahitan putus-putus di tepi. */
+function blueprintTexture(w: number, d: number, color: string) {
+  const ppc = Math.min(16, 2048 / Math.max(w, d))
+  const c = document.createElement('canvas')
+  c.width = Math.round(w * ppc)
+  c.height = Math.round(d * ppc)
+  const g = c.getContext('2d')!
+  g.fillStyle = color
+  g.fillRect(0, 0, c.width, c.height)
+  const lines = (step: number, alpha: number, lw: number) => {
+    g.strokeStyle = `rgba(255,255,255,${alpha})`
+    g.lineWidth = lw
+    g.beginPath()
+    for (let x = (w / 2) % step; x <= w; x += step) {
+      g.moveTo(x * ppc, 0)
+      g.lineTo(x * ppc, c.height)
+    }
+    for (let y = (d / 2) % step; y <= d; y += step) {
+      g.moveTo(0, y * ppc)
+      g.lineTo(c.width, y * ppc)
+    }
+    g.stroke()
+  }
+  lines(1, 0.13, 1)
+  lines(5, 0.42, 1.6)
+  const m = 1.4 * ppc
+  g.setLineDash([ppc * 0.8, ppc * 0.5])
+  g.strokeStyle = 'rgba(255,255,255,0.6)'
+  g.lineWidth = 2
+  g.strokeRect(m, m, c.width - 2 * m, c.height - 2 * m)
+  g.setLineDash([])
+  g.lineWidth = ppc * 0.7
+  g.strokeStyle = 'rgba(0,0,0,0.18)'
+  g.strokeRect(0, 0, c.width, c.height)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
 export function createEngine(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
   // layar sangat tajam: 1.5x sudah halus, 2x memakan GPU empat kali lipat
@@ -1100,6 +1141,25 @@ export function createEngine(canvas: HTMLCanvasElement) {
   table.receiveShadow = true
   table.visible = false
   scene.add(table)
+  // alas blueprint di atas meja (mode realistis); ukuran dan warnanya mengikuti resep
+  const mat = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshStandardMaterial({ color: '#9a9a9a', roughness: 0.9, envMapIntensity: 0.25 }),
+  )
+  mat.rotation.x = -Math.PI / 2
+  mat.position.y = 0.005
+  mat.receiveShadow = true
+  mat.visible = false
+  scene.add(mat)
+  function fitMat(id: string, span: number, depth: number) {
+    const w = Math.max(48, Math.ceil(span + 16))
+    const d = Math.max(34, Math.ceil(Math.max(w * 0.62, depth + 16)))
+    const m = mat.material as THREE.MeshStandardMaterial
+    m.map?.dispose()
+    m.map = blueprintTexture(w, d, matFor(id))
+    m.needsUpdate = true
+    mat.scale.set(w, d, 1)
+  }
   const REAL_BG = new THREE.Color('#d9d1c3')
   const SKETCH_BG = new THREE.Color(SKETCH_PAPER)
   const CLAY_BG = THEME.background ? new THREE.Color(THEME.background) : null
@@ -3844,6 +3904,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       p.plan.x -= off
       p.group.position.copy(p.plan)
     })
+    fitMat(r.id, x, Math.max(...[...parts.values()].map((p) => p.size.d)))
 
     labels = [0]
     // tali yang sudah terpakai tetap dihitung supaya gantungan di atas ikut terlihat kamera
@@ -4077,6 +4138,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       sketch = v === 'sketch'
     clayEnv.forEach((o) => (o.visible = !real))
     table.visible = real && !sketch
+    mat.visible = table.visible
     floor.visible = !table.visible
     // sketch: latar transparan, jadi papan berwarna di belakang kanvas (sama dengan kartu galeri) tetap terlihat
     scene.background = sketch ? null : real ? REAL_BG : CLAY_BG
