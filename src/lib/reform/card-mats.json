@@ -1,8 +1,8 @@
 {
-  "bangku_ecobrick": "green",
+  "bangku_ecobrick": "blue",
   "bingkai_foto_kardus": "green",
   "botol_sensori": "red",
-  "bowling_botol": "green",
+  "bowling_botol": "blue",
   "buku_catatan": "blue",
   "celengan_botol": "green",
   "celengan_kaleng": "green",
@@ -13,7 +13,7 @@
   "egrang_kaleng": "blue",
   "garland_foto": "green",
   "irigasi_tetes_botol": "red",
-  "kantong_cas_botol": "blue",
+  "kantong_cas_botol": "green",
   "kebun_herbal_toples": "green",
   "keranjang_mainan": "blue",
   "keranjang_sepatu": "blue",
@@ -61,7 +61,7 @@
   "tempat_makan_burung": "green",
   "tempat_makan_burung_kaleng": "blue",
   "tempat_makan_burung_karton": "red",
-  "tempat_pensil_botol": "red",
+  "tempat_pensil_botol": "green",
   "tempat_pensil_kaleng": "blue",
   "tempat_pensil_karton": "green",
   "tempat_pensil_tabung": "blue",
@@ -70,6 +70,6 @@
   "tempat_sikat_botol": "green",
   "tempat_spatula_kaleng": "blue",
   "terarium_toples": "green",
-  "toples_dapur": "red",
+  "toples_dapur": "blue",
   "vas_lilit_tali": "blue"
 }

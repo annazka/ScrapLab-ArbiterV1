@@ -3207,9 +3207,6 @@ export function createEngine(canvas: HTMLCanvasElement) {
         runTool(makeBrush(), p.group, polyCurve(zz), () => out, tt + 0.2, 1.4, 0.5)
         for (const m of [p.clay, p.real])
           tl.to(m.color, { r: c.r, g: c.g, b: c.b, duration: 1.4, immediateRender: false }, tt + 0.2)
-        // plastik bening yang dicat menjadi tidak tembus pandang
-        if (p.real.transparent)
-          tl.to(p.real, { opacity: 0.96, roughness: 0.5, clearcoat: 0.2, duration: 1.4, immediateRender: false } as gsap.TweenVars, tt + 0.2)
         // logam yang dicat tidak lagi mengkilap seperti logam
         if (p.real.metalness > 0.5)
           tl.to(p.real, { metalness: 0.05, roughness: 0.55, duration: 1.4, immediateRender: false }, tt + 0.2)
