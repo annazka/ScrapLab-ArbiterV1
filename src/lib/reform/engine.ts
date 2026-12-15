@@ -1644,6 +1644,71 @@ export function createEngine(canvas: HTMLCanvasElement) {
     tl.to(pr, { u: 1, duration: dur, ease: 'none', immediateRender: false }, at)
     fadeOut(tool, at + dur, 0.2)
   }
+  /** Cincin berdenyut yang menandai titik kerja (lubang untuk tali, area lem). */
+  function pulseMark(parent: THREE.Object3D, pos: THREE.Vector3, n: THREE.Vector3, color: string, at: number, until: number) {
+    const g = new THREE.Group()
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.12, 8, 32),
+      new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false }),
+    )
+    ring.renderOrder = 10
+    g.add(ring)
+    g.position.copy(pos).addScaledVector(n, 0.25)
+    g.lookAt(g.position.clone().add(n))
+    parent.add(g)
+    fadeIn(g, at, 0.25)
+    const reps = Math.max(1, Math.floor((until - at) / 0.7))
+    tl.fromTo(
+      ring.scale,
+      { x: 1.5, y: 1.5, z: 1.5 },
+      { x: 0.85, y: 0.85, z: 0.85, duration: 0.7, ease: 'sine.inOut', repeat: reps - 1, immediateRender: false },
+      at,
+    )
+    fadeOut(g, until, 0.3)
+  }
+  /** Ujung tali yang dililit selotip, ikut ujung tali yang sedang tumbuh. */
+  function ropeTipRider(parent: THREE.Object3D, curve: THREE.Curve<THREE.Vector3>, at: number, dur: number) {
+    const tip = new THREE.Mesh(
+      new THREE.CylinderGeometry(ROPE_R * 1.6, ROPE_R * 1.6, 0.9, 12),
+      new THREE.MeshStandardMaterial({ color: '#f1ead2', roughness: 0.5 }),
+    )
+    parent.add(tip)
+    const pr = { u: 0.001 }
+    const place = () => {
+      const u = THREE.MathUtils.clamp(pr.u, 0.001, 1)
+      tip.position.copy(curve.getPointAt(u))
+      tip.quaternion.setFromUnitVectors(UP, curve.getTangentAt(Math.min(u, 0.999)))
+    }
+    place()
+    fadeIn(tip, at, 0.15)
+    tl.to(pr, { u: 1, duration: dur, ease: 'power1.inOut', onUpdate: place, immediateRender: false }, at)
+    fadeOut(tip, at + dur + 0.3, 0.3)
+  }
+  /** Tunjukkan cara menyimpul: dua ujung tali menyilang, satu ujung melingkar lewat bawah, lalu ditarik kencang. */
+  function tieDemo(pos: THREE.Vector3, out: THREE.Vector3, at: number) {
+    const side = UP.clone().cross(out).normalize()
+    const P = (a: number, b: number, c: number) =>
+      pos.clone().addScaledVector(side, a).add(V(0, b, 0)).addScaledVector(out, c)
+    const loop = ropeTube(
+      [P(-2.2, -0.4, 0.3), P(-0.6, 0.2, 1.2), P(0.9, 0.9, 1.6), P(1.4, 2.0, 1.0), P(0.3, 2.4, 0.3),
+       P(-0.6, 1.4, 0.0), P(0.0, 0.3, 0.6), P(1.6, -0.3, 1.8), P(2.6, -0.9, 2.2)],
+      false,
+      true,
+    )
+    const g = new THREE.Group()
+    g.add(loop.mesh)
+    g.position.copy(pos)
+    loop.mesh.position.sub(pos)
+    root.add(g)
+    g.visible = false
+    tl.set(g, { visible: true }, at)
+    tl.to(loop.p, { t: 1, duration: 1.3, ease: 'power1.inOut', onUpdate: loop.apply, immediateRender: false }, at)
+    ropeTipRider(root, loop.curve, at, 1.3)
+    // tarik kencang: lingkaran mengecil ke titik simpul
+    tl.to(g.scale, { x: 0.05, y: 0.05, z: 0.05, duration: 0.6, ease: 'power3.in', immediateRender: false }, at + 1.6)
+    tl.set(g, { visible: false }, at + 2.2)
+    return at + 2.1
+  }
   function hideRopeCoils(s: Step, at: number) {
     for (const id of s.target) {
       const p = get(id)
@@ -1976,10 +2041,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
     const L = Math.min(17, h * 1.55)
     cols.forEach((c, i) => {
       const a = (i / cols.length) * Math.PI * 2 + 0.3
-      const rr = R * 0.5
+      // pangkal di sisi seberang, miring melewati tengah: di bibir wadah tetap di dalam dinding
+      const rr = R * 0.4
+      const tilt = Math.min(0.14, Math.atan(Math.max(0, R * 0.8 + rr - 0.45) / Math.max(h, 1)))
       const pivot = new THREE.Group()
-      pivot.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr)
-      pivot.rotation.set(Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12)
+      pivot.position.set(-Math.cos(a) * rr, 0, -Math.sin(a) * rr)
+      pivot.rotation.set(Math.sin(a) * tilt, 0, -Math.cos(a) * tilt)
       const shaft = new THREE.Mesh(
         new THREE.CylinderGeometry(0.36, 0.36, L, 6),
         new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }),
@@ -2010,8 +2077,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
     kinds.forEach((kind, i) => {
       const a = (i / kinds.length) * Math.PI * 2 + 0.5
       const pivot = new THREE.Group()
-      pivot.position.set(Math.cos(a) * R * 0.45, 0, Math.sin(a) * R * 0.45)
-      pivot.rotation.set(Math.sin(a) * 0.14, a, -Math.cos(a) * 0.14)
+      const rr = R * 0.4
+      const tilt = Math.min(0.14, Math.atan(Math.max(0, R * 0.8 + rr - 0.6) / Math.max(h, 1)))
+      pivot.position.set(-Math.cos(a) * rr, 0, -Math.sin(a) * rr)
+      pivot.rotation.set(Math.sin(a) * tilt, a, -Math.cos(a) * tilt)
       const handle = new THREE.Mesh(new THREE.BoxGeometry(0.9, L * 0.62, 0.22), steel)
       handle.position.y = L * 0.31
       pivot.add(handle)
@@ -2333,6 +2402,41 @@ export function createEngine(canvas: HTMLCanvasElement) {
               V(0, top + 9, -R - 2.5),
             ]),
           )
+        } else if (r.id === 'kantong_cas_karton') {
+          // kantong menempel di dinding, tepat di bawah stop kontak: HP dibalik, colokan di atas
+          const lift = 16
+          const wallH = lift + top + 22
+          const wall = pm(new THREE.BoxGeometry(30, wallH, 0.6), '#efe9dc', { roughness: 0.9 })
+          wall.position.set(0, -lift + wallH / 2, -d / 2 - 0.35)
+          main.group.add(wall)
+          showProp(wall, at - 0.3, 0)
+          tl.to(main.group.position, { y: main.group.position.y + lift, duration: 0.8, ease: 'power2.inOut', immediateRender: false }, at - 0.3)
+          const plate = pm(new THREE.BoxGeometry(7, 7, 0.5), '#fbfbf8', { roughness: 0.4 })
+          const sy = top + 12
+          plate.position.set(0, sy, -d / 2 + 0.2)
+          const sock = pm(new THREE.CylinderGeometry(2.1, 2.1, 0.3, 32), '#e6e4de', { roughness: 0.5 })
+          sock.rotation.x = Math.PI / 2
+          sock.position.set(0, sy, -d / 2 + 0.55)
+          const plug = pm(new THREE.BoxGeometry(2.6, 3, 2.2), '#f4f4f2', { roughness: 0.4 })
+          plug.position.set(0, sy, -d / 2 + 1.7)
+          main.group.add(plate, sock, plug)
+          showProp(plate, at, 0)
+          showProp(sock, at, 0)
+          showProp(plug, at + 0.3, 2)
+          const py = inner + 0.4 + 15
+          phone.rotation.z = Math.PI
+          phone.rotation.x = 0.05
+          phone.position.set(0, py, d * 0.08)
+          main.group.add(phone)
+          main.group.add(
+            cable([
+              V(0, py + 0.2, d * 0.08),
+              V(0, py + 2.2, d * 0.15),
+              V(-1.5, py + 4.5, 0.6),
+              V(-1, sy - 3.2, -d / 2 + 1.7),
+              V(0, sy - 1.5, -d / 2 + 1.7),
+            ]),
+          )
         } else {
           // HP berdiri di lantai wadah; kabel dari colokan bawah HP keluar lewat celah belakang
           phone.position.set(0, inner + 0.6, d * 0.12)
@@ -2354,7 +2458,13 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const c = main.group.children.at(-1)!
         c.visible = false
         tl.set(c, { visible: true }, at + 0.6)
-        addTag(r.steps.length, 'Phone charges here', main.group, V(0, top, 0), 'fill')
+        addTag(
+          r.steps.length,
+          r.id === 'kantong_cas_karton' ? 'Phone upside down, cable up to the socket' : 'Phone charges here',
+          main.group,
+          V(0, top, 0),
+          'fill',
+        )
         end = at + 1.4
         break
       }
@@ -3088,6 +3198,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
             : N.clone()
                 .add(V(0, 0.8, 0))
                 .normalize()
+        pulseMark(p.group, base, N, COL.glue, tt, tt + 0.6)
         if (g.bentuk === 'titik') {
           const n = g.jumlahTitik ?? 4
           for (let i = 0; i < n; i++) {
@@ -3171,9 +3282,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const knot = knotMesh('mati', 0, V(0, 0, 1))
           knot.position.copy(top)
           root.add(knot)
-          tighten(knot, tt + 1.1)
+          tighten(knot, tieDemo(top.clone(), V(0, 0, 1), tt + 1.1))
           addTag(k, 'Hanging loop at the rope end', root, top.clone().add(V(0, 6.2, 0)), 'tie')
-          tt += 1.8
+          tt += 3.9
           continue
         }
         const ids = solids.map((p) => p.id)
@@ -3203,7 +3314,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const knot = knotMesh(tp.simpul, tp.sisaTali ?? 0, out)
         knot.position.copy(end).addScaledVector(out, 0.15)
         root.add(knot)
-        tighten(knot, tt + 0.5 + dur)
+        const tieAt = tieDemo(knot.position.clone(), out, tt + 0.5 + dur)
+        tighten(knot, tieAt)
         if (tp.simpul === 'gantungan') {
           const rr = Math.hypot(end.x - c.x, end.z - c.z)
           const back = V(c.x - out.x * rr, end.y, c.z - out.z * rr)
@@ -3230,16 +3342,16 @@ export function createEngine(canvas: HTMLCanvasElement) {
           tl.to(
             hang.p,
             { t: 1, duration: 1.1, onUpdate: hang.apply, immediateRender: false },
-            tt + 0.8 + dur,
+            tt + 2.9 + dur,
           )
           ropeTop = V(c.x, b.max.y + 7, c.z)
         }
         const label = hasA.mat.anchors.find((a) => a.id === tp.anchor)?.label ?? tp.anchor
         const nama = {
-          mati: 'square knot',
-          pita: 'bow knot',
-          jangkar: 'clove hitch',
-          gantungan: 'hanging loop',
+          mati: 'square knot: cross, tuck under, pull tight',
+          pita: 'bow: make two loops, cross, pull tight',
+          jangkar: 'clove hitch: wrap twice, tuck under the last turn',
+          gantungan: 'hanging loop: tie, then knot a loop on top',
         }[tp.simpul]
         const key = `${tp.anchor}|${tp.simpul}|${tp.lilitan}`
         if (!tagged.has(key)) {
@@ -3253,7 +3365,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
             'tie',
           )
         }
-        tt += 0.9 + dur + (tp.simpul === 'gantungan' ? 1.2 : 0)
+        tt += 3 + dur + (tp.simpul === 'gantungan' ? 1.2 : 0)
       }
       return tt
     },
@@ -3263,6 +3375,42 @@ export function createEngine(canvas: HTMLCanvasElement) {
       hideRopeCoils(s, t)
       if (!pots.length) return t
       let tt = t + 0.4
+      if ((s.params as any).terpisah && pots.length > 1) {
+        // tiap wadah tergantung terbalik di talinya sendiri, panjang tali berbeda, bertemu di satu titik
+        const all = planBox(visibleParts().map((p) => p.id))
+        const cx = (all.min.x + all.max.x) / 2
+        const z = all.max.z + Math.max(...pots.map((p) => p.size.w)) + 6
+        const gapX = Math.max(...pots.map((p) => p.size.w)) + 1.2
+        const hMax = Math.max(...pots.map((p) => p.size.h))
+        const tops = pots.map((p, i) => {
+          const x = cx + (i - (pots.length - 1) / 2) * gapX
+          const y = hMax + 2 + ((i + 1) % pots.length) * 4 + 4
+          const to = V(x, y, z)
+          tl.to(p.group.position, { x, y, z, duration: 1, ease: 'power2.inOut', immediateRender: false }, tt)
+          tl.to(p.group.rotation, { x: Math.PI, duration: 1, ease: 'power2.inOut', immediateRender: false }, tt)
+          p.plan.copy(to)
+          return to
+        })
+        tt += 1.2
+        const apex = V(cx, Math.max(...tops.map((v) => v.y)) + 12, z)
+        ropeTop = apex
+        let end = tt
+        tops.forEach((top, i) => {
+          pulseMark(root, top, UP, COL.hole, tt, tt + 1)
+          const tube = ropeTube([apex.clone(), top.clone().add(V(0, 0.3, 0)), top.clone().add(V(0, -1.2, 0))])
+          root.add(tube.mesh)
+          const t0 = tt + 0.6 + i * 1.6
+          tl.to(tube.p, { t: 1, duration: 1.4, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false }, t0)
+          ropeTipRider(root, tube.curve, t0, 1.4)
+          const knot = knotMesh('mati', 0, V(0, 0, 1))
+          knot.position.copy(top).add(V(0, -1.2, 0))
+          root.add(knot)
+          tighten(knot, t0 + 1.5)
+          end = t0 + 1.6
+        })
+        addTag(k, `${pots.length} strings, one per tin, knotted inside`, root, apex, 'tie')
+        return end + 0.3
+      }
       if (pots.length > 1) {
         // susun bergantung (urutan pertama = paling atas), di depan barisan bahan
         const all = planBox(visibleParts().map((p) => p.id))
@@ -3310,16 +3458,30 @@ export function createEngine(canvas: HTMLCanvasElement) {
           if (i === 0 && side) pts.push(V(w.x, p.plan.y + topY(p) + 1.2, w.z))
         }
         pts.push(apex)
+        // tumbuh dari atas: tali turun lalu masuk ke lubang, ujungnya berakhir di dalam
+        pts.reverse()
         const tube = ropeTube(pts)
         root.add(tube.mesh)
+        const dur = 1.4 + pots.length * 1.1
+        const t0 = tt + 0.9 + j * (dur + 0.3)
         tl.to(
           tube.p,
-          { t: 1, duration: 1.8, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false },
-          tt + j * 0.3,
+          { t: 1, duration: dur, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false },
+          t0,
         )
-        end = tt + j * 0.3 + 1.8
+        ropeTipRider(root, tube.curve, t0, dur)
+        end = t0 + dur
       }
-      addTag(k, 'Thread the rope through the holes', root, apex, 'tie')
+      // tandai setiap lubang dulu, supaya jelas tali masuk ke mana
+      let first = true
+      for (const p of pots)
+        for (const h of ropeHoles(p)) {
+          const w = h.pos.clone().add(p.plan)
+          pulseMark(root, w, h.n, COL.hole, tt, end + 0.2)
+          if (first) addTag(k, 'Push the rope in through each hole', root, w, 'tie')
+          first = false
+        }
+      if (first) addTag(k, 'Thread the rope through the holes', root, apex, 'tie')
       return end + 0.2
     },
 

@@ -19,7 +19,7 @@ export const DECOR: Record<string, Decor> = {
   tempat_pensil_botol: { judul: 'Paint and add washi tape', pola: 'washi', warna: 'pink', warna2: 'teal' },
   celengan_botol: { judul: 'Paint polka dots', pola: 'polkadot', warna: 'pink', warna2: 'white' },
   tempat_sikat_botol: { judul: 'Paint stripes', pola: 'garis', warna: 'teal', warna2: 'white' },
-  kantong_cas_botol: { judul: 'Paint polka dots', pola: 'polkadot', warna: 'pink', warna2: 'white' },
+  kantong_cas_karton: { judul: 'Paint stripes', pola: 'garis', warna: 'cream', warna2: 'terracotta' },
   marakas_botol: { judul: 'Paint stripes', pola: 'garis', warna: 'orange', warna2: 'yellow' },
   bowling_botol: { judul: 'Paint the pins', pola: 'garis', warna: 'white', warna2: 'red' },
   pot_gantung_botol: {
@@ -64,7 +64,6 @@ export const DECOR: Record<string, Decor> = {
   kotak_organizer_box: { judul: 'Cover with flower paper', pola: 'bunga', warna: 'pink', warna2: 'cream', target: ['box'] },
   organizer_laci_kardus: { judul: 'Cover with checked paper', pola: 'kotak', warna: 'blue', target: ['box'] },
   organizer_campuran: { judul: 'Cover with checked paper', pola: 'kotak', warna: 'navy' },
-  dudukan_hp_karton: { judul: 'Paint stripes', pola: 'garis', warna: 'teal', warna2: 'cream' },
   rumah_burung_karton: { judul: 'Paint stripes', pola: 'garis', warna: 'yellow', warna2: 'white' },
   tempat_pensil_karton: { judul: 'Paint polka dots', pola: 'polkadot', warna: 'mustard', warna2: 'white' },
   pot_gantung_karton: { judul: 'Paint stripes', pola: 'garis', warna: 'terracotta', warna2: 'cream' },

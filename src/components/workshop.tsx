@@ -302,6 +302,35 @@ export function Workshop({
             </p>
           )
         ))}
+      {!preview && started && (info.need.length > 0 || info.warning) && (
+        <div className="r3-kit" key={'kit' + index}>
+          {info.need.length > 0 && (
+            <>
+              <h3>{last ? 'You also need' : 'You need'}</h3>
+              <ul>
+                {info.need.map((n) => {
+                  const Icon = NEED_ICON[n.icon]
+                  return (
+                    <li key={n.name}>
+                      <Icon aria-hidden="true" />
+                      <span>
+                        {n.name}
+                        {n.note && <small>{n.note}</small>}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          )}
+          {info.warning && (
+            <p className="r3-kit-warn">
+              <TriangleAlert aria-hidden="true" />
+              <span>{info.warning}</span>
+            </p>
+          )}
+        </div>
+      )}
       {preview ? (
         <button aria-label="Close 3D view" className="r3-close" onClick={close}>
           <X />
@@ -459,7 +488,7 @@ export function Workshop({
             )}
           </div>
         </div>
-        <aside className="r3-need">
+        <aside className={'r3-need' + (started ? ' in-view' : '')}>
           {info.need.length > 0 && (
             <>
               <h3>{last ? 'You also need' : 'You need'}</h3>
