@@ -1,6 +1,7 @@
 import { withDecor } from './decor'
 import { EXTRA_RECIPES } from './recipes-extra'
 import { MORE_RECIPES } from './recipes-more'
+import { UNIQUE_RECIPES } from './recipes-unique'
 import type { Recipe } from './types'
 
 const E7 = ['eco_1', 'eco_2', 'eco_3', 'eco_4', 'eco_5', 'eco_6', 'eco_7']
@@ -971,4 +972,4 @@ const BASE_RECIPES: Recipe[] = [
   },
 ]
 
-export const RECIPES: Recipe[] = [...BASE_RECIPES, ...EXTRA_RECIPES, ...MORE_RECIPES].map(withDecor)
+export const RECIPES: Recipe[] = [...BASE_RECIPES, ...EXTRA_RECIPES, ...MORE_RECIPES, ...UNIQUE_RECIPES].map(withDecor)

@@ -488,5 +488,79 @@ export const USE: Record<string, Use> = {
     butuh: ['Soft ball'],
     prop: 'mainan',
   },
+  hotel_serangga: {
+    teks: [
+      'Hang it on a fence or tree in a sunny, sheltered spot, about 1 m off the ground.',
+      'Tilt it slightly forward so rain runs off the open front.',
+      'Leave it alone through the winter: bees may be sleeping inside.',
+    ],
+    butuh: ['Fence post or branch'],
+  },
+  lonceng_angin_kaleng: {
+    teks: [
+      'Hang it under a roof edge or from a branch where the wind can reach it.',
+      'Move the tins closer together if they do not ring, further apart if they are too loud.',
+    ],
+    butuh: ['Hook or branch'],
+  },
+  drum_kaleng: {
+    teks: [
+      'Hang the strap across your body so the drum sits at your hip.',
+      'Beat the drum skin with two pencils, rubber end down, for a softer sound.',
+      'Try tapping the side and the rim too: each part makes a different note.',
+    ],
+    butuh: ['Two pencils'],
+  },
+  tempat_minum_burung: {
+    teks: [
+      'Hang it from a branch at least 1.5 m up, near a bush where birds can hide.',
+      'Change the water every two days and scrub the tin once a week.',
+    ],
+    butuh: ['Branch or hook'],
+  },
+  lempar_cincin_botol: {
+    teks: [
+      'Stand two big steps back and throw the rings one at a time.',
+      'A ring on the middle bottle scores 5, on the others 1. Highest score after three rounds wins.',
+    ],
+  },
+  penyangga_buku_kaleng: {
+    teks: [
+      'Put one tin at each end of a row of books on a shelf.',
+      'Push them in until the books stand up straight.',
+    ],
+  },
+  pot_gantung_toples: {
+    teks: [
+      'Stand it on a bright windowsill, away from strong midday sun.',
+      'Water a little at a time: stop when the stones at the bottom look wet.',
+      'Let the plant trail over the rope collar as it grows.',
+    ],
+  },
+  tempat_kuas_gelas: {
+    teks: [
+      'Stand brushes handle-down in the beads, bristles up, so they dry in shape.',
+      'Wash the brushes weekly and let them dry before putting them back.',
+    ],
+  },
+  rak_dinding_kaleng: {
+    teks: [
+      'Keep it on a desk or shelf: one tin for pens, one for tape and glue, one for scissors.',
+      'Put heavy things in the middle tin so the caddy does not tip.',
+    ],
+  },
+  baki_surat_kardus: {
+    teks: [
+      'Put it on your desk with the low sides facing you.',
+      'Use the top tray for new letters and the bottom one for things you have dealt with.',
+    ],
+    prop: 'majalah',
+  },
+  menara_herbal_kaleng: {
+    teks: [
+      'Stand it on a sunny windowsill on a saucer to catch the drips.',
+      'Water the top tin first: the extra soaks down into the big tin.',
+      'Pick leaves from the top of each herb so it grows bushy.',
+    ],
+  },
 }
-
