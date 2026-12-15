@@ -136,9 +136,9 @@ export const USE: Record<string, Use> = {
   },
   dudukan_hp_karton: {
     teks: [
-      'Rest your phone in the stand with the screen facing you, leaning on the high back.',
-      'Plug the charging cable in through the slot at the front bottom, so it lies flat.',
-      'Put it next to your bed or desk; you can read notifications while it charges.',
+      'Lower your phone into the cradle, screen facing you, and push it down onto the plug waiting on the floor.',
+      'The cable runs out of the back slot to the wall socket, so nothing hangs over the front.',
+      'Keep it by your bed or on your desk: the screen leans at a reading angle while it charges.',
     ],
     butuh: ['Phone', 'Charging cable'],
     prop: 'hp',

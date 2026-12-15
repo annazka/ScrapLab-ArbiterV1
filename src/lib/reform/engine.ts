@@ -1990,16 +1990,19 @@ export function createEngine(canvas: HTMLCanvasElement) {
             ]),
           )
         } else {
-          phone.position.set(0, inner + 0.1, d * 0.12)
+          // HP berdiri di lantai wadah; kabel dari colokan bawah HP keluar lewat celah belakang
+          phone.position.set(0, inner + 0.6, d * 0.12)
           phone.rotation.x = -0.32
           main.group.add(phone)
           main.group.add(
             cable([
-              V(0, inner + 0.3, d * 0.22),
-              V(0, 1, d / 2 - 0.4),
-              V(0, 1, d / 2 + 1.5),
-              V(1.5, 0.25, d / 2 + 5),
-              V(6, 0.25, d / 2 + 13),
+              V(0, inner + 0.7, d * 0.12),
+              V(0, inner + 0.25, -d * 0.05),
+              V(0, 2, -d / 2 + 0.6),
+              V(0, 2, -d / 2 - 1.2),
+              V(2, 0.25, -d / 2 - 4),
+              V(w / 2 + 6, 0.25, -d / 2 - 2),
+              V(w / 2 + 14, 0.25, d / 2 + 4),
             ]),
           )
         }
