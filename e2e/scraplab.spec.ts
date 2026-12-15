@@ -178,9 +178,11 @@ test('workshop gallery filters by search and material, then opens a project', as
   await page.getByRole('heading', { name: 'Bird feeder', exact: true }).click()
   await expect(page).toHaveURL(/#workshop\/tempat_makan_burung$/)
   await expect(page.locator('.r3-view canvas.canvas')).toBeVisible({ timeout: 20000 })
+  // gambar kartu memudar setelah model 3D siap; tutorial menunggu tap di layar 3D
+  await expect(page.locator('.r3-poster')).toHaveCount(0, { timeout: 15000 })
+  await expect(page.getByText('Tap to start the tutorial')).toBeVisible()
+  await page.locator('.r3-view').click({ position: { x: 60, y: 200 } })
   await expect(page.getByText('Step 1 of 3')).toBeVisible({ timeout: 10000 })
-  // gambar kartu di atas viewer hilang setelah model 3D tampil
-  await expect(page.locator('.r3-poster')).toHaveCount(0)
   await page.getByRole('link', { name: 'Projects', exact: true }).click()
   await expect(page).toHaveURL(/#workshop$/)
   expect(errors).toEqual([])
