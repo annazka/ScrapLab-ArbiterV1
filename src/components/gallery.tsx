@@ -137,6 +137,7 @@ export function Gallery({ s }: { s: Store }) {
             return (
               <li key={r.id}>
                 <a
+                  data-card={r.id}
                   href={'#workshop/' + r.id}
                   onClick={(e) => open(e, r.id)}
                   onPointerEnter={preload}
