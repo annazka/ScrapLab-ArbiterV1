@@ -3375,6 +3375,42 @@ export function createEngine(canvas: HTMLCanvasElement) {
       hideRopeCoils(s, t)
       if (!pots.length) return t
       let tt = t + 0.4
+      if ((s.params as any).terpisah && pots.length > 1) {
+        // tiap wadah tergantung terbalik di talinya sendiri, panjang tali berbeda, bertemu di satu titik
+        const all = planBox(visibleParts().map((p) => p.id))
+        const cx = (all.min.x + all.max.x) / 2
+        const z = all.max.z + Math.max(...pots.map((p) => p.size.w)) + 6
+        const gapX = Math.max(...pots.map((p) => p.size.w)) + 1.2
+        const hMax = Math.max(...pots.map((p) => p.size.h))
+        const tops = pots.map((p, i) => {
+          const x = cx + (i - (pots.length - 1) / 2) * gapX
+          const y = hMax + 2 + ((i + 1) % pots.length) * 4 + 4
+          const to = V(x, y, z)
+          tl.to(p.group.position, { x, y, z, duration: 1, ease: 'power2.inOut', immediateRender: false }, tt)
+          tl.to(p.group.rotation, { x: Math.PI, duration: 1, ease: 'power2.inOut', immediateRender: false }, tt)
+          p.plan.copy(to)
+          return to
+        })
+        tt += 1.2
+        const apex = V(cx, Math.max(...tops.map((v) => v.y)) + 12, z)
+        ropeTop = apex
+        let end = tt
+        tops.forEach((top, i) => {
+          pulseMark(root, top, UP, COL.hole, tt, tt + 1)
+          const tube = ropeTube([apex.clone(), top.clone().add(V(0, 0.3, 0)), top.clone().add(V(0, -1.2, 0))])
+          root.add(tube.mesh)
+          const t0 = tt + 0.6 + i * 1.6
+          tl.to(tube.p, { t: 1, duration: 1.4, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false }, t0)
+          ropeTipRider(root, tube.curve, t0, 1.4)
+          const knot = knotMesh('mati', 0, V(0, 0, 1))
+          knot.position.copy(top).add(V(0, -1.2, 0))
+          root.add(knot)
+          tighten(knot, t0 + 1.5)
+          end = t0 + 1.6
+        })
+        addTag(k, `${pots.length} strings, one per tin, knotted inside`, root, apex, 'tie')
+        return end + 0.3
+      }
       if (pots.length > 1) {
         // susun bergantung (urutan pertama = paling atas), di depan barisan bahan
         const all = planBox(visibleParts().map((p) => p.id))

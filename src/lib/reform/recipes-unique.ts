@@ -107,7 +107,7 @@ export const UNIQUE_RECIPES: Recipe[] = [
         judul: 'Thread the tins',
         aksi: 'ulir',
         target: ['tali', 'kaleng_1', 'kaleng_2', 'kaleng_3'],
-        params: { lewat: 'the hole in each base, open end down' },
+        params: { lewat: 'the hole in each base, open end down', terpisah: true },
         cara: [
           'Cut three strings of different lengths: 30, 40 and 50 cm.',
           'Push one string up through each base from the inside and tie a big knot inside so it holds.',
