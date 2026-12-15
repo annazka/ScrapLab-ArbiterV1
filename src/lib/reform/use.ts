@@ -134,15 +134,6 @@ export const USE: Record<string, Use> = {
       'Put a little dry grass inside. Check it after rain; it lasts one season.',
     ],
   },
-  dudukan_hp_karton: {
-    teks: [
-      'Lower your phone into the cradle, screen facing you, and push it down onto the plug waiting on the floor.',
-      'The cable runs out of the back slot to the wall socket, so nothing hangs over the front.',
-      'Keep it by your bed or on your desk: the screen leans at a reading angle while it charges.',
-    ],
-    butuh: ['Phone', 'Charging cable'],
-    prop: 'hp',
-  },
   pot_bibit_karton: {
     teks: [
       'Set it on a tray by a window. The waxed carton holds up to watering for months.',
@@ -442,7 +433,7 @@ export const USE: Record<string, Use> = {
     butuh: ['Spice jars or sachets', 'Nail on the wall'],
     prop: 'bumbu',
   },
-  kantong_cas_botol: {
+  kantong_cas_karton: {
     teks: [
       'Slide the hanger hole over the charger plug, then push the plug into the wall socket.',
       'Connect the cable to your phone and put the phone in the pocket, screen facing out.',
