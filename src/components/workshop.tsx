@@ -122,6 +122,8 @@ export function Workshop({
   const info = stepInfo(plan, index)
   const playhead = useRef({ value: 0 })
   function jump(i: number, end = false) {
+    dismiss()
+    setStarted(true)
     setIndex(i)
     playhead.current.value = end ? 1 : 0
     setProgress(end ? 1 : 0)
@@ -156,6 +158,18 @@ export function Workshop({
   const [gridIn, setGridIn] = useState(!intro)
   // gambar kartu di atas viewer: 'on' → 'fade' (memudar) → 'off'
   const [poster, setPoster] = useState<'on' | 'fade' | 'off'>(intro ? 'on' : 'off')
+  // model 3D sudah siap di bawah gambar: tombol mulai muncul, tutorial baru jalan setelah di-tap
+  const [ready, setReady] = useState(false)
+  // tutorial belum dimulai: model hidup di langkah jadi, bisa diputar, dengan tombol mulai di atasnya
+  const [started, setStarted] = useState(!intro)
+  const timer = useRef(0)
+  const tap = useRef<[number, number] | null>(null)
+  function dismiss() {
+    if (poster !== 'on') return
+    setPoster('fade')
+    timer.current = window.setTimeout(() => setPoster('off'), 450)
+  }
+  useEffect(() => () => clearTimeout(timer.current), [])
   useEffect(() => {
     if (!intro) return
     let alive = true
@@ -171,22 +185,18 @@ export function Workshop({
   const loaded = durations.length > 0
   useEffect(() => {
     if (!intro || !loaded) return
-    let alive = true,
-      t = 0
-    // gambar baru memudar setelah WebGL selesai menyiapkan shader dan frame sudah lancar
+    let alive = true
+    // tombol mulai baru muncul setelah WebGL selesai menyiapkan shader dan frame sudah lancar
     void settle().then(() => {
       if (!alive) return
       release()
+      setReady(true)
+      // gambar kartu memudar dan model 3D yang bisa diputar tampil di bawahnya
       setPoster('fade')
-      // tunjukkan hasil jadinya sebentar, lalu mulai dari langkah pertama
-      t = window.setTimeout(() => {
-        setPoster('off')
-        jump(0)
-      }, 1600)
+      timer.current = window.setTimeout(() => setPoster('off'), 450)
     })
     return () => {
       alive = false
-      clearTimeout(t)
     }
   }, [intro, loaded])
   function back(e: React.MouseEvent<HTMLAnchorElement>) {
@@ -205,6 +215,17 @@ export function Workshop({
       className={'r3-view' + (shading === 'sketch' ? ' mat' : '')}
       ref={box}
       data-hero={intro || undefined}
+      data-waiting={(!preview && !started) || undefined}
+      onPointerDown={(e) => {
+        tap.current = [e.clientX, e.clientY]
+      }}
+      onPointerUp={(e) => {
+        const t = tap.current
+        tap.current = null
+        if (!t || started || !ready || preview) return
+        if ((e.target as HTMLElement).closest('button, a, select, input, label')) return
+        if (Math.hypot(e.clientX - t[0], e.clientY - t[1]) < 6) jump(0)
+      }}
       style={
         {
           '--mat': matFor(plan.id),
@@ -243,6 +264,44 @@ export function Workshop({
           />
         </>
       )}
+      {!preview &&
+        (started ? (
+          <div className="r3-guide" aria-live="polite">
+            <div className="r3-guide-box" key={index}>
+              <p className="r3-kicker">
+                {last ? 'Finished' : `Step ${index + 1} of ${total}`}
+                {!last && (
+                  <>
+                    {' '}
+                    · <span style={{ color: info.color }}>{info.action}</span>
+                  </>
+                )}
+                {info.wait && <> · wait {info.wait}</>}
+              </p>
+              <h2>{last ? 'How to use it' : info.title}</h2>
+              <ol className="r3-how">
+                {info.how.map((t, i) => (
+                  <li key={i}>{t}</li>
+                ))}
+              </ol>
+              {info.tips && (
+                <p className="r3-tip">
+                  <Lightbulb aria-hidden="true" />
+                  <span>{info.tips}</span>
+                </p>
+              )}
+            </div>
+          </div>
+        ) : (
+          ready && (
+            <p className="r3-tap" role="status">
+              <b>Tap to start the tutorial</b>
+              <small>
+                {total} {total === 1 ? 'step' : 'steps'} · about {plan.menit} min · drag to look around
+              </small>
+            </p>
+          )
+        ))}
       {preview ? (
         <button aria-label="Close 3D view" className="r3-close" onClick={close}>
           <X />
@@ -254,7 +313,14 @@ export function Workshop({
       )}
       <div className="r3-shade" role="group" aria-label="Model appearance">
         {VIEW_LABEL.map(([k, label]) => (
-          <button key={k} aria-pressed={shading === k} onClick={() => setShading(k)}>
+          <button
+            key={k}
+            aria-pressed={shading === k}
+            onClick={() => {
+              dismiss()
+              setShading(k)
+            }}
+          >
             {label}
           </button>
         ))}
@@ -352,24 +418,22 @@ export function Workshop({
       <div className="r3-editor r3-cinema">{view}</div>
       <section className={'r3-explain' + (intro ? ' rise' : '')} aria-live="polite">
         <div>
-          <p className="r3-kicker">
-            {last ? 'Finished' : `Step ${index + 1} of ${total}`} ·{' '}
-            <span style={{ color: info.color }}>{info.action}</span>
-            {info.wait && <> · wait {info.wait}</>}
-          </p>
-          <h2>{last ? 'How to use it' : info.title}</h2>
-          <ol className="r3-how">
-            {info.how.map((t, i) => (
-              <li key={i}>{t}</li>
-            ))}
-          </ol>
-          {info.tips && (
-            <p className="r3-note tip">
-              <Lightbulb aria-hidden="true" />
-              <span>{info.tips}</span>
-            </p>
+          {started && (
+            <div className="r3-steps-sm">
+              <ol className="r3-how">
+                {info.how.map((t, i) => (
+                  <li key={i}>{t}</li>
+                ))}
+              </ol>
+              {info.tips && (
+                <p className="r3-note tip">
+                  <Lightbulb aria-hidden="true" />
+                  <span>{info.tips}</span>
+                </p>
+              )}
+            </div>
           )}
-          <div className="r3-nav">
+          <div className="r3-nav" hidden={!started}>
             {index > 0 && (
               <button className="btn secondary" onClick={() => jump(index - 1)}>
                 <ArrowLeft /> Previous
