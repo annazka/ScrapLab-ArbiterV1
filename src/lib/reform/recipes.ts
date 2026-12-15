@@ -1,4 +1,6 @@
+import { withDecor } from './decor'
 import { EXTRA_RECIPES } from './recipes-extra'
+import { MORE_RECIPES } from './recipes-more'
 import type { Recipe } from './types'
 
 const E7 = ['eco_1', 'eco_2', 'eco_3', 'eco_4', 'eco_5', 'eco_6', 'eco_7']
@@ -889,9 +891,10 @@ const BASE_RECIPES: Recipe[] = [
   {
     id: 'dudukan_hp_karton',
     nama: 'Phone charging stand',
-    deskripsi: 'A milk carton cut at an angle with a cable slot at the bottom.',
+    deskripsi:
+      'A milk carton cut into a sloped cradle. The cable enters through a slot in the back and plugs straight into the bottom of the phone, so the front stays clean.',
     kesulitan: 1,
-    menit: 15,
+    menit: 20,
     parts: [{ id: 'karton', bahan: 'karton_susu', ukuran: '1L' }],
     alat: ['cutter', 'kuas'],
     sumber: 'tim',
@@ -899,21 +902,36 @@ const BASE_RECIPES: Recipe[] = [
     steps: [
       {
         id: 's1',
-        judul: 'Cut at an angle',
+        judul: 'Cut the sloped cradle',
         aksi: 'potong',
         alat: ['cutter'],
         target: ['karton'],
         params: { tinggi: 7, miring: { dari: 'depan', ke: 'belakang', tinggiAkhir: 15 } },
+        tips: 'The low front shows the screen; the tall back holds the phone at a comfortable reading angle.',
       },
       {
         id: 's2',
-        judul: 'Cut a cable slot',
+        judul: 'Cut the cable slot in the back',
         aksi: 'lubangi',
         alat: ['cutter'],
         target: ['karton'],
-        params: { bentuk: 'celah', panjang: 3, diameter: 1, anchor: 'depan', tinggi: 2 },
+        params: { bentuk: 'celah', panjang: 3, diameter: 1, anchor: 'belakang', tinggi: 2 },
+        cara: [
+          'Turn the carton so the tall back faces you.',
+          'Draw a 3 × 1 cm slot centred on the back, 2 cm up from the bottom. The cable plug must fit through it.',
+          'Cut the slot with a craft knife against a ruler, then smooth the edges with tape.',
+          'Push the charging plug in through the slot and up inside the carton, so it sits on the floor of the cradle, plug pointing up.',
+        ],
       },
-      { id: 's3', judul: 'Paint', aksi: 'cat', target: ['karton'], params: { warna: 'grey' } },
+      {
+        id: 's3',
+        judul: 'Paint it',
+        aksi: 'cat',
+        target: ['karton'],
+        params: { warna: 'teal' },
+        tunggu: 900,
+        tips: 'Acrylic sticks better if you sand the waxy carton first. Add a cream stripe or your name with a marker.',
+      },
     ],
   },
   {
@@ -953,4 +971,4 @@ const BASE_RECIPES: Recipe[] = [
   },
 ]
 
-export const RECIPES: Recipe[] = [...BASE_RECIPES, ...EXTRA_RECIPES]
+export const RECIPES: Recipe[] = [...BASE_RECIPES, ...EXTRA_RECIPES, ...MORE_RECIPES].map(withDecor)
