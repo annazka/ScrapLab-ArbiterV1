@@ -4294,6 +4294,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
         target: controls.target.clone(),
         aspect: camera.aspect,
       }
+      // kartu galeri selalu dengan latar biasa: mode malam lampu hanya untuk tutorial
+      const nightV = night.v
+      night.v = 0
       setShading(v)
       if (!withBg) {
         scene.background = null
@@ -4325,6 +4328,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       camera.aspect = keep.aspect
       camera.updateProjectionMatrix()
       renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
+      night.v = nightV
       setShading(keep.view)
       return url
     },
