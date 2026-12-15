@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef } from 'react'
-import { createEngine, type Tag } from '@/lib/reform/engine'
+import { createEngine, type Tag, type View } from '@/lib/reform/engine'
+import { RECIPES } from '@/lib/reform/recipes'
 import type { Recipe, Ukuran } from '@/lib/reform/types'
 
 type Engine = ReturnType<typeof createEngine>
@@ -12,7 +13,9 @@ export type ViewerProps = {
   index: number
   /** posisi animasi di dalam langkah, 0..1 */
   progress: number
-  shading: 'clay' | 'real'
+  shading: View
+  /** dibuka dari kartu galeri: kamera mengikuti bingkai gambar kartunya selama di hasil akhir */
+  hero?: boolean
   /** dipanggil setelah resep dimuat, berisi durasi animasi tiap langkah (detik) */
   onReady?: (durations: number[]) => void
 }
@@ -78,7 +81,7 @@ function attachTags(eng: Engine, layer: HTMLDivElement, svg: SVGSVGElement) {
   }
 }
 
-export default function ReformViewer({ recipe, sizes, index, progress, shading, onReady }: ViewerProps) {
+export default function ReformViewer({ recipe, sizes, index, progress, shading, hero, onReady }: ViewerProps) {
   const canvas = useRef<HTMLCanvasElement>(null),
     layer = useRef<HTMLDivElement>(null),
     svg = useRef<SVGSVGElement>(null)
@@ -92,7 +95,7 @@ export default function ReformViewer({ recipe, sizes, index, progress, shading, 
     const detach = attachTags(e, layer.current!, svg.current!)
     eng.current = e
     // handle debug untuk dev saja
-    if (process.env.NODE_ENV !== 'production') (window as unknown as { __reform?: Engine }).__reform = e
+    if (process.env.NODE_ENV !== 'production') Object.assign(window, { __reform: e, __recipes: RECIPES })
     return () => {
       detach()
       e.dispose()
@@ -110,7 +113,8 @@ export default function ReformViewer({ recipe, sizes, index, progress, shading, 
   }, [shading, recipe, sizes])
   useEffect(() => {
     eng.current?.seek(index, progress)
-  }, [index, progress, recipe, sizes])
+    if (hero && index === recipe.steps.length) eng.current?.hero()
+  }, [index, progress, recipe, sizes, hero])
   return (
     <>
       <canvas

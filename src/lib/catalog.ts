@@ -8,6 +8,9 @@ export const kinds = [
   'Wood',
   'Plastic container',
   'Bottle cap',
+  'Glass jar',
+  'Carton',
+  'Paper',
   'Other',
 ] as const
 export type Kind = (typeof kinds)[number]

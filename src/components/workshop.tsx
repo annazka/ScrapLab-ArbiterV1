@@ -3,7 +3,10 @@ import { ArrowLeft, ArrowRight, Check, Pause, Play, RotateCcw, X } from 'lucide-
 import dynamic from 'next/dynamic'
 import { gsap } from 'gsap'
 import { recipes, usable, type Key, type Outcome } from '@/lib/catalog'
-import { RECIPE_FOR, bahanList, recipeById, recipeGroups, sizesFor, stepInfo } from '@/lib/reform'
+import { RECIPE_FOR, bahanList, mainKind, recipeById, sizesFor, stepInfo } from '@/lib/reform'
+import { landed, pending, release, settle } from '@/lib/flight'
+import type { View } from '@/lib/reform/engine'
+import { cardImage, cardView, matFor } from '@/lib/reform/card'
 import { go, uid, type Store } from '@/lib/store'
 import { Cta, Feedback, Modal, Submit, UploadPhoto } from './ui'
 const Viewer = dynamic(() => import('./reform-viewer'), {
@@ -19,30 +22,38 @@ class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }> {
     return this.state.failed ? this.props.fallback : this.props.children
   }
 }
+/**
+ * Panduan 3D satu resep. `id` diisi kalau resep ini proyek katalog yang dampaknya bisa dicatat;
+ * resep lain dari galeri hanya punya `rid`.
+ */
 export function Workshop({
   s,
   id,
+  rid,
   preview = false,
   close,
 }: {
   s: Store
-  id: Key
+  id?: Key
+  rid?: string
   preview?: boolean
   close?: () => void
 }) {
-  const recipe = recipes[id]
-  const groups = recipeGroups(recipe.kind)
-  const [rid, setRid] = useState(RECIPE_FOR[id])
-  const plan = recipeById(rid) ?? recipeById(RECIPE_FOR[id])!
+  const plan = recipeById(rid ?? RECIPE_FOR[id ?? 'planter'])!
+  const recipe = id ? recipes[id] : null
+  const kind = recipe?.kind ?? mainKind(plan)
   const total = plan.steps.length // indeks terakhir = hasil akhir
+  // datang dari kartu galeri: mulai dari produk jadi (gaya sketch) seperti gambar kartunya
+  const [intro] = useState(() => !preview && pending())
+  const box = useRef<HTMLDivElement>(null)
   const [durations, setDurations] = useState<number[]>([])
-  const [index, setIndex] = useState(0),
-    [progress, setProgress] = useState(0),
-    [playing, setPlaying] = useState(true),
+  const [index, setIndex] = useState(intro ? total : 0),
+    [progress, setProgress] = useState(intro ? 1 : 0),
+    [playing, setPlaying] = useState(!intro),
     [speed, setSpeed] = useState(preview ? 1.5 : 1),
-    [shading, setShading] = useState<'clay' | 'real'>('clay')
+    [shading, setShading] = useState<View>(intro ? cardView() : 'clay')
   const [finish, setFinish] = useState(false)
-  const items = s.data.materials.filter((m) => m.category === recipe.kind && usable(m))
+  const items = s.data.materials.filter((m) => m.category === kind && usable(m))
   const [selected, select] = useState(''),
     m = items.find((x) => x.id === selected) || items[0]
   const last = index === total
@@ -85,28 +96,82 @@ export function Workshop({
       tween.kill()
     }
   }, [playing, index, durations, speed, last, preview])
+  // viewer (berat: WebGL, shader) baru dipasang setelah kartu selesai melebar, tersembunyi di bawah gambarnya
+  const [mounted, setMounted] = useState(!intro)
+  // gambar kartu di atas viewer: 'on' → 'fade' (memudar) → 'off'
+  const [poster, setPoster] = useState<'on' | 'fade' | 'off'>(intro ? 'on' : 'off')
+  useEffect(() => {
+    if (!intro) return
+    let alive = true
+    void landed().then(() => alive && setMounted(true))
+    return () => {
+      alive = false
+    }
+  }, [intro])
+  const loaded = durations.length > 0
+  useEffect(() => {
+    if (!intro || !loaded) return
+    let alive = true,
+      t = 0
+    // gambar baru memudar setelah WebGL selesai menyiapkan shader dan frame sudah lancar
+    void settle().then(() => {
+      if (!alive) return
+      release()
+      setPoster('fade')
+      // tunjukkan hasil jadinya sebentar, lalu mulai dari langkah pertama
+      t = window.setTimeout(() => {
+        setPoster('off')
+        jump(0)
+      }, 1600)
+    })
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [intro, loaded])
   const fallback = (
     <div className="fallback">
-      <img src={'/' + id + '.webp'} alt={recipe.name} />
+      <img src={cardImage(plan.id)} alt={plan.nama} />
       <p>WebGL unavailable. Follow the text guide.</p>
     </div>
   )
   const view = (
-    <div className="r3-view">
+    <div
+      className={'r3-view' + (shading === 'sketch' ? ' mat' : '')}
+      ref={box}
+      data-hero={intro || undefined}
+      style={
+        {
+          '--mat': matFor(plan.id),
+          viewTransitionName: intro && !mounted ? 'hero' : undefined,
+        } as React.CSSProperties
+      }
+    >
+      {shading === 'sketch' && <i className="mat-grid" aria-hidden="true" />}
       <Boundary fallback={fallback}>
-        <Viewer
-          recipe={plan}
-          sizes={sizes}
-          index={index}
-          progress={progress}
-          shading={shading}
-          onReady={setDurations}
-        />
+        {mounted && (
+          <Viewer
+            recipe={plan}
+            sizes={sizes}
+            index={index}
+            progress={progress}
+            shading={shading}
+            hero={poster !== 'off'}
+            onReady={setDurations}
+          />
+        )}
       </Boundary>
-      {preview && (
+      {poster !== 'off' && (
+        <img className={'r3-poster' + (poster === 'fade' ? ' out' : '')} src={cardImage(plan.id, cardView())} alt="" />
+      )}
+      {preview ? (
         <button aria-label="Close 3D view" className="r3-close" onClick={close}>
           <X />
         </button>
+      ) : (
+        <a className="r3-back" href="#workshop">
+          <ArrowLeft /> Projects
+        </a>
       )}
       <div className="r3-bar">
         <button
@@ -134,6 +199,7 @@ export function Workshop({
           {(
             [
               ['clay', 'Clay'],
+              ['sketch', 'Sketch'],
               ['real', 'Realistic'],
             ] as const
           ).map(([k, label]) => (
@@ -155,38 +221,14 @@ export function Workshop({
   return (
     <>
       <div className="between mb-6">
-        <h1>{recipe.name}</h1>
-        <a className="link" href="#discover">
-          Switch project
+        <h1>{recipe?.name ?? plan.nama}</h1>
+        <a className="link" href="#workshop">
+          <ArrowLeft /> All projects
         </a>
       </div>
       <div className="r3-editor">
         <aside className="r3-side">
-          {groups.length > 0 ? (
-            <label className="r3-recipe">
-              <span>3D guide</span>
-              <select
-                value={plan.id}
-                onChange={(e) => {
-                  setRid(e.target.value)
-                  setDurations([])
-                  jump(0)
-                }}
-              >
-                {groups.map((g) => (
-                  <optgroup key={g.label} label={g.label}>
-                    {g.list.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.nama}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <b className="r3-recipe">{plan.nama}</b>
-          )}
+          <b className="r3-recipe">{plan.nama}</b>
           <p className="r3-meta">
             {['Easy', 'Medium', 'Hard'][plan.kesulitan - 1]} · about {plan.menit} min
             {sized && m && <> · sized to your {m.dimensions}</>}
@@ -270,17 +312,23 @@ export function Workshop({
             <button className="icon" aria-label="Replay step" onClick={() => jump(index)}>
               <RotateCcw />
             </button>
-            <button className="btn r3-next" onClick={() => (last ? setFinish(true) : jump(index + 1))}>
-              {last ? (
-                <>
-                  Mark as completed <Check />
-                </>
-              ) : (
-                <>
-                  Next step <ArrowRight />
-                </>
-              )}
-            </button>
+            {last && !id ? (
+              <a className="btn r3-next" href="#workshop">
+                More projects <ArrowRight />
+              </a>
+            ) : (
+              <button className="btn r3-next" onClick={() => (last ? setFinish(true) : jump(index + 1))}>
+                {last ? (
+                  <>
+                    Mark as completed <Check />
+                  </>
+                ) : (
+                  <>
+                    Next step <ArrowRight />
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </aside>
         {view}
@@ -302,13 +350,11 @@ export function Workshop({
           View finished product
         </button>
       </div>
-      {finish && (
+      {finish && id && recipe && (
         <Modal title="Complete project" close={() => setFinish(false)}>
           {!m ? (
             <>
-              <p>
-                Add a clean {recipe.kind.toLowerCase()} to your inventory before recording its weight.
-              </p>
+              <p>Add a clean {kind.toLowerCase()} to your inventory before recording its weight.</p>
               <Cta href={'scanner/' + id}>Add material</Cta>
             </>
           ) : (

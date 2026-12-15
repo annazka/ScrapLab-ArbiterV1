@@ -36,6 +36,55 @@ export function recipeGroups(kind: Kind) {
     .sort((a, b) => Number(b.mine) - Number(a.mine))
 }
 
+/** Jenis sampah ScrapLab untuk tiap bahan 3D. */
+export const KIND_OF: Record<MaterialId, Kind> = {
+  botol_plastik: 'Plastic bottle',
+  kardus_box: 'Cardboard',
+  lembar_kardus: 'Cardboard',
+  karton_susu: 'Carton',
+  kaleng: 'Tin can',
+  gelas_plastik: 'Plastic container',
+  tutup_botol: 'Bottle cap',
+  tali_rafia: 'Rope',
+  toples_kaca: 'Glass jar',
+  koran: 'Paper',
+}
+/** Bahan pelengkap yang biasanya ada di rumah: tidak dihitung saat mencocokkan stok. */
+export const SUPPLIES: Kind[] = ['Rope', 'Paper']
+
+/**
+ * Jumlah sampah yang dibutuhkan resep, per jenis. Lembaran kardus bisa dipotong dari satu kardus,
+ * jadi lembaran hanya menambah satu kardus kalau resep tidak memakai kotak kardus.
+ */
+export function needsOf(r: Recipe) {
+  const out: Partial<Record<Kind, number>> = {}
+  let sheets = 0
+  for (const p of r.parts) {
+    if (p.bahan === 'lembar_kardus') {
+      sheets++
+      continue
+    }
+    const k = KIND_OF[p.bahan]
+    out[k] = (out[k] ?? 0) + 1
+  }
+  if (sheets && !out.Cardboard) out.Cardboard = 1
+  return out
+}
+/** Jenis sampah utama resep (bagian pertama). */
+export const mainKind = (r: Recipe) => KIND_OF[r.parts[0].bahan]
+/** Kekurangan bahan untuk resep ini dibanding stok; kosong berarti bisa dibuat. */
+export function missingFor(r: Recipe, have: Partial<Record<Kind, number>>) {
+  // setiap botol datang dengan tutupnya sendiri
+  const stock = { ...have, 'Bottle cap': (have['Bottle cap'] ?? 0) + (have['Plastic bottle'] ?? 0) }
+  return Object.entries(needsOf(r))
+    .filter(([k]) => !SUPPLIES.includes(k as Kind))
+    .map(([k, n]) => ({ kind: k as Kind, n: (n as number) - (stock[k as Kind] ?? 0) }))
+    .filter((x) => x.n > 0)
+}
+/** Proyek katalog (dengan pencatatan dampak) yang memakai resep ini, kalau ada. */
+export const projectFor = (rid: string) =>
+  (Object.keys(RECIPE_FOR) as Key[]).find((k) => RECIPE_FOR[k] === rid)
+
 /** Resep yang bahan utamanya cocok dengan kategori proyek. */
 export function variantsFor(kind: Kind) {
   const ok = KIND_MATERIALS[kind] ?? []
@@ -203,7 +252,13 @@ export function bahanList(r: Recipe) {
 // ---------- ukuran asli dari pengguna ----------
 export type Dims = { l: number; w: number; h: number }
 /** Kategori yang diukur dengan diameter × tinggi, bukan panjang × lebar × tinggi. */
-export const ROUND_KINDS: Kind[] = ['Plastic bottle', 'Tin can', 'Bottle cap', 'Plastic container']
+export const ROUND_KINDS: Kind[] = [
+  'Plastic bottle',
+  'Tin can',
+  'Bottle cap',
+  'Plastic container',
+  'Glass jar',
+]
 /** Bahan 3D yang dipakai untuk pratinjau tiap kategori. */
 const PREVIEW: Partial<Record<Kind, MaterialId>> = {
   'Plastic bottle': 'botol_plastik',
@@ -212,6 +267,9 @@ const PREVIEW: Partial<Record<Kind, MaterialId>> = {
   'Plastic container': 'gelas_plastik',
   'Bottle cap': 'tutup_botol',
   Rope: 'tali_rafia',
+  'Glass jar': 'toples_kaca',
+  Carton: 'karton_susu',
+  Paper: 'koran',
 }
 
 /** "9 × 9 × 31 cm" → {l:9, w:9, h:31}. Dua angka pada wadah bulat dibaca sebagai diameter × tinggi. */
