@@ -433,8 +433,88 @@ function fillSteps(r: Recipe, s: Step): string[] {
   }
 }
 
+/** Cara menghias per motif, mengikuti tutorial kerajinan asli. */
+function decorSteps(r: Recipe, s: Step): string[] {
+  const p = s.params as any
+  const c = p.warna
+  const c2 = p.warna2 ?? 'cream'
+  const shiny = s.target.some((id) => ['botol_plastik', 'gelas_plastik', 'kaleng', 'toples_kaca'].includes(matOf(r, id)?.id ?? ''))
+  const prep = [
+    'Wipe the outside clean and dry. Lay newspaper underneath.',
+    ...(shiny ? ['Rub it lightly with sandpaper so paint and glue grip the smooth surface.'] : []),
+  ]
+  switch (p.pola) {
+    case 'garis':
+      return [
+        ...prep,
+        `Paint the whole outside ${c} and let it dry for 15 minutes.`,
+        'Wrap strips of masking tape around it, a finger-width apart, pressing the edges down firmly.',
+        `Paint the gaps ${c2}. Peel the tape off while the paint is still a little wet for crisp stripes.`,
+      ]
+    case 'polkadot':
+      return [
+        ...prep,
+        `Paint the outside ${c} and let it dry.`,
+        `Dip the round end of a pencil (or a cotton bud) in ${c2} paint and press it on to make dots.`,
+        'Stagger each row of dots half a space, like a chessboard, so the pattern looks even.',
+      ]
+    case 'kotak':
+      return [
+        ...prep,
+        'Measure around the outside and cut a strip of gingham or checked paper to fit, plus 1 cm overlap.',
+        'Brush a thin layer of white glue (or Mod Podge) on the surface.',
+        'Smooth the paper on from the middle outwards to push out bubbles, then brush one more thin coat over the top to seal it.',
+      ]
+    case 'washi':
+      return [
+        ...prep,
+        `Paint the base ${c} and let it dry completely, or the tape will lift the paint.`,
+        'Wrap three bands of washi tape around it: one near the top, one in the middle, one near the bottom.',
+        'Overlap each band by 1 cm at the back and press the end down with a fingernail.',
+      ]
+    case 'tali':
+      return [
+        ...prep,
+        'Put a line of hot glue along the bottom edge and press the end of the twine into it.',
+        'Wind the twine round and round, pushing each row down against the last, adding a dot of glue every few turns.',
+        'Stop 1 cm below the top edge, glue the end at the back and trim it.',
+        `Tie a ${c} ribbon around the middle as a finishing band.`,
+      ]
+    case 'bunga':
+      return [
+        ...prep,
+        'Tear flower-print paper napkins or wrapping paper into palm-sized pieces. Peel off the extra napkin layers.',
+        'Brush on white glue (or Mod Podge), lay a piece on and dab it flat with the brush.',
+        'Overlap the pieces until it is covered, then add a final thin coat of glue to seal it. Let it dry for 30 minutes.',
+      ]
+    case 'label':
+      return [
+        ...prep,
+        `Paint the outside ${c} and let it dry.`,
+        'Mask a rectangle on the front with tape and paint it with chalkboard paint (or black acrylic).',
+        `When dry, write "${p.teks ?? 'MINE'}" on it with chalk or a white paint marker.`,
+      ]
+    case 'wajah': {
+      const animal = { kucing: 'cat', katak: 'frog', kelinci: 'bunny', beruang: 'bear' }[p.hewan as string] ?? 'cat'
+      return [
+        ...prep,
+        `Paint the outside ${c} with two thin coats. A white base coat first makes the colour brighter.`,
+        `Sketch the ${animal} face on the front with a pencil: two eyes, a small nose and a W-shaped mouth.`,
+        'Paint the eyes and mouth with a fine brush or a black permanent marker, then add pink dots for cheeks.',
+        ...(p.hewan === 'katak'
+          ? ['Paint two big white circles above the eyes first, then the black pupils inside them.']
+          : [
+              `Cut two ${p.hewan === 'kelinci' ? 'long' : p.hewan === 'beruang' ? 'round' : 'triangle'} ears from leftover card or plastic, paint them ${c} and hot-glue them to the top rim.`,
+            ]),
+      ]
+    }
+  }
+  return []
+}
+
 function paintSteps(r: Recipe, s: Step): string[] {
   const p = s.params as any
+  if (p.pola) return decorSteps(r, s)
   const shiny = s.target.some((id) => ['botol_plastik', 'gelas_plastik', 'kaleng', 'tutup_botol', 'toples_kaca'].includes(matOf(r, id)?.id ?? ''))
   return [
     'Wipe the surface clean and let it dry. Lay newspaper underneath.',
@@ -581,7 +661,31 @@ export function needsFor(r: Recipe, s: Step): Need[] {
       break
     }
     case 'cat':
+      if (p.pola === 'kotak' || p.pola === 'bunga') {
+        add({ name: p.pola === 'kotak' ? 'Gingham or checked paper' : 'Flower-print napkins or paper', icon: 'paper' })
+        add({ name: 'White glue or Mod Podge', icon: 'glue' })
+        add({ name: 'Paintbrush', note: 'to spread the glue', icon: 'brush' })
+        add({ name: 'Scissors', icon: 'scissors' })
+        break
+      }
+      if (p.pola === 'tali') {
+        add({ name: 'Jute twine', note: 'about 5 m', icon: 'rope' })
+        add({ name: 'Hot glue gun', icon: 'glue' })
+        add({ name: `${String(p.warna).replace(/^./, (c) => c.toUpperCase())} ribbon`, icon: 'rope' })
+        add({ name: 'Scissors', icon: 'scissors' })
+        break
+      }
       add({ name: `${String(p.warna).replace(/^./, (c) => c.toUpperCase())} acrylic paint`, icon: 'paint' })
+      if (p.warna2 && p.pola !== 'washi') add({ name: `${String(p.warna2).replace(/^./, (c) => c.toUpperCase())} acrylic paint`, icon: 'paint' })
+      if (p.pola === 'garis') add({ name: 'Masking tape', icon: 'tape' })
+      if (p.pola === 'washi') add({ name: 'Washi tape', note: '2 or 3 patterns', icon: 'tape' })
+      if (p.pola === 'polkadot') add({ name: 'Pencil with an eraser end', note: 'or cotton buds', icon: 'pencil' })
+      if (p.pola === 'label') add({ name: 'Chalkboard paint and chalk', icon: 'paint' })
+      if (p.pola === 'wajah') {
+        add({ name: 'Black permanent marker', note: 'or a fine brush', icon: 'pencil' })
+        if (p.hewan !== 'katak') add({ name: 'Leftover card for ears', icon: 'part' })
+        if (p.hewan !== 'katak') add({ name: 'Hot glue gun', icon: 'glue' })
+      }
       add({ name: 'Paintbrush', icon: 'brush' })
       add({ name: 'Old newspaper', note: 'to protect the table', icon: 'paper' })
       if (s.target.some((id) => round(r, id))) add({ name: 'Sandpaper', note: 'fine', icon: 'part' })

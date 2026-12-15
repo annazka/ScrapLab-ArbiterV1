@@ -711,6 +711,204 @@ const WARNA: Record<string, string> = {
   mustard: '#d4a72c',
   terracotta: '#c0683f',
 }
+export type Pola = 'garis' | 'polkadot' | 'kotak' | 'washi' | 'tali' | 'wajah' | 'bunga' | 'label'
+export type Hewan = 'kucing' | 'katak' | 'kelinci' | 'beruang'
+/**
+ * Motif hiasan seperti di kerajinan asli: garis cat, polkadot, kertas kotak-kotak, strip washi tape,
+ * lilitan tali rami, wajah hewan, kertas bunga (decoupage) dan label papan tulis.
+ * Untuk wadah bulat, u = 0 ada di depan, jadi wajah digambar di kedua tepi kanvas.
+ */
+function patternTex(pola: Pola, c1: string, c2: string, hewan: Hewan = 'kucing', teks = '', mid = 0.5, ax = 1, fs = 1) {
+  const S = 512
+  const t = canvasTex(S, (g, s) => {
+    const fill = (c: string) => {
+      g.fillStyle = c
+      g.fillRect(0, 0, s, s)
+    }
+    const dot = (x: number, y: number, r: number, c: string) => {
+      g.fillStyle = c
+      g.beginPath()
+      g.arc(x, y, r, 0, Math.PI * 2)
+      g.fill()
+    }
+    switch (pola) {
+      case 'garis': {
+        fill(c1)
+        g.fillStyle = c2
+        for (let i = 0; i < 8; i += 2) g.fillRect(0, (i / 8) * s + s / 32, s, s / 8 - s / 16)
+        break
+      }
+      case 'polkadot': {
+        fill(c1)
+        for (let y = 0; y < 8; y++)
+          for (let x = 0; x < 8; x++) dot(((x + (y % 2) * 0.5) / 8) * s + s / 16, (y / 8) * s + s / 16, s / 40, c2)
+        break
+      }
+      case 'kotak': {
+        fill('#f6f1e6')
+        g.globalAlpha = 0.55
+        g.fillStyle = c1
+        for (let i = 0; i < 12; i += 2) {
+          g.fillRect((i / 12) * s, 0, s / 12, s)
+          g.fillRect(0, (i / 12) * s, s, s / 12)
+        }
+        g.globalAlpha = 1
+        break
+      }
+      case 'washi': {
+        fill(c1)
+        const bands: [number, string][] = [
+          [0.16, c2],
+          [0.46, '#f2e3b8'],
+          [0.76, c2],
+        ]
+        for (const [y, c] of bands) {
+          g.fillStyle = c
+          g.globalAlpha = 0.92
+          g.fillRect(0, y * s, s, s * 0.09)
+          g.globalAlpha = 0.35
+          g.fillStyle = '#ffffff'
+          for (let x = -s; x < s * 2; x += 18) {
+            g.beginPath()
+            g.moveTo(x, y * s)
+            g.lineTo(x + 9, y * s)
+            g.lineTo(x + 9 + s * 0.09, y * s + s * 0.09)
+            g.lineTo(x + s * 0.09, y * s + s * 0.09)
+            g.fill()
+          }
+          g.globalAlpha = 1
+        }
+        break
+      }
+      case 'tali': {
+        fill('#b8915c')
+        for (let y = 0; y < s; y += 7) {
+          g.fillStyle = y % 14 ? '#c9a46c' : '#a47e4b'
+          g.fillRect(0, y, s, 5)
+          g.fillStyle = 'rgba(70,45,20,.35)'
+          g.fillRect(0, y + 5, s, 2)
+          g.strokeStyle = 'rgba(255,240,210,.25)'
+          for (let x = (y * 7) % 11; x < s; x += 11) {
+            g.beginPath()
+            g.moveTo(x, y + 1)
+            g.lineTo(x + 6, y + 4)
+            g.stroke()
+          }
+        }
+        // pita warna di tengah, seperti di referensi
+        g.fillStyle = c1
+        g.fillRect(0, s * 0.44, s, s * 0.06)
+        break
+      }
+      case 'bunga': {
+        fill(c2)
+        let k = 7
+        const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647)
+        for (let i = 0; i < 46; i++) {
+          const x = rnd() * s
+          const y = rnd() * s
+          const r = s * (0.018 + rnd() * 0.02)
+          g.fillStyle = '#7aa36b'
+          g.beginPath()
+          g.ellipse(x + r * 1.6, y + r, r * 1.1, r * 0.5, 0.6, 0, Math.PI * 2)
+          g.fill()
+          for (let a = 0; a < 5; a++)
+            dot(x + Math.cos((a / 5) * Math.PI * 2) * r, y + Math.sin((a / 5) * Math.PI * 2) * r, r * 0.75, c1)
+          dot(x, y, r * 0.5, '#f2c94c')
+        }
+        break
+      }
+      case 'label': {
+        fill(c1)
+        g.fillStyle = '#2f3a36'
+        g.fillRect(0, s * (mid - 0.14), s * 0.32, s * 0.28)
+        g.fillRect(s * 0.68, s * (mid - 0.14), s * 0.32, s * 0.28)
+        g.fillStyle = 'rgba(255,255,255,.85)'
+        g.font = `${s * 0.07}px "Comic Sans MS", "Segoe Print", cursive`
+        g.textAlign = 'center'
+        g.textBaseline = 'middle'
+        const w = (teks || 'MINE').toUpperCase()
+        g.fillText(w, s, s * mid)
+        g.fillText(w, 0, s * mid)
+        break
+      }
+      case 'wajah': {
+        fill(c1)
+        const face = (cx0: number) => {
+          // gambar di sekitar (0,0) lalu diskalakan: ax menjaga mata tetap bulat di wadah bulat
+          g.save()
+          g.translate(cx0, s * mid)
+          g.scale(ax * fs, fs)
+          const cx = 0
+          const cy = 0
+          const eye = s * (hewan === 'katak' ? 0.05 : 0.035)
+          const ex = s * 0.06
+          const ey = hewan === 'katak' ? cy - s * 0.12 : cy - s * 0.04
+          for (const sx of [-1, 1]) {
+            if (hewan === 'katak') dot(cx + sx * ex, ey, eye * 1.5, '#ffffff')
+            dot(cx + sx * ex, ey, eye * 0.62, '#1d1d1f')
+            dot(cx + sx * ex + eye * 0.2, ey - eye * 0.25, eye * 0.2, '#ffffff')
+            dot(cx + sx * s * 0.1, cy + s * 0.05, s * 0.028, 'rgba(240,120,120,.55)')
+          }
+          g.strokeStyle = '#1d1d1f'
+          g.lineWidth = s * 0.008
+          g.lineCap = 'round'
+          if (hewan === 'kucing' || hewan === 'kelinci' || hewan === 'beruang') {
+            const nc = hewan === 'beruang' ? '#3a2a22' : '#e88a9a'
+            g.fillStyle = nc
+            g.beginPath()
+            g.moveTo(cx - s * 0.018, cy + s * 0.02)
+            g.lineTo(cx + s * 0.018, cy + s * 0.02)
+            g.lineTo(cx, cy + s * 0.04)
+            g.fill()
+          }
+          g.beginPath()
+          g.arc(cx - s * 0.018, cy + s * 0.045, s * 0.018, 0, Math.PI)
+          g.arc(cx + s * 0.018, cy + s * 0.045, s * 0.018, 0, Math.PI)
+          g.stroke()
+          if (hewan === 'kucing')
+            for (const sx of [-1, 1])
+              for (const dy of [-0.01, 0.012]) {
+                g.beginPath()
+                g.moveTo(cx + sx * s * 0.05, cy + s * (0.04 + dy))
+                g.lineTo(cx + sx * s * 0.12, cy + s * (0.03 + dy * 2))
+                g.stroke()
+              }
+          if (hewan === 'kelinci') {
+            g.fillStyle = '#ffffff'
+            g.fillRect(cx - s * 0.012, cy + s * 0.06, s * 0.024, s * 0.025)
+          }
+          g.restore()
+        }
+        face(0)
+        face(s)
+        // perut / dada warna kedua
+        for (const x0 of [0, s]) {
+          g.save()
+          g.translate(x0, s)
+          g.scale(ax * fs, fs)
+          g.globalAlpha = 0.55
+          dot(0, -s * 0.03, s * 0.12, c2)
+          g.restore()
+        }
+        g.globalAlpha = 1
+        break
+      }
+    }
+  })
+  t.anisotropy = 8
+  return t
+}
+const HIAS_TAG: Record<Pola, string> = {
+  garis: 'Painted stripes',
+  polkadot: 'Polka dots',
+  kotak: 'Gingham paper',
+  washi: 'Washi tape bands',
+  tali: 'Twine wrap',
+  wajah: 'Painted face',
+  bunga: 'Flower paper (decoupage)',
+  label: 'Chalkboard label',
+}
 const warnaDari = (s?: string) => {
   const k = Object.keys(WARNA).find((w) => (s ?? '').toLowerCase().includes(w))
   return new THREE.Color(k ? WARNA[k] : '#d9825b')
@@ -1922,6 +2120,127 @@ export function createEngine(canvas: HTMLCanvasElement) {
     g.add(body, screen)
     return g
   }
+  /**
+   * Hiasan bermotif. Bahan buram: tekstur bahan diganti motif. Plastik/kaca bening: dibungkus
+   * lapisan motif yang buram (seperti cat atau kertas yang menempel), supaya tidak tembus pandang.
+   * Mode clay tetap polos; hanya bentuk tambahan (telinga) yang ikut tampil.
+   */
+  /** Ubah v tekstur menjadi tinggi relatif (0 di dasar, 1 di puncak). Mengembalikan tinggi geometri. */
+  function linearUV(geo: THREE.BufferGeometry) {
+    geo.computeBoundingBox()
+    const b = geo.boundingBox!
+    const H = Math.max(b.max.y - b.min.y, 0.01)
+    if (!geo.userData.linUV && geo.attributes.uv) {
+      const pos = geo.attributes.position,
+        uv = geo.attributes.uv
+      for (let i = 0; i < pos.count; i++) uv.setY(i, (pos.getY(i) - b.min.y) / H)
+      uv.needsUpdate = true
+      geo.userData.linUV = true
+    }
+    return H
+  }
+  /** Koordinat tekstur v pada ketinggian y (profil botol tidak rata, jadi dicari dari titik geometri). */
+  function vAt(p: Part, y: number) {
+    const pos = p.mesh.geometry.attributes.position
+    const uv = p.mesh.geometry.attributes.uv
+    if (!uv) return 0.5
+    let best = Infinity,
+      v = 0.5
+    for (let i = 0; i < pos.count; i++) {
+      const d = Math.abs(pos.getY(i) + p.mesh.position.y - y)
+      if (d < best) {
+        best = d
+        v = uv.getY(i)
+      }
+    }
+    return v
+  }
+  function decorate(p: Part, sp: any, at: number) {
+    const c1 = '#' + warnaDari(sp.warna).getHexString()
+    const c2 = '#' + warnaDari(sp.warna2 ?? 'cream').getHexString()
+    // wajah dan label: hanya di wadah, bukan di lembar tutup/alas yang ikut dicat
+    if ((sp.pola === 'wajah' || sp.pola === 'label') && p.mat.shape === 'sheet') {
+      const c = warnaDari(sp.warna)
+      for (const m of [p.clay, p.real])
+        tl.to(m.color, { r: c.r, g: c.g, b: c.b, duration: 1.4, immediateRender: false }, at)
+      return
+    }
+    // titik tengah bagian yang masih ada (botol yang dipotong pendek), dalam koordinat kanvas
+    let mid = 0.5,
+      ax = 1,
+      fs = 1
+    if (round(p)) {
+      // v dibuat lurus terhadap tinggi supaya motif tidak meregang di leher botol
+      const H = linearUV(p.mesh.geometry)
+      const vis = topY(p)
+      const r = radiusAt(p, vis * 0.5)
+      mid = 1 - (vis * 0.55) / H
+      ax = H / (2 * Math.PI * r)
+      // wajah kira-kira setinggi separuh bagian yang terlihat, tidak lebih lebar dari wadahnya
+      fs = Math.min(vis * 0.5, r * 1.6) / (0.22 * H)
+    }
+    const tex = patternTex(sp.pola, c1, c2, sp.hewan, sp.teks, mid, ax, fs)
+    if (p.mat.shape === 'box' && !round(p)) tex.repeat.set(1, 1)
+    const glassy = p.real.transparent
+    if (glassy) {
+      const sleeve = pm(p.mesh.geometry, '#ffffff', { map: tex, roughness: 0.55, transparent: true, opacity: 0 })
+      const real = sleeve.userData.mats.real as THREE.MeshStandardMaterial
+      real.clippingPlanes = [p.cut.world]
+      ;(sleeve.userData.mats.clay as THREE.MeshStandardMaterial).visible = false
+      sleeve.scale.set(1.015, 1, 1.015)
+      sleeve.castShadow = false
+      sleeve.renderOrder = 1
+      p.mesh.add(sleeve)
+      // disembunyikan lewat visible: animasi intro kartu memulihkan opacity semua material
+      sleeve.visible = false
+      tl.set(sleeve, { visible: true }, at + 0.2)
+      tl.fromTo(real, { opacity: 0 }, { opacity: 1, duration: 1.2, immediateRender: false }, at + 0.2)
+    } else {
+      tl.to(p.real.color, { r: 1, g: 1, b: 1, duration: 1.4, immediateRender: false }, at)
+      const bare = p.real.map
+      let cur = 0
+      const sw = {
+        get v() {
+          return cur
+        },
+        set v(x: number) {
+          cur = x
+          const want = x > 0.5 ? tex : bare
+          if (p.real.map !== want) {
+            p.real.map = want
+            p.real.needsUpdate = true
+          }
+        },
+      }
+      tl.fromTo(sw, { v: 0 }, { v: 1, duration: 1.4, ease: 'none', immediateRender: false }, at)
+      if (p.real.metalness > 0.5)
+        tl.to(p.real, { metalness: 0.05, roughness: 0.6, duration: 1.4, immediateRender: false }, at)
+    }
+    // telinga dari sisa kardus/plastik, ditempel di bibir wadah
+    const rimR = round(p) ? radiusAt(p, topY(p) - 0.2) : p.size.w / 2
+    const wide = !round(p) || rimR > radiusAt(p, topY(p) * 0.5) * 0.75
+    if (sp.pola === 'wajah' && sp.hewan !== 'katak' && wide) {
+      const top = topY(p)
+      const r = rimR
+      const zf = round(p) ? r * 0.25 : p.size.d / 2 - 0.3
+      for (const sx of [-1, 1]) {
+        const tall = sp.hewan === 'kelinci'
+        const geo =
+          sp.hewan === 'beruang'
+            ? new THREE.CylinderGeometry(r * 0.24, r * 0.24, 0.25, 24)
+            : new THREE.ConeGeometry(r * (tall ? 0.16 : 0.26), r * (tall ? 1 : 0.42), tall ? 16 : 3)
+        const ear = pm(geo, c1, { roughness: 0.6 })
+        if (sp.hewan === 'beruang') ear.rotation.x = Math.PI / 2
+        ear.position.set(sx * r * 0.55, top + (sp.hewan === 'beruang' ? 0.45 + r * 0.12 : r * (tall ? 0.45 : 0.18)), zf * 0.2)
+        ear.castShadow = true
+        p.group.add(ear)
+        ear.visible = false
+        ear.scale.setScalar(0.01)
+        tl.set(ear, { visible: true }, at + 1)
+        tl.to(ear.scale, { x: 1, y: 1, z: 1, duration: 0.45, ease: 'back.out(2)', immediateRender: false }, at + 1)
+      }
+    }
+  }
   function cable(pts: THREE.Vector3[], color = '#f1f1f1') {
     return pm(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.22, 8), color, { roughness: 0.5 })
   }
@@ -3040,6 +3359,13 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const R = box ? Math.min(...box) / 2 : rTop
           const { g, bulbs } = makeLights(R, y0, Math.min(h - 0.6, h * ((pr.penuh as number) ?? 0.7)))
           p.group.add(g)
+          const glow = new THREE.PointLight('#ffb862', 0, 55, 2)
+          glow.position.y = (y0 + Math.min(h - 0.6, h * ((pr.penuh as number) ?? 0.7))) / 2
+          g.add(glow)
+          const halo = makeHalo(R * 5, '#ffb862')
+          halo.position.copy(glow.position)
+          g.add(halo)
+          glows.push({ light: glow, power: 1500, halo, bulbs: bulbs.map((b) => b.material as THREE.Material) })
           g.visible = false
           tl.set(g, { visible: true }, t0)
           // lampu menyala bergantian dari bawah ke atas, lalu tetap menyala
@@ -3065,6 +3391,13 @@ export function createEngine(canvas: HTMLCanvasElement) {
           tl.to(g.position, { y: y0, duration: 0.9, ease: 'power2.inOut', immediateRender: false }, t0)
           flame.visible = false
           tl.set(flame, { visible: true }, t0 + 1.1)
+          const glow = new THREE.PointLight('#ff9a3c', 0, 45, 2)
+          glow.position.y = 3
+          g.add(glow)
+          const halo = makeHalo(9, '#ff9a3c')
+          halo.position.y = 2.4
+          g.add(halo)
+          glows.push({ light: glow, power: 900, halo, bulbs: [] })
           if (i === 0) addTag(k, 'Place a tea light', p.group, V(0, y0 + 2, 0), 'fill')
           end = Math.max(end, t0 + 1.5)
           return
@@ -3208,6 +3541,13 @@ export function createEngine(canvas: HTMLCanvasElement) {
           out = V(0, 0.4, 1)
         }
         runTool(makeBrush(), p.group, polyCurve(zz), () => out, tt + 0.2, 1.4, 0.5)
+        const sp = s.params as any
+        if (sp.pola) {
+          decorate(p, sp, tt + 0.2)
+          addTag(k, HIAS_TAG[sp.pola as Pola] ?? 'Decorate', p.group, zz[1], 'paint')
+          tt += 1.8
+          return
+        }
         for (const m of [p.clay, p.real])
           tl.to(m.color, { r: c.r, g: c.g, b: c.b, duration: 1.4, immediateRender: false }, tt + 0.2)
         // logam yang dicat tidak lagi mengkilap seperti logam
@@ -3286,6 +3626,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
   let player: gsap.core.Tween | null = null
   /** `sizes`: ukuran asli bahan milik pengguna per part id, menggantikan varian standar resep. */
   function load(r: Recipe, sizes: Record<string, Ukuran> = {}) {
+    glows = []
+    night.v = 0
+    applyNight()
     intro?.kill()
     intro = null
     player?.kill()
@@ -3354,9 +3697,25 @@ export function createEngine(canvas: HTMLCanvasElement) {
     camTo(all(), tl.duration())
     // hasil akhir: benda yang dipakai bersama produknya (tisu, ponsel, koin, ...)
     const t0 = tl.duration()
+    if (glows.length)
+      // setter, bukan onUpdate: timeline digeser dengan callback dimatikan
+      tl.fromTo(
+        {
+          get v() {
+            return night.v
+          },
+          set v(x: number) {
+            night.v = x
+            applyNight()
+          },
+        },
+        { v: 0 },
+        { v: 1, duration: 1.8, ease: 'sine.inOut', immediateRender: false },
+        t0 + 0.2,
+      )
     const prop = USE[r.id]?.prop
     const endProp = prop ? addProp(r, prop, t0 + 0.5) : t0
-    tl.set({}, {}, Math.max(t0 + 1.2, endProp + 0.6))
+    tl.set({}, {}, Math.max(t0 + (glows.length ? 2.2 : 1.2), endProp + 0.6))
     labels.push(tl.duration())
     tl.seek(tl.duration())
     tl.seek(0)
@@ -3401,6 +3760,51 @@ export function createEngine(canvas: HTMLCanvasElement) {
   let look: LookName = 'studio'
   const hemiLight = scene.children.find((o: any) => o.isHemisphereLight) as THREE.HemisphereLight
   const base = { sun: sun.intensity, hemi: hemiLight.intensity }
+  // mode malam di hasil akhir lampu/lilin: ruangan meredup, cahaya lampu menerangi sekitarnya
+  const night = { v: 0 }
+  let glows: { light: THREE.PointLight; power: number; halo: THREE.Sprite; bulbs: THREE.Material[] }[] = []
+  let bgBase: THREE.Color | null = null
+  const NIGHT = new THREE.Color('#17161f')
+  function applyNight() {
+    const L = LOOKS[look],
+      v = night.v
+    sun.intensity = base.sun * L.sun * (1 - 0.92 * v)
+    hemiLight.intensity = base.hemi * L.hemi * (1 - 0.82 * v)
+    if (bgBase) scene.background = v > 0 ? bgBase.clone().lerp(NIGHT, v * 0.95) : bgBase
+    if (scene.fog && scene.background) (scene.fog as THREE.Fog).color.copy(scene.background as THREE.Color)
+    ;(scene as any).environmentIntensity = 1 - 0.94 * v
+    if (table) (table.material as THREE.MeshStandardMaterial).color.setScalar(1 - 0.55 * v)
+    GU.uLift.value = L.lift * (1 - v) - 0.06 * v
+    glows.forEach((g) => {
+      g.light.intensity = v * g.power
+      ;(g.halo.material as THREE.SpriteMaterial).opacity = v * 0.9
+      g.bulbs.forEach((m: any) => (m.emissiveIntensity = 1.1 + 2.4 * v))
+    })
+  }
+  let haloTex: THREE.Texture | null = null
+  /** Pendar lembut di sekitar sumber cahaya (tampak seperti cahaya yang menyebar di ruangan gelap). */
+  function makeHalo(size: number, color: string) {
+    haloTex ??= canvasTex(128, (g, s) => {
+      const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2)
+      r.addColorStop(0, 'rgba(255,255,255,1)')
+      r.addColorStop(0.25, 'rgba(255,255,255,.45)')
+      r.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = r
+      g.fillRect(0, 0, s, s)
+    })
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: haloTex,
+        color,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    )
+    sp.scale.setScalar(size)
+    return sp
+  }
   let hulls: { hull: THREE.Mesh; src: THREE.Mesh }[] = []
   const inkMat = (src: any, w: number) => {
     const m = new THREE.MeshBasicMaterial({
@@ -3430,8 +3834,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     GU.uWob.value = L.wob
     GU.uBands.value = L.bands
     GU.uInk.value = L.ink ? 1 : 0
-    sun.intensity = base.sun * L.sun
-    hemiLight.intensity = base.hemi * L.hemi
+    applyNight()
     const mats = (o: any) => [
       ...(Array.isArray(o.material) ? o.material : [o.material]),
       ...(o.userData.mats ? [o.userData.mats.clay, o.userData.mats.real] : []),
@@ -3488,7 +3891,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
     table.visible = real && !sketch
     floor.visible = !table.visible
     scene.background = sketch ? SKETCH_BG : real ? REAL_BG : CLAY_BG
+    bgBase = scene.background as THREE.Color
     scene.fog = real && !sketch ? new THREE.Fog(REAL_BG, 180, 520) : null
+    applyNight()
     renderer.toneMappingExposure = (real ? 1.08 : 1) * LOOKS[look].exp
   }
 

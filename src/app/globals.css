@@ -1863,17 +1863,25 @@ body:has(dialog[open]) {
     font-size: 13px;
   }
   .r3-zoom {
-    display: none;
+    right: 12px;
+    gap: 6px;
+  }
+  .r3-zoom button {
+    width: 36px;
+    height: 36px;
   }
   .r3-dock {
     left: 12px;
     right: 12px;
     bottom: 12px;
-    grid-template-columns: auto auto auto 1fr;
+    grid-template-columns: auto auto auto 1fr auto;
     gap: 8px;
   }
-  .r3-speed {
-    display: none;
+  .r3-editor .r3-view .r3-speed {
+    width: 58px;
+    min-width: 0;
+    padding: 0 6px 0 10px;
+    font-size: 13px;
   }
   .r3-track {
     margin: 0 4px;
