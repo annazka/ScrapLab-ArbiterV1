@@ -1152,8 +1152,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
   mat.visible = false
   scene.add(mat)
   function fitMat(id: string, box: THREE.Box3) {
-    const w = Math.max(48, Math.ceil(box.max.x - box.min.x + 16))
-    const d = Math.max(34, Math.ceil(Math.max(w * 0.62, box.max.z - box.min.z + 16)))
+    const bw = box.max.x - box.min.x,
+      bd = box.max.z - box.min.z
+    const w = Math.max(30, Math.ceil(bw * 1.35 + 12))
+    const d = Math.max(22, Math.ceil(Math.max(w * 0.7, bd * 1.35 + 12)))
     mat.position.x = (box.min.x + box.max.x) / 2
     mat.position.z = (box.min.z + box.max.z) / 2
     const m = mat.material as THREE.MeshStandardMaterial
@@ -3945,14 +3947,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
       tl.set({}, {}, Math.max(end, start + 1.5) + 0.5)
       labels.push(tl.duration())
     })
-    // alas menutupi susunan awal dan posisi akhir, dengan hasil akhir di tengah
+    // alas pas di bawah hasil akhir, benda tepat di tengahnya
     {
       const end = planBox([...parts.values()].filter((p) => !p.isRope && !p.hidden).map((p) => p.id))
-      const c = end.isEmpty() ? startBox.getCenter(V()) : end.getCenter(V())
-      const span = startBox.clone().union(end.isEmpty() ? startBox : end)
-      const hx = Math.max(c.x - span.min.x, span.max.x - c.x)
-      const hz = Math.max(c.z - span.min.z, span.max.z - c.z)
-      fitMat(r.id, new THREE.Box3(V(c.x - hx, 0, c.z - hz), V(c.x + hx, 0, c.z + hz)))
+      fitMat(r.id, end.isEmpty() ? startBox : end)
     }
     camTo(all(), tl.duration())
     // hasil akhir: benda yang dipakai bersama produknya (tisu, ponsel, koin, ...)
@@ -4171,6 +4169,17 @@ export function createEngine(canvas: HTMLCanvasElement) {
       box.expandByObject(o)
     })
     if (box.isEmpty()) visibleParts().forEach((p) => box.expandByObject(p.group))
+    // alas ikut masuk bingkai supaya terlihat utuh dan benda berada di tengahnya
+    if (mat.visible) {
+      const c0 = box.getCenter(V())
+      mat.updateMatrixWorld()
+      const m = new THREE.Box3().setFromObject(mat)
+      box.expandByPoint(m.min).expandByPoint(m.max)
+      // tetap berpusat di benda: perluas simetris
+      const hx = Math.max(c0.x - box.min.x, box.max.x - c0.x),
+        hz = Math.max(c0.z - box.min.z, box.max.z - c0.z)
+      box.expandByPoint(V(c0.x - hx, box.min.y, c0.z - hz)).expandByPoint(V(c0.x + hx, box.min.y, c0.z + hz))
+    }
     const c = box.getCenter(V()),
       size = box.getSize(V())
     const r = Math.max(size.length() / 2, 4)
