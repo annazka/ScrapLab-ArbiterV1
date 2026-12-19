@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, Search } from 'lucide-react'
+import { ArrowUpRight, Check, Search } from 'lucide-react'
 import { usable, type Kind } from '@/lib/catalog'
 import { RECIPES, mainKind, missingFor, needsOf, SUPPLIES } from '@/lib/reform'
 import { cardImage, cardView, matFor, setCardView, VIEWS } from '@/lib/reform/card'
@@ -54,6 +54,12 @@ export function Gallery({ s }: { s: Store }) {
   const [view, pickView] = useState(cardView)
 
   const q = query.trim().toLowerCase()
+  const bottleReady = !!have['Plastic bottle']
+  const showBottle =
+    (level === 'All' || level === 'Beginner') &&
+    (kind === 'All' || kind === 'Plastic bottle') &&
+    'bottle planter hanging plastic bottle pothos'.includes(q) &&
+    (!(any && fits) || bottleReady)
   const list = RECIPES.map((r) => ({ r, kind: mainKind(r), missing: missingFor(r, have) }))
     .filter(
       ({ r, kind: k }) =>
@@ -74,7 +80,12 @@ export function Gallery({ s }: { s: Store }) {
 
   return (
     <>
-      <h1>3D Workshop</h1>
+      <div className="between">
+        <h1>3D Workshop</h1>
+        <a className="link" href="#projects">
+          My projects <ArrowUpRight />
+        </a>
+      </div>
       <p className="intro">Pick a project to see it built step by step.</p>
       <div className="tools">
         <label className="search">
@@ -121,7 +132,7 @@ export function Gallery({ s }: { s: Store }) {
           </button>
         ))}
       </div>
-      {list.length === 0 ? (
+      {list.length === 0 && !showBottle ? (
         <div className="empty">
           <h2>No matching projects</h2>
           <p>
@@ -132,6 +143,24 @@ export function Gallery({ s }: { s: Store }) {
         </div>
       ) : (
         <ul className="lib">
+          {showBottle && (
+            <li>
+              <a href="#workshop/planter">
+                <div className="still">
+                  <img src="/studio/planter.webp" alt="" />
+                </div>
+                <h2>Bottle planter</h2>
+                <p className="meta">25 min · Beginner</p>
+                {bottleReady ? (
+                  <p className="fit">
+                    <Check /> You have enough
+                  </p>
+                ) : (
+                  <p className="uses">Uses 1 plastic bottle</p>
+                )}
+              </a>
+            </li>
+          )}
           {list.map(({ r, kind: k, missing }) => {
             const needs = Object.entries(needsOf(r)).filter(([x]) => !SUPPLIES.includes(x as Kind))
             return (

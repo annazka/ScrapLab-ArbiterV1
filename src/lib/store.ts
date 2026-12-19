@@ -128,11 +128,30 @@ export function useStore() {
         const { url, key, ai } = await (await fetch('/api/config')).json()
         if (!live) return
         if (url && key) {
-          const client = createClient(url, key)
+          const client = createClient(url, key, {
+            auth: {
+              storage: {
+                getItem: (key) => sessionStorage.getItem(key) ?? localStorage.getItem(key),
+                setItem(key, value) {
+                  const temporary = localStorage.getItem('scraplab-remember') === 'false'
+                  const target = temporary ? sessionStorage : localStorage
+                  const other = temporary ? localStorage : sessionStorage
+                  other.removeItem(key)
+                  target.setItem(key, value)
+                },
+                removeItem(key) {
+                  sessionStorage.removeItem(key)
+                  localStorage.removeItem(key)
+                },
+              },
+            },
+          })
           setDb(client)
           enable(ai)
-          const listener = client.auth.onAuthStateChange((_, s) => {
+          const listener = client.auth.onAuthStateChange((event, s) => {
             if (live) {
+              if (event === 'PASSWORD_RECOVERY') go('reset')
+              else if (event === 'SIGNED_IN' && !location.hash) go('overview')
               setSession(s)
               setReady(true)
             }

@@ -1,7 +1,9 @@
 # ScrapLab studio
 
-The front page is an illustrated workbench. Give the discarded bottle and finished hanging planter room to tell the story. Connect them with a hand-drawn arrow. The visitor can switch to the real 3D tutorial in place. Use commissioned-style still lifes as project previews, never as evidence of a community contribution.
+Use the seven supplied reference screens as the visual direction. Match their folded green S, heavy tight DM Sans headings, cream paper, deep pine (#053D30), warm orange (#F86B1D) and lime (#DAF176). Use the lime for active navigation, charcoal or green for body copy and larger dark icons for actions. Keep orange prices legible on cream. Use handwriting only on tape annotations.
 
-Use warm recycled paper (#F5F2E9), forest green ink (#234D38), charcoal copy (#20241F) and burnt orange (#D87936) for emphasis and construction marks. Reserve orange for marks or pair it with dark text for contrast. Space Grotesk headings, DM Sans body and controls, handwritten Caveat for short material notes.
+The front page pairs a crumpled bottle with a hanging planter under strong natural sunlight. Keep the transformation arrow and underline aligned to the photography. Follow with the four stages, project photos, interactive assembly, market, impact and footer. Place the sign-in form beside an editorial still life.
 
-Show the action first. Keep forms and step navigation quiet and reachable on phones. Preserve focus outlines, large targets, keyboard access, reduced motion and text instructions when WebGL is unavailable. Label estimates, manual entry and local-only data clearly.
+In the workspace, use a dark rail for Overview, Materials, Workshop, Market and Impact. Keep scanning in the top bar. Give the 3D model most of the space. Move instructions alongside the model on desktop and below it on mobile.
+
+Keep the interface in English. Show only actual account data in summaries. Clearly label illustrative listings and sample scans. Keep uploaded data separate from examples. Verify keyboard navigation, large touch targets, readable motion alternatives, and text guides without WebGL.

@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { catalog } from '@/lib/catalog'
+import { Hammer, HandHeart, Recycle } from 'lucide-react'
+import { catalog, recipes } from '@/lib/catalog'
 import { money, type Store } from '@/lib/store'
-import { Cta } from './ui'
+import { Cta, Heading, Photo } from './ui'
+import { weight, Metric } from './account'
+
+const colors = ['#0a5138', '#bfdf55', '#fa7616']
 export default function Impact({ s }: { s: Store }) {
   const [days, set] = useState(0)
   const since = new Date()
@@ -11,66 +14,130 @@ export default function Impact({ s }: { s: Store }) {
   const entries = s.data.projects.filter((p) => !days || new Date(p.created_at) >= since)
   const total = (key: 'weight' | 'revenue' | 'savings') =>
     entries.reduce((n, p) => n + Number(p[key]), 0)
-  const chart = catalog.map((r) => ({
+  const grams = total('weight')
+  const chart = catalog.map((r, i) => ({
     material: r.kind,
+    color: colors[i],
     grams: entries.reduce((n, p) => n + (p.template_id === r.id ? p.weight : 0), 0),
   }))
+  const slices = chart.map((c, i) => {
+    const from = chart.slice(0, i).reduce((n, p) => n + p.grams, 0)
+    return c.color + ' ' + (from * 100) / grams + '% ' + ((from + c.grams) * 100) / grams + '%'
+  })
+  const months = new Map<string, number>()
+  const byMonth = (date: Date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0')
+  const now = new Date()
+  for (let i = 2; i >= 0; i--) months.set(byMonth(new Date(now.getFullYear(), now.getMonth() - i, 1)), 0)
+  for (const entry of entries) {
+    const key = byMonth(new Date(entry.created_at))
+    months.set(key, (months.get(key) || 0) + entry.weight)
+  }
+  const bars = Array.from(months).sort(([a], [b]) => a.localeCompare(b))
+  const max = Math.max(100, ...months.values())
   return (
     <>
       <div className="between">
-        <h1>My impact</h1>
+        <Heading>My impact</Heading>
         <select aria-label="Impact period" value={days} onChange={(e) => set(+e.target.value)}>
           <option value={0}>All time</option>
           <option value={1}>Today</option>
           <option value={7}>Last 7 days</option>
           <option value={30}>Last 30 days</option>
+          <option value={365}>Last year</option>
         </select>
       </div>
-      <p className="intro">
-        Based on your confirmed project weights. A listing counts as sold or donated after you confirm
-        the handoff.
-      </p>
       <div className="stats">
-        {[
-          [total('weight').toLocaleString() + ' g', 'Waste reused'],
-          [entries.length, 'Completed projects'],
-          [money(total('revenue')), 'Confirmed sales'],
-          [money(total('savings')), 'Estimated savings'],
-        ].map(([v, l]) => (
-          <div key={l}>
-            <strong>{v}</strong>
-            {l}
-          </div>
-        ))}
+        <Metric icon={Recycle} label="Waste reused" value={weight(grams)} />
+        <Metric icon={Hammer} label="Projects completed" value={entries.length} />
+        <Metric
+          icon={HandHeart}
+          label="Donated"
+          value={entries.filter((p) => p.outcome === 'Donated').length}
+        />
       </div>
-      {!entries.length ? (
-        <div className="empty">
-          <h2>No projects in this period</h2>
-          <Cta href="discover">Explore projects</Cta>
-        </div>
-      ) : (
-        <section className="panel">
-          <h2>Materials reused</h2>
-          <div className="chart">
-            <ResponsiveContainer width="100%" height={275}>
-              <BarChart data={chart} margin={{ top: 20, right: 10, bottom: 15, left: 0 }}>
-                <XAxis dataKey="material" fontSize={13} />
-                <YAxis width={44} fontSize={12} />
-                <CartesianGrid vertical={false} />
-                <Tooltip cursor={{ fill: '#e7ebdf' }} />
-                <Bar maxBarSize={84} dataKey="grams" fill="#234D38" radius={[7, 7, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="between">
-            {['Keep', 'Sold', 'Donated'].map((o) => (
-              <span key={o}>
-                {o === 'Keep' ? 'Kept' : o} · {entries.filter((p) => p.outcome === o).length}
-              </span>
+      <div className="charts">
+        <section className="outlineBox">
+          <h2>Waste reused by month</h2>
+          <div className="bars">
+            {bars.map(([date, value]) => (
+              <div key={date}>
+                <div className="bar" style={{ height: (100 * value) / max + '%' }}>
+                  <b className={value / max < 0.24 ? 'outside' : ''}>{weight(value)}</b>
+                </div>
+                <time dateTime={date}>
+                  {new Date(date + '-01T12:00:00').toLocaleDateString('en-US', {
+                    month: 'short',
+                    year: date.startsWith(String(now.getFullYear())) ? undefined : '2-digit',
+                  })}
+                </time>
+              </div>
             ))}
           </div>
         </section>
+        <section className="outlineBox">
+          <h2>Materials reused</h2>
+          <div className="breakdown">
+            <div
+              className="donut"
+              style={{ background: grams ? 'conic-gradient(' + slices.join(',') + ')' : 'var(--sage)' }}
+            >
+              <strong>{weight(grams)}</strong>
+            </div>
+            <div>
+              {chart.map((c) => (
+                <div key={c.material}>
+                  <i style={{ background: c.color }} />
+                  {c.material}
+                  <b>{weight(c.grams)}</b>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+      <h2 className="my-5">Completed projects</h2>
+      {entries.length ? (
+        <div className="outlineBox completed">
+          <table>
+            <thead>
+              <tr>
+                <th>Project</th>
+                <th>Material</th>
+                <th>Weight</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <div>
+                      <Photo s={s} src={p.photo || '/studio/' + p.template_id + '.webp'} alt="" />
+                      {recipes[p.template_id].name}
+                    </div>
+                  </td>
+                  <td>{recipes[p.template_id].kind}</td>
+                  <td>{weight(p.weight)}</td>
+                  <td>
+                    <span className={p.outcome === 'Donated' ? 'donated' : ''}>
+                      {p.outcome === 'Keep' ? 'Kept' : p.outcome}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="empty">
+          <h3>No completed projects in this period</h3>
+          <Cta href="discover">Explore projects</Cta>
+        </div>
       )}
+      <p className="mt-4">
+        Confirmed sales · {money(total('revenue'))} &nbsp; Estimated savings · {money(total('savings'))}
+      </p>
+      <p className="muted mt-2">Only confirmed handoffs count as sales or donations.</p>
     </>
   )
 }

@@ -5,11 +5,7 @@ import type { Store } from '@/lib/store'
 export function Logo() {
   return (
     <a className="logo" href="#home" aria-label="ScrapLab home">
-      <svg width="42" height="42" viewBox="0 0 48 48" fill="currentColor" aria-hidden>
-        <path d="M4 23 15 5Q17 2 21 2h8l7 12-12-1-9 16zM20 2q4-1 8 6l8 14-5 3 15 2 1-15-4 3-6-10q-2-3-5-3z" />
-        <path d="M3 22 16 26l-4 3 5 8q2 4 7 4h2v5H15q-4 0-6-4L3 32l-3 2zM44 30l-7 12q-2 4-6 4h-6l-6-10h11l5-7z" />
-        <path fill="var(--orange)" d="M19 29q-3-12 13-12 1 13-11 14l6-9z" />
-      </svg>
+      <img width="34" height="48" src="/mark.svg" alt="" />
       ScrapLab
     </a>
   )
@@ -125,7 +121,7 @@ export function Photo({
       live = false
     }
   }, [src, s.db, market])
-  const image = src.startsWith('data:image/jpeg;') || /^\/[a-z]+\.webp$/.test(src) ? src : url
+  const image = src.startsWith('data:image/jpeg;') || /^\/(studio\/)?[a-z]+\.webp$/.test(src) ? src : url
   return image ? (
     <img className="photo" src={image} alt={alt} />
   ) : (
@@ -180,5 +176,23 @@ export function UploadPhoto({ s, src, set }: { s: Store; src: string; set: (v: s
         )}
       </div>
     </div>
+  )
+}
+
+export function Heading({ children }: { children: ReactNode }) {
+  return (
+    <h1 className="sunTitle">
+      {children}
+      <svg
+        aria-hidden
+        viewBox="0 0 60 76"
+        fill="none"
+        stroke="var(--orange)"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+      >
+        <path d="M7 19l4-14m10 19L34 8m-4 26 22-7m-20 22 16 6M23 61l8 10" />
+      </svg>
+    </h1>
   )
 }

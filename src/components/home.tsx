@@ -1,110 +1,77 @@
 import { useState } from 'react'
-import {
-  ArrowDown,
-  ArrowUpRight,
-  ArrowRight,
-  Box,
-  Menu,
-  ScanLine,
-  Lightbulb,
-  HandHeart,
-  Move3d,
-  X,
-  Clock3,
-  Weight,
-} from 'lucide-react'
-import { Cta, Logo, Photo } from './ui'
+import { ArrowDown, ArrowUpRight, Box, Menu, ScanLine, Layers, Recycle, X, Wrench } from 'lucide-react'
+import { Logo } from './ui'
 import type { Store } from '@/lib/store'
-import { catalog } from '@/lib/catalog'
 import { Workshop } from './workshop'
+import { ProjectCards, ExampleCards, examples, Listings } from './cards'
+import { Assembly } from './assembly'
 
 const flow = [
-  [ScanLine, 'Scan your waste', 'scanner'],
-  [Lightbulb, 'Discover ideas', 'discover'],
-  [Box, 'Build in 3D', 'workshop/planter'],
-  [HandHeart, 'Use, sell or donate', 'market'],
+  [ScanLine, 'Scan', 'scanner'],
+  [Layers, 'Choose', 'discover'],
+  [Wrench, 'Build', 'workshop'],
+  [Recycle, 'Reuse', 'impact'],
 ] as const
-function Transformation({ s }: { s: Store }) {
-  const [live, set] = useState(false)
-  if (live)
-    return (
-      <div className="preview">
-        <Workshop s={s} id="planter" preview close={() => set(false)} />
-      </div>
-    )
+function Balance() {
   return (
-    <div className="transformation">
-      <div className="art">
-        <div className="plant">
-          <img
-            src="/planter.webp"
-            fetchPriority="high"
-            alt="A trailing pothos planted in the cut bottom of a hanging bottle"
-          />
-        </div>
-        <img className="bottle" src="/bottle.webp" alt="Used plastic bottle" fetchPriority="high" />
-        <svg
-          className="marks"
-          viewBox="0 0 640 620"
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          <path
-            d="M84 209C78 126 183 106 193 154C199 191 152 187 163 154C173 123 204 116 231 123"
-            strokeWidth="3"
-            strokeDasharray="8 9"
-          />
-          <path d="M215 106Q223 117 235 124L214 135" strokeWidth="3.8" />
-          <path
-            d="M557 69l10-30m9 39 28-22m-19 39 27-3M48 409l-18 11m30 4-6 19"
-            stroke="var(--orange)"
-            strokeWidth="6"
-          />
-          <path d="M437 458q2 20-18 34m-5-3 6-12m-4 14 13 1" strokeWidth="2.3" />
-        </svg>
-        <span className="hand plain">Plastic bottle</span>
-        <span className="hand built">Hanging planter</span>
-        <button className="view3" onClick={() => set(true)}>
-          <Move3d size={21} />
-          View in 3D
-        </button>
-      </div>
-    </div>
+    <svg
+      viewBox="0 0 360 172"
+      className="balance"
+      aria-hidden
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M181 18L182 153M88 48L273 19M144 159Q180 147 221 158Z" strokeWidth="7" />
+      <circle cx="181" cy="16" r="9" strokeWidth="6" />
+      <path d="M38 132L88 48L137 132M222 109L273 19L328 109" strokeWidth="3" />
+      <path fill="currentColor" d="M38 132H137Q95 172 38 132M222 109H328Q281 150 222 109" />
+      <path d="M13 91l14 8m-17 11 13 1m7-36 7 12" stroke="var(--paper)" />
+      <path d="M343 46l-13 10m20 9-14 4m-14-39-5 14" stroke="var(--lime)" />
+      <g stroke="var(--paper)" strokeWidth="3" transform="rotate(16 90 112)">
+        <path d="M75 128v-31q0-7 10-9v-8h10v8q9 2 9 9v31Z M75 102h19m-19 11h19m-19 10h19M84 82h12" />
+      </g>
+      <path
+        fill="var(--lime)"
+        stroke="var(--lime)"
+        d="M274 96q-29-2-30-29q28 3 30 29m4-7q-2-29 26-35q-2 30-26 35"
+      />
+      <path stroke="var(--green)" d="M275 106q1-20 16-36m-17 29-16-18" />
+    </svg>
   )
 }
 export function Home({ s }: { s: Store }) {
-  const [menu, setMenu] = useState(false)
-  const [before, swap] = useState(false)
-  const originals = { planter: 'bottle', organizer: 'cardboard', holder: 'tin' }
-  const shared = s.publicListings.filter((l) => l.project_id).slice(0, 3)
-  const start = s.session ? 'overview' : 'scanner'
+  const [menu, setMenu] = useState(false),
+    [live, setLive] = useState(false)
+  const start = s.session ? '#overview' : '#scanner'
+  const shared = s.publicListings.slice(0, 3)
   return (
     <main className="home">
       <header className="mast">
         <div className="wrap between">
           <Logo />
-          <nav className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
+          <nav id="homeNav" className={menu ? 'open' : ''} onClick={() => setMenu(false)}>
+            <a href="#how">How it works</a>
             <a href="#explore">Explore</a>
-            <a href="#how">How It Works</a>
-            <a href="#market">Marketplace</a>
-            <a href="#our-impact">Our Impact</a>
+            <a href="#market">Market</a>
+            <a href="#our-impact">Impact</a>
             <a className="mobileLink" href={s.session ? '#overview' : '#signin'}>
-              {s.session ? 'Overview' : 'Sign In'}
+              {s.session ? 'Overview' : 'Sign in'}
             </a>
           </nav>
-          <div className="flex items-center gap-7">
+          <div className="actions">
             <a className="login" href={s.session ? '#overview' : '#signin'}>
-              {s.session ? 'Overview' : 'Sign In'}
+              {s.session ? 'Overview' : 'Sign in'}
             </a>
-            <a className="btn small" href={'#' + start}>
-              Start Creating <ArrowUpRight size={18} />
+            <a className="btn" href={start}>
+              Get started <ArrowUpRight />
             </a>
             <button
-              className="menu icon"
+              className="icon menu"
               aria-label="Navigation"
+              aria-controls="homeNav"
               aria-expanded={menu}
               onClick={() => setMenu(!menu)}
             >
@@ -113,142 +80,177 @@ export function Home({ s }: { s: Store }) {
           </div>
         </div>
       </header>
-      <section className="hero wrap">
+      <section className="hero">
+        <picture>
+          <source media="(max-width: 680px)" srcSet="/studio/mobile.webp" />
+          <img
+            src="/studio/hero.webp"
+            width="1536"
+            height="1024"
+            fetchPriority="high"
+            alt="A crushed plastic bottle beside a hanging bottle planter full of pothos"
+          />
+        </picture>
         <div className="heroCopy">
           <h1>
             Build a Better
-            <br />
-            Environment,
-            <br />
-            Starting from
-            <br />
+            <br /> Environment,
+            <br /> Starting from
+            <br />{' '}
             <span>
               Your Home.
-              <svg viewBox="0 0 420 30" preserveAspectRatio="none" aria-hidden>
-                <path d="M3 20Q145 -9 414 12Q419 14 416 17Q183 7 5 27Z" fill="var(--orange)" />
-                <path d="M52 26Q200 10 327 22" stroke="var(--orange)" strokeWidth="3" fill="none" />
+              <svg viewBox="0 0 400 27" aria-hidden>
+                <path fill="currentColor" d="M5 21Q145-8 342 5Q389 8 397 16l-5 7Q261 1 12 26Z" />
+                <path
+                  d="M8 21Q210-12 395 16"
+                  strokeWidth="4"
+                  stroke="currentColor"
+                  strokeDasharray="2 3"
+                  fill="none"
+                />
               </svg>
             </span>
           </h1>
           <p>
-            Turn everyday waste into useful creations with interactive 3D guides. Create something
-            valuable, reduce waste, and make a difference from home.
+            Turn everyday waste into useful
+            <br /> objects with step-by-step 3D guides.
           </p>
           <div className="actions">
-            <Cta href={start}>Start Creating</Cta>
-            <a className="btn secondary" href="#explore">
-              Explore Creations <ArrowDown size={18} />
+            <a className="btn hot" href={start}>
+              Start creating <ArrowUpRight />
+            </a>
+            <a className="link" href="#explore">
+              Explore projects <ArrowDown />
             </a>
           </div>
         </div>
-        <Transformation s={s} />
-      </section>
-      <section id="how" className="flow">
-        <div className="wrap" aria-label="How it works">
-          {flow.map(([Icon, title, link], i) => (
-            <div key={link}>
-              <a href={'#' + link}>
-                <Icon strokeWidth={1.65} />
-                {title}
-              </a>
-              {i !== 3 && <ArrowRight />}
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="wrap collection" id="explore">
-        <div className="between">
-          <h2>Explore creations</h2>
-          <a className="link" href="#discover">
-            Find a match <ArrowUpRight />
-          </a>
-        </div>
-        <button className="btn secondary mt-5" aria-pressed={before} onClick={() => swap(!before)}>
-          {before ? 'Show finished creations' : 'Show original materials'}
+        <span className="tape">1 bottle</span>
+        <svg
+          className="doodles"
+          viewBox="0 0 1000 620"
+          preserveAspectRatio="none"
+          stroke="currentColor"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+          aria-hidden
+        >
+          <path d="M869 109l13-31m6 42 22-24m-5 41 27-10M117 504l-20-6m28-8-19-15m35 7-9-15" />
+          <path d="M430 533Q504 523 547 421l-25 13m25-13 3 30" stroke="var(--orange)" />
+        </svg>
+        <button className="view3" onClick={() => setLive(true)}>
+          <Box size={18} /> View in 3D
         </button>
-        <div className="gallery">
-          {catalog.map((r) => (
-            <a href={'#workshop/' + r.id} key={r.id}>
-              <div className="still">
-                <img
-                  loading="lazy"
-                  src={'/' + (before ? originals[r.id] : r.id) + '.webp'}
-                  alt={before ? r.kind : r.name}
-                />
-              </div>
-              <span className="caption">
-                {r.kind} · {r.level}
-              </span>
-              <h3>
-                {r.name} <ArrowUpRight />
-              </h3>
-              <div className="meta">
-                <Clock3 />
-                {r.minutes} min <Weight />
-                About {r.grams} g reused
-              </div>
+        {live && (
+          <div className="preview">
+            <Workshop s={s} id="planter" preview close={() => setLive(false)} />
+          </div>
+        )}
+      </section>
+      <nav className="how" id="how" aria-label="How it works">
+        <div className="wrap">
+          {flow.map(([Icon, label, key], i) => (
+            <a key={key} href={'#' + key}>
+              <Icon strokeWidth={1.6} />0{i + 1} {label}
             </a>
           ))}
         </div>
-      </section>
-      {shared.length > 0 && (
-        <section className="wrap community">
+      </nav>
+      <div className="wrap collections">
+        <section id="explore">
           <div className="between">
-            <h2>Made by the community</h2>
-            <a className="link" href="#market">
-              Visit marketplace <ArrowUpRight />
+            <h2>What will you make?</h2>
+            <a className="link" href="#workshop">
+              Explore all <ArrowUpRight />
             </a>
           </div>
-          <div className="gallery">
-            {shared.map((item) => (
-              <a key={item.id} href={'#market/' + item.id}>
-                <Photo s={s} src={item.photo} market alt={item.title} />
-                <h3>{item.title}</h3>
-                <p>
-                  {item.materials} · {item.seller}
-                </p>
-              </a>
-            ))}
+          <ProjectCards s={s} />
+        </section>
+        <section className="assembly">
+          <Assembly />
+          <div>
+            <span className="tag">3D Workshop</span>
+            <h2>
+              See how <br />
+              every piece <br />
+              fits.
+            </h2>
+            <a href="#workshop/organizer" className="btn hot">
+              Try a tutorial <ArrowUpRight />
+            </a>
           </div>
         </section>
-      )}
-      <section id="our-impact" className="impactBand">
-        <div className="wrap">
-          <h2>Our impact</h2>
-          <p>
-            {s.impact
-              ? 'Weights are reported by makers when they finish a project.'
-              : 'Complete a project and confirm its weight to start tracking your own impact. Community totals are unavailable.'}
-          </p>
-          {s.impact && (
-            <div className="stats">
-              {[
-                [s.impact.weight + ' g', 'Waste repurposed'],
-                [s.impact.total, 'Projects completed'],
-                [s.impact.kept, 'Kept for use'],
-                [s.impact.transferred, 'Sold or donated'],
-              ].map(([v, l]) => (
-                <div key={l}>
-                  <strong>{v}</strong>
-                  {l}
-                </div>
-              ))}
-            </div>
+        <section>
+          <div className="between">
+            <h2>Scrap Market</h2>
+            <a href="#market" className="link">
+              Browse market <ArrowUpRight />
+            </a>
+          </div>
+          {shared.length ? (
+            <Listings s={s} items={shared} />
+          ) : (
+            <>
+              <ExampleCards s={s} items={examples.slice(0, 3)} />
+              <p className="muted mt-3">Example listings with suggested prices</p>
+            </>
           )}
-          <Cta href="impact" className="secondary">
-            View my impact
-          </Cta>
+        </section>
+      </div>
+      <section className="impactBand" id="our-impact">
+        <div className="wrap between">
+          <div>
+            <h2>
+              <a href="#impact">See your impact.</a>
+            </h2>
+            <p>
+              Track what you’ve reused,
+              <br /> project by project.
+            </p>
+            {s.impact && s.impact.total > 0 && (
+              <p className="community">
+                {s.impact.weight.toLocaleString()} g reused across {s.impact.total} projects
+              </p>
+            )}
+          </div>
+          <Balance />
         </div>
       </section>
-      <div className="wrap final">
-        <h2>Your waste deserves a second life.</h2>
-        <Cta href="scanner">Start Your First Project</Cta>
-      </div>
-      <footer className="wrap between">
+      <section className="ctaBand">
+        <div className="wrap between">
+          <h2>
+            Give your scraps
+            <br /> a second life.
+          </h2>
+          <a href={start} className="btn">
+            Start creating <ArrowUpRight />
+          </a>
+        </div>
+      </section>
+      <footer className="wrap">
         <Logo />
-        <a href="#home" className="link">
-          Back to top <ArrowUpRight />
-        </a>
+        <div>
+          <b>How it works</b>
+          <a href={start}>Get started</a>
+          <a href="#workshop">3D Workshop</a>
+          <a href="#materials">Materials</a>
+        </div>
+        <div>
+          <b>Explore</b>
+          <a href="#discover">Find a project</a>
+          <a href="#projects">My projects</a>
+        </div>
+        <div>
+          <b>Market</b>
+          <a href="#market">Browse market</a>
+          <a href="#requests">Custom requests</a>
+        </div>
+        <div>
+          <b>Impact</b>
+          <a href="#impact">Your impact</a>
+          <a href="#overview">Overview</a>
+        </div>
       </footer>
     </main>
   )

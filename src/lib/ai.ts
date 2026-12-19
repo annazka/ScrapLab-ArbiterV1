@@ -40,6 +40,7 @@ export const detection = z.object({
   condition: z.enum(conditions),
   reusable: z.boolean(),
   hazards: short,
+  center: z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) }).optional(),
   applications: short,
   /** Perkiraan per item, dalam cm dan gram. 0 berarti tidak bisa diperkirakan. Bahan bulat: length = diameter. */
   size: z.object({

@@ -13,7 +13,7 @@ mkdirSync('public/recipes', { recursive: true })
 const mats = existsSync(MATS_FILE) ? JSON.parse(readFileSync(MATS_FILE, 'utf8')) : {}
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 900, height: 700 } })
-await page.goto(base + '/#workshop/planter')
+await page.goto(base + '/#workshop/pot_gantung_botol')
 await page.waitForFunction(() => window.__reform && window.__recipes, null, { timeout: 60000 })
 const ids = await page.evaluate(() => window.__recipes.map((r) => r.id))
 let turn = 0

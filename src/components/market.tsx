@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bookmark, Check, Plus, RefreshCcw, Search } from 'lucide-react'
+import { SlidersHorizontal, Check, Plus, RefreshCcw, Search } from 'lucide-react'
 import {
   kinds,
   recipes,
@@ -10,7 +10,8 @@ import {
   type RequestPost,
 } from '@/lib/catalog'
 import { go, money, uid, type Store } from '@/lib/store'
-import { Feedback, Modal, Photo, Submit, UploadPhoto } from './ui'
+import { ExampleCards, examples, Listings, rupiah, useFavorites } from './cards'
+import { Heading, Feedback, Modal, Photo, Submit, UploadPhoto } from './ui'
 const categories = ['Raw materials', 'Upcycled products', 'Free & donation', 'Community showcase']
 function Replies({
   s,
@@ -170,110 +171,164 @@ function Composer({ s, p, close }: { s: Store; p?: Project; close: () => void })
     </Modal>
   )
 }
+function MarketTabs({ tab }: { tab: string }) {
+  return (
+    <nav className="tabs" aria-label="Market sections">
+      {[
+        ['market', 'Browse'],
+        ['requests', 'Requests'],
+        ['market/mine', 'My listings'],
+        ['market/saved', 'Saved'],
+      ].map(([href, label]) => (
+        <a key={href} href={'#' + href} aria-current={tab === href ? 'page' : undefined}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  )
+}
 export function Market({ s, pid }: { s: Store; pid: string }) {
   const [query, search] = useState(''),
     [filter, select] = useState('All'),
-    [saved, show] = useState(false)
-  const [view, set] = useState(pid),
-    p = s.data.projects.find((p) => p.id === pid)
+    [more, expand] = useState(false),
+    [category, pick] = useState('All')
+  const [view, set] = useState(pid)
+  const p = s.data.projects.find((p) => p.id === pid)
   const [create, add] = useState(Boolean(p) && !s.data.listings.some((i) => i.project_id === pid))
   const all = s.session ? s.data.listings : [...s.data.listings, ...s.publicListings]
-  const chosen = all.find((x) => x.id === view)
+  const chosen = all.find((x) => x.id === view),
+    sample = examples.find((x) => x.slug === view)
+  const mine = pid === 'mine',
+    saved = pid === 'saved'
+  const { pins, toggle } = useFavorites(s)
+  const match = (c: string, price: number, words: string[]) =>
+    (category === 'All' || category === c) &&
+    (filter === 'All' ||
+      (filter === 'Materials'
+        ? c === categories[0]
+        : filter === 'Free'
+          ? price === 0 && c !== categories[3]
+          : c === categories[1] || c === categories[3])) &&
+    words.join(' ').toLowerCase().includes(query.toLowerCase().trim())
   const items = all.filter(
     (x) =>
       (!saved || s.data.saved.includes(x.id)) &&
-      (filter === 'All' || x.category === filter) &&
-      [x.title, x.description, x.materials, x.location, x.seller]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+      (!mine || x.owner_id === s.owner) &&
+      match(x.category, x.price, [x.title, x.description, x.materials, x.location, x.seller]),
   )
+  const samples =
+    mine || (!saved && all.length)
+      ? []
+      : examples.filter(
+          (x) =>
+            (!saved || pins.includes('sample-' + x.slug)) &&
+            match(x.category, x.price, [x.title, x.material, x.description]),
+        )
   function close() {
     add(false)
-    if (pid) go('market')
+    set('')
+    if (pid && !mine && !saved) go('market')
   }
   return (
     <>
-      <div className="between">
-        <h1>Scrap Market</h1>
+      <div className="between marketTitle">
+        <Heading>Scrap Market</Heading>
         <button className="btn" onClick={() => add(true)}>
           <Plus />
           New listing
         </button>
       </div>
-      <p className="intro">
-        Find materials and finished creations near you. Contact the seller to arrange collection.
-      </p>
-      <div className="tools">
+      <MarketTabs tab={mine || saved ? 'market/' + pid : 'market'} />
+      <div className="marketTools tools">
         <label className="search">
           <Search />
           <input
             aria-label="Search listings"
             value={query}
-            placeholder="Search listings"
+            placeholder="Search the market"
             onChange={(e) => search(e.target.value)}
           />
         </label>
-        <select aria-label="Category" value={filter} onChange={(e) => select(e.target.value)}>
-          {['All', ...categories].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
         <button
-          className={'btn ' + (!saved ? 'secondary' : '')}
-          aria-pressed={saved}
-          onClick={() => show(!saved)}
+          className="icon"
+          aria-label="Filter listings"
+          aria-expanded={more}
+          onClick={() => expand(!more)}
         >
-          <Bookmark />
-          Saved
+          <SlidersHorizontal />
         </button>
-        {s.session && (
-          <button className="icon" aria-label="Refresh listings" onClick={() => s.run(s.reload)}>
-            <RefreshCcw />
-          </button>
-        )}
+        <div className="pills">
+          {['All', 'Creations', 'Materials', 'Free'].map((f) => (
+            <button
+              key={f}
+              aria-pressed={f === filter}
+              onClick={() => {
+                select(f)
+                pick('All')
+              }}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
       </div>
-      {!items.length ? (
+      {(more || category !== 'All') && (
+        <div className="tools">
+          <select
+            aria-label="Category"
+            value={category}
+            onChange={(e) => {
+              pick(e.target.value)
+              select('All')
+            }}
+          >
+            {['All', ...categories].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          {s.session && (
+            <button className="icon" aria-label="Refresh listings" onClick={() => s.run(s.reload)}>
+              <RefreshCcw />
+            </button>
+          )}
+          <a className="link" href="#projects">
+            My Projects
+          </a>
+        </div>
+      )}
+      {!!items.length && <Listings s={s} items={items} open={set} />}
+      {!!samples.length && (
+        <section>
+          <p className="exampleLabel">Example listings · Suggested prices</p>
+          <ExampleCards s={s} items={samples} open={set} />
+        </section>
+      )}
+      {!items.length && !samples.length && (
         <div className="empty">
-          <h2>{all.length ? 'No matching listings' : 'No listings yet'}</h2>
+          <h2>
+            {saved
+              ? 'No saved listings found'
+              : mine
+                ? 'No listings of yours here'
+                : 'No matching listings'}
+          </h2>
           <p>
-            {all.length
-              ? 'Try a different search or filter.'
-              : 'Offer spare household materials to another maker.'}
+            {!query && filter === 'All' && saved
+              ? 'Use the heart to save a listing.'
+              : 'Try a different search or add a listing.'}
           </p>
         </div>
-      ) : (
-        <div className="gallery">
-          {items.map((x) => (
-            <article className="listing" key={x.id}>
-              <button className="details" onClick={() => set(x.id)}>
-                <Photo market s={s} src={x.photo} alt={x.title} />
-                <span>
-                  {x.category} · {x.location}
-                </span>
-                <h3>{x.title}</h3>
-                <b>
-                  {!x.available
-                    ? 'Unavailable'
-                    : x.category === categories[3]
-                      ? 'Showcase'
-                      : x.price
-                        ? money(x.price)
-                        : 'Free'}
-                </b>
-                {x.owner_id === 'guest' && ' · Local only'}
-              </button>
-              <button
-                aria-label={'Save ' + x.title}
-                className="icon"
-                aria-pressed={s.data.saved.includes(x.id)}
-                onClick={() => s.run(() => s.bookmark(x.id))}
-              >
-                <Bookmark fill={s.data.saved.includes(x.id) ? 'currentColor' : 'none'} />
-              </button>
-            </article>
-          ))}
-        </div>
+      )}
+      {sample && (
+        <Modal title={sample.title} close={close}>
+          <img className="rounded-xl" src={'/studio/' + sample.slug + '.webp'} alt={sample.title} />
+          <h3>{rupiah(sample.price)} · Example</h3>
+          <p>{sample.description}</p>
+          <p className="muted">This example is for inspiration only.</p>
+          <button className="btn" onClick={() => toggle('sample-' + sample.slug)}>
+            {pins.includes('sample-' + sample.slug) ? 'Remove from saved' : 'Save example'}
+          </button>
+        </Modal>
       )}
       {create && <Composer s={s} close={close} p={p} />}
       {chosen && (
@@ -319,12 +374,13 @@ export function Requests({ s }: { s: Store }) {
   return (
     <>
       <div className="between">
-        <h1>Custom Requests</h1>
+        <Heading>Custom Requests</Heading>
         <button className="btn" onClick={() => add(true)}>
           <Plus />
           New request
         </button>
       </div>
+      <MarketTabs tab="requests" />
       <p className="intro">
         Ask a maker for a custom piece or offer to make one. Requests matching your shelf appear first.
       </p>
