@@ -81,16 +81,33 @@ export function Home({ s }: { s: Store }) {
         </div>
       </header>
       <section className="hero">
-        <picture>
-          <source media="(max-width: 680px)" srcSet="/studio/mobile.webp" />
-          <img
-            src="/studio/hero.webp"
-            width="1536"
-            height="1024"
-            fetchPriority="high"
-            alt="A crushed plastic bottle beside a hanging bottle planter full of pothos"
-          />
-        </picture>
+        <div className="heroArt">
+          <picture>
+            <source media="(max-width: 680px)" srcSet="/studio/mobile.webp" />
+            <img
+              src="/studio/hero.webp"
+              width="1536"
+              height="1024"
+              fetchPriority="high"
+              alt="A crushed plastic bottle beside a hanging bottle planter full of pothos"
+            />
+          </picture>
+          <span className="tape">1 bottle</span>
+          <svg
+            className="doodles"
+            viewBox="0 0 1000 620"
+            preserveAspectRatio="none"
+            stroke="currentColor"
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+            aria-hidden
+          >
+            <path d="M869 109l13-31m6 42 22-24m-5 41 27-10M117 504l-20-6m28-8-19-15m35 7-9-15" />
+            <path d="M430 533Q504 523 547 421l-25 13m25-13 3 30" stroke="var(--orange)" />
+          </svg>
+        </div>
         <div className="heroCopy">
           <h1>
             Build a Better
@@ -124,21 +141,6 @@ export function Home({ s }: { s: Store }) {
             </a>
           </div>
         </div>
-        <span className="tape">1 bottle</span>
-        <svg
-          className="doodles"
-          viewBox="0 0 1000 620"
-          preserveAspectRatio="none"
-          stroke="currentColor"
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-          aria-hidden
-        >
-          <path d="M869 109l13-31m6 42 22-24m-5 41 27-10M117 504l-20-6m28-8-19-15m35 7-9-15" />
-          <path d="M430 533Q504 523 547 421l-25 13m25-13 3 30" stroke="var(--orange)" />
-        </svg>
         <button className="view3" onClick={() => setLive(true)}>
           <Box size={18} /> View in 3D
         </button>

@@ -2,6 +2,22 @@ import { test, expect } from '@playwright/test'
 import { catalog } from '../src/lib/catalog'
 import { RECIPE_FOR, recipeById } from '../src/lib/reform'
 
+test('the landing photo and all four stages fit at common screen sizes', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('#how a')).toHaveCount(4)
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, height] of [
+    [1366, 768],
+    [1920, 1080],
+    [1024, 768],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.locator('.heroArt img')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('#how')).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test('landing, mobile menu and interactive preview', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /Build a Better/ })).toBeVisible()

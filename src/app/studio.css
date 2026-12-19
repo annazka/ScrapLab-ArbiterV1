@@ -1,7 +1,8 @@
 .studio {
-  --side: clamp(205px, 16.8vw, 292px);
-  --pad: clamp(20px, 1.9vw, 34px);
-  --top: clamp(60px, 4.25vw, 76px);
+  --side: clamp(196px, 15.5vw, 222px);
+  --pad: clamp(22px, 2.4vw, 36px);
+  --top: 60px;
+  --desk-width: 1220px;
 }
 .rail {
   position: fixed;
@@ -9,15 +10,15 @@
   width: var(--side);
   background: var(--green);
   color: var(--light);
-  padding: 1.1vw 0.78vw 1.6vw;
+  padding: 18px 10px 20px;
   display: flex;
   flex-direction: column;
   z-index: 6;
   overflow: auto;
-  gap: clamp(25px, 3vw, 52px);
+  gap: 32px;
 }
 .rail .logo {
-  font-size: clamp(1.72rem, 2.21vw, 2.55rem);
+  font-size: 1.625rem;
   margin: auto;
   color: white;
 }
@@ -26,17 +27,17 @@
 }
 .rail nav {
   display: grid;
-  gap: 0.35vw;
+  gap: 4px;
 }
 .rail nav a,
 .profile > button {
   display: flex;
   align-items: center;
-  gap: 1.45vw;
-  padding: 0.74vw 1.32vw;
+  gap: 14px;
+  padding: 11px 16px;
   font-weight: 640;
   letter-spacing: -0.027em;
-  font-size: clamp(17px, 1.4vw, 24px);
+  font-size: 1rem;
   border-radius: 13px;
   min-height: 48px;
 }
@@ -63,7 +64,7 @@
 .profile > button {
   width: 100%;
   gap: 12px;
-  padding: 0.5vw;
+  padding: 8px;
 }
 .profile > button span:nth-child(2) {
   white-space: nowrap;
@@ -87,10 +88,10 @@
 .topbar {
   display: flex;
   align-items: center;
-  gap: 1.3vw;
+  gap: 18px;
   height: var(--top);
   border-bottom: 1px solid var(--line);
-  padding-inline: var(--pad);
+  padding-inline: max(var(--pad), (100% - var(--desk-width))/2 + var(--pad));
   font-weight: 680;
 }
 .topbar button,
@@ -114,7 +115,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 1vw;
+  gap: 13px;
   z-index: 5;
 }
 .alerts:after {
@@ -174,7 +175,7 @@
   overflow: auto;
 }
 .content {
-  max-width: 1660px;
+  max-width: var(--desk-width);
   margin: auto;
   padding: var(--pad);
   padding-bottom: 50px;
@@ -182,8 +183,8 @@
 }
 .content h1,
 .auth h1 {
-  font-weight: 950;
-  letter-spacing: -0.055em;
+  font-weight: 850;
+  letter-spacing: -0.045em;
 }
 .sunTitle {
   position: relative;
@@ -198,7 +199,7 @@
   top: -0.22em;
 }
 .content .subtitle {
-  font-size: 1.22em;
+  font-size: 1.0625em;
   font-weight: 560;
   line-height: 1.25;
   margin-top: 0.2em;
@@ -214,8 +215,8 @@
   display: flex;
   align-items: stretch;
   border-bottom: 1px solid var(--line);
-  gap: 1.4vw;
-  margin: 10px 0 1.5em;
+  gap: 18px;
+  margin: 12px 0 20px;
   overflow: auto;
   scrollbar-width: none;
 }
@@ -226,7 +227,7 @@
   position: relative;
   font-weight: 550;
   letter-spacing: -0.025em;
-  font-size: 1.13em;
+  font-size: 1em;
 }
 .tabs [aria-current],
 .tabs [aria-pressed='true'] {
@@ -256,7 +257,7 @@
 .pills {
   display: flex;
   align-items: center;
-  gap: 1.1vw;
+  gap: 14px;
 }
 .tools.marketTools {
   margin-bottom: 1.2em;
@@ -283,7 +284,7 @@
   height: 1.5em;
 }
 .pills {
-  padding-left: 1.4vw;
+  padding-left: 18px;
   border-left: 1px solid var(--line);
 }
 .pills button {
@@ -397,6 +398,7 @@
     display: inline-flex;
   }
   .tabs {
+    gap: 1.25vw;
     margin-bottom: 1.15em;
   }
   .tabs > a,
@@ -418,8 +420,11 @@
     overflow: auto;
   }
   .pills button {
-    font-size: 15px;
-    padding: 0.48em 0.98em;
+    font-size: clamp(0.875rem, 4vw, 0.96rem);
+    flex: 1 0 auto;
+    white-space: nowrap;
+    min-height: 40px;
+    padding: 0.48em 1.6vw;
   }
   .idea {
     grid-template-columns: 1fr;
@@ -482,12 +487,13 @@
 }
 .scanLayout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3vw;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(18px, 2.5vw, 32px);
   align-items: start;
-  margin-top: 2.5vw;
+  margin-top: 24px;
 }
 .scanPhoto {
+  max-width: 520px;
   position: relative;
 }
 .scanPhoto > img {
@@ -542,21 +548,21 @@
 .detected {
   display: flex;
   align-items: center;
-  gap: 1.25vw;
-  padding: 1.4em 0.3em;
+  gap: 12px;
+  padding: 1.1em 0.3em;
   border-top: 1px solid var(--line);
 }
 .detected h3 {
-  font-size: 1.32em;
+  font-size: 1.15em;
 }
 .scanResults h2 {
-  font-size: clamp(1.6rem, 2.6vw, 3rem);
+  font-size: clamp(1.45rem, 2.2vw, 1.875rem);
   margin-bottom: 0.6em;
 }
 .scanResults .btn {
   width: 100%;
-  font-size: 1.18em;
-  padding: 1em;
+  font-size: 1.06em;
+  padding: 0.85em;
 }
 .stepper {
   display: flex;
@@ -639,30 +645,30 @@
 .welcomePhoto .tape {
   top: 32%;
   left: 10%;
-  font-size: 2.65vw;
+  font-size: clamp(1.6rem, 2.3vw, 2.5rem);
 }
 .authBox {
   width: 77%;
-  max-width: 670px;
+  max-width: 454px;
   display: grid;
-  gap: clamp(16px, 2.8vh, 32px);
+  gap: clamp(14px, 2.2svh, 23px);
   margin: 4vh auto;
 }
 .authBox h1 {
-  font-size: clamp(2.4rem, 4.75vw, 5.4rem);
+  font-size: clamp(2.1rem, 3.6vw, 2.875rem);
 }
 .authBox h1 + p {
-  font-size: clamp(1.13rem, 1.88vw, 2rem);
+  font-size: 1.1rem;
   letter-spacing: -0.04em;
 }
 .authBox .tabs {
   margin: 0;
 }
 .authBox form {
-  gap: clamp(12px, 1.9vh, 22px);
+  gap: clamp(12px, 1.75svh, 16px);
 }
 .authBox label:not(.btn) {
-  font-size: 1.04em;
+  font-size: 1em;
   font-weight: 740;
 }
 .authBox label.check {
@@ -680,7 +686,7 @@
   padding: 0.68em;
 }
 .authBox .btn.hot {
-  font-size: 1.16em;
+  font-size: 1.05em;
 }
 .password {
   position: relative;
@@ -708,12 +714,12 @@
 .stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: clamp(20px, 2vw, 40px) 0;
+  margin: clamp(20px, 2.6svh, 28px) 0;
 }
 .stats > div {
   display: flex;
   align-items: center;
-  gap: 2vw;
+  gap: min(1.5vw, 20px);
   justify-content: center;
   padding-inline: 1vw;
   line-height: 1.15;
@@ -726,34 +732,34 @@
   position: relative;
 }
 .stats svg {
-  width: clamp(46px, 4.6vw, 88px);
+  width: clamp(40px, 3.8vw, 52px);
   height: auto;
 }
 .stats > div > span:before {
   content: '';
   position: absolute;
-  right: -0.4vw;
+  right: -5px;
   top: 0;
-  width: 0.72vw;
-  height: 0.23vw;
+  width: 9px;
+  height: 3px;
   transform: rotate(-36deg);
   background: var(--orange);
   border-radius: 4px;
   box-shadow:
-    0.3vw 0.65vw var(--orange),
-    -0.35vw -0.65vw var(--orange);
+    4px 8px var(--orange),
+    -4px -8px var(--orange);
 }
 .stats strong {
   display: block;
-  font-size: clamp(1.7rem, 2.52vw, 3.2rem);
+  font-size: clamp(1.5rem, 2.15vw, 1.875rem);
   letter-spacing: -0.055em;
   margin-top: 0.1em;
-  font-weight: 920;
+  font-weight: 830;
 }
 .summary {
   display: grid;
   grid-template-columns: 2.25fr minmax(240px, 1fr);
-  gap: 1.3vw;
+  gap: 18px;
 }
 .resume {
   border-radius: 17px;
@@ -775,7 +781,7 @@
   display: grid;
   justify-items: start;
   max-width: 51%;
-  padding: 2vw 0 2vw 2vw;
+  padding: 23px 0 23px 24px;
 }
 .resume b {
   text-transform: uppercase;
@@ -783,8 +789,8 @@
   font-size: 0.88em;
 }
 .resume h2 {
-  font-size: clamp(2rem, 3vw, 3.2rem);
-  font-weight: 920;
+  font-size: clamp(1.65rem, 2.45vw, 2.125rem);
+  font-weight: 830;
   margin: 0.35em 0 0.53em;
 }
 .resume p {
@@ -818,16 +824,16 @@ progress::-moz-progress-bar {
 }
 .stock {
   display: grid;
-  padding: 0.9vw 1.45vw;
+  padding: 15px 18px;
 }
 .stock h2 {
   margin-bottom: 0.4em;
-  font-size: 1.55em;
+  font-size: 1.35em;
 }
 .stock > a {
   display: flex;
   align-items: center;
-  gap: 1vw;
+  gap: 13px;
   border-top: 1px solid var(--line);
   padding-block: 0.24em;
 }
@@ -835,7 +841,7 @@ progress::-moz-progress-bar {
   text-decoration: underline;
 }
 .stock .photo {
-  height: 4.25vw;
+  height: 46px;
   width: 31%;
   object-fit: contain;
   mix-blend-mode: multiply;
@@ -872,7 +878,7 @@ progress::-moz-progress-bar {
     width: 89%;
   }
   .authBox h1 {
-    font-size: clamp(2.1rem, 10vw, 4rem);
+    font-size: clamp(1.9rem, 9.5vw, 2.6rem);
   }
   .authBox .between {
     gap: 8px;
@@ -940,15 +946,15 @@ progress::-moz-progress-bar {
   gap: 16px;
 }
 .charts section {
-  padding: 1.3vw;
+  padding: 18px;
   display: flex;
   flex-direction: column;
 }
 .charts h2 {
-  font-size: 1.53em;
+  font-size: 1.32em;
 }
 .bars {
-  height: clamp(175px, 13.5vw, 245px);
+  height: clamp(165px, 20svh, 210px);
   margin: 1.6em 0 0 0;
   display: flex;
   gap: 3%;
@@ -1014,7 +1020,7 @@ progress::-moz-progress-bar {
   background: var(--paper);
   display: grid;
   place-items: center;
-  font-size: clamp(1.2rem, 2vw, 2.3rem);
+  font-size: clamp(1.2rem, 1.9vw, 1.7rem);
   letter-spacing: -0.05em;
 }
 .breakdown > div + div {
@@ -1066,8 +1072,8 @@ progress::-moz-progress-bar {
   font-weight: 760;
 }
 .completed .photo {
-  width: 7.6vw;
-  height: 3.4vw;
+  width: 94px;
+  height: 44px;
   border-radius: 8px;
   object-fit: cover;
 }
@@ -1171,7 +1177,7 @@ progress::-moz-progress-bar {
 .workshop {
   display: grid;
   grid-template-columns: minmax(0, 2.08fr) minmax(300px, 1fr);
-  gap: 1.2vw;
+  gap: 16px;
 }
 .r3-head .tag {
   background: #d4e0b8;
@@ -1179,7 +1185,7 @@ progress::-moz-progress-bar {
   border-radius: 99px;
 }
 .r3-view {
-  min-height: clamp(455px, 39vw, 750px);
+  min-height: clamp(440px, 56svh, 540px);
 }
 .r3-view.bottleView {
   background: radial-gradient(ellipse at 26% 20%, #e8edda, #c6d3b0);
@@ -1240,7 +1246,7 @@ progress::-moz-progress-bar {
   background: var(--paper);
   display: flex;
   align-items: center;
-  gap: 1.6vw;
+  gap: 16px;
   padding: 0 12px;
   border-radius: 15px;
   font-size: 0.93em;
@@ -1264,27 +1270,27 @@ progress::-moz-progress-bar {
   font-weight: 750;
 }
 .instructions {
-  padding: 1vw;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 1vw;
+  gap: 13px;
   background: none;
 }
 .instructions > img {
   border-radius: 13px;
   width: 100%;
   aspect-ratio: 2.24;
+  max-height: clamp(108px, 14svh, 134px);
   object-fit: cover;
 }
 .guide {
-  padding: 0 0.28em;
-  font-size: 1.1em;
+  padding: 0 0.25em;
 }
 .guide progress {
   margin: 0.45em 0 1em;
 }
 .guide h2 {
-  font-size: clamp(1.6rem, 2.38vw, 2.75rem);
+  font-size: clamp(1.4rem, 2vw, 1.75rem);
   letter-spacing: -0.05em;
 }
 .guide p {
@@ -1333,9 +1339,9 @@ progress::-moz-progress-bar {
   gap: 0.36em;
 }
 .stepStrip {
-  margin-top: 1.8vw;
+  margin-top: 16px;
   display: flex;
-  gap: 1vw;
+  gap: 13px;
   overflow-x: auto;
   padding: 4px;
 }
@@ -1377,7 +1383,7 @@ progress::-moz-progress-bar {
 }
 .stepStrip img {
   width: 100%;
-  aspect-ratio: 1.47;
+  aspect-ratio: 1.72;
   object-fit: cover;
   border-radius: 13px;
 }
@@ -1512,6 +1518,13 @@ progress::-moz-progress-bar {
   }
 }
 @media (max-width: 375px) {
+  .topbar > svg,
+  .alerts:after {
+    display: none;
+  }
+  .alerts {
+    gap: 0;
+  }
   .scanResults .detected {
     grid-template-columns: auto 1fr auto auto;
   }
