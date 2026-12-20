@@ -492,6 +492,23 @@
   align-items: start;
   margin-top: 24px;
 }
+.kindPick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kindPick button {
+  min-height: 44px;
+  padding: 0.45em 1.1em;
+  font-weight: 600;
+  border: 1px solid #bebbad;
+  border-radius: 50px;
+}
+.kindPick button:hover {
+  background: var(--green);
+  color: white;
+  border-color: var(--green);
+}
 .scanPhoto {
   max-width: 520px;
   position: relative;

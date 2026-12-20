@@ -28,9 +28,27 @@ const NS = 'http://www.w3.org/2000/svg'
 /** Label anotasi dengan garis penunjuk; label yang bertabrakan digeser ke atas. */
 function attachTags(eng: Engine, layer: HTMLDivElement, svg: SVGSVGElement) {
   const pool: { el: HTMLDivElement; line: SVGLineElement; dot: SVGCircleElement }[] = []
+  const caption = document.createElement('div')
+  caption.className = 'r3-caption'
+  layer.appendChild(caption)
   eng.onTags((list: { tag: Tag; x: number; y: number; vis: boolean }[]) => {
     const W = layer.clientWidth
-    const vis = list.filter((t) => t.vis).sort((a, b) => a.y - b.y)
+    const now = list.find((t) => t.vis && t.tag.caption)?.tag.text ?? ''
+    caption.hidden = !now
+    if (now && caption.dataset.text !== now) {
+      caption.dataset.text = now
+      // nama ujung tali diberi warna yang sama dengan talinya
+      caption.replaceChildren(
+        ...now.split(/(^\d+\/\d+|blue|orange)/).map((part) => {
+          if (!/^(\d+\/\d+|blue|orange)$/.test(part)) return part
+          const b = document.createElement('b')
+          b.className = /\d/.test(part) ? 'step' : part
+          b.textContent = part
+          return b
+        }),
+      )
+    }
+    const vis = list.filter((t) => t.vis && !t.tag.caption).sort((a, b) => a.y - b.y)
     const placed: { x: number; y: number; w: number; h: number }[] = []
     vis.forEach((t, i) => {
       let p = pool[i]
@@ -80,6 +98,7 @@ function attachTags(eng: Engine, layer: HTMLDivElement, svg: SVGSVGElement) {
   })
   return () => {
     pool.forEach((p) => p.el.remove())
+    caption.remove()
     svg.replaceChildren()
   }
 }

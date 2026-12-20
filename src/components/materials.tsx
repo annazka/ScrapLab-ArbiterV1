@@ -236,7 +236,10 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const [sel, setSel] = useState(0)
   const at = Math.min(sel, items.length - 1)
   const cur = items[at]
-  const currentPhoto = cur?.photo || photos.at(-1)
+  // foto yang isinya belum diketahui (AI mati, gagal, atau tidak menemukan apa-apa): tanya, jangan menebak
+  const unknown =
+    pending || s.busy ? undefined : photos.find((p) => !items.some((m) => m.photo === p))
+  const currentPhoto = unknown || cur?.photo || photos.at(-1)
   const example = !photos.length && !items.length
   const markers = example
     ? sample.map((point, i) => ({ point, i }))
@@ -285,7 +288,6 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     const photo = pending
     setPending('')
     if (s.ai) void s.run(() => scan(photo))
-    else add([{ ...fresh(kind), photo }])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, s.busy])
 
@@ -355,6 +357,22 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               ))}
             </ul>
           )}
+          {unknown && (
+            <section className="stack" aria-labelledby="photo-question">
+              <h2 id="photo-question">What is in this photo?</h2>
+              <div className="kindPick">
+                {kinds.map((c) => (
+                  <button
+                    type="button"
+                    key={c}
+                    onClick={() => add([{ ...fresh(c), name: c === 'Other' ? '' : c, photo: unknown }])}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           <UploadPhoto
             s={s}
             src=""
@@ -367,7 +385,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
           {s.ai ? null : (
             <p className="muted">
               {!s.db ? (
-                'Manual entry is available on this device.'
+                'Photos are not recognised automatically here yet. Choose the material yourself.'
               ) : !s.session ? (
                 <>
                   <a className="link" href="#signin">
@@ -376,11 +394,11 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
                   to detect items automatically.
                 </>
               ) : (
-                'Auto-detect is off. Fill in each card yourself.'
+                'Auto-detect is off. Choose the material yourself.'
               )}
             </p>
           )}
-          {cur?.photo && preview && (
+          {!unknown && cur?.photo && preview && (
             <section className="stack" aria-label="Photo to 3D">
               <h2>From photo to 3D</h2>
               <label>
