@@ -1187,8 +1187,7 @@ progress::-moz-progress-bar {
 .r3-view {
   min-height: clamp(440px, 56svh, 540px);
 }
-.r3-view.studioView,
-.r3-view.bottleView {
+.r3-view.studioView {
   background: radial-gradient(ellipse at 26% 20%, #e8edda, #c6d3b0);
 }
 .r3-view > p {
@@ -1381,11 +1380,6 @@ progress::-moz-progress-bar {
   font-weight: 680;
   line-height: 1.2;
 }
-.stepStrip button span {
-  display: block;
-  padding: 43px 10px 14px;
-  font-size: 0.85em;
-}
 .stepStrip button[aria-current] {
   outline: 3px solid var(--orange);
   outline-offset: 1px;
@@ -1515,13 +1509,10 @@ progress::-moz-progress-bar {
   }
 }
 @media (max-width: 760px) {
-  .bottleView .r3-zoom {
-    flex-direction: row;
-    top: 12px;
-    translate: none;
-  }
   .demo3 .r3-zoom {
+    flex-direction: row;
     top: 80px;
+    translate: none;
   }
   .scanResults .btn {
     padding-inline: 0.5em;
@@ -1557,5 +1548,138 @@ progress::-moz-progress-bar {
   }
   .scanResults .detected .dot {
     display: none;
+  }
+}
+/* Layar tutorial muat satu layar: 3D mengisi sisa tinggi, petunjuk dan tombol selalu terlihat. */
+@media (min-width: 761px) and (min-height: 480px) {
+  .content:has(> .workshop) {
+    --shot: clamp(56px, 11.5svh, 112px);
+    height: calc(100dvh - var(--top));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-block: 14px;
+  }
+  .content:has(> .workshop) > * {
+    flex: none;
+    margin-block: 0;
+  }
+  .content > .r3-head h1 {
+    font-size: 1.75rem;
+  }
+  .content > .workshop {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1.25fr) minmax(330px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .workshop > .r3-view {
+    min-height: 0;
+  }
+  .workshop > .instructions {
+    min-height: 0;
+    padding: 12px;
+    gap: 10px;
+  }
+  .instructions > img {
+    flex: none;
+    height: clamp(84px, 14svh, 134px);
+  }
+  .instructions > .guide {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .instructions:not([data-fit='0']) > img {
+    display: none;
+  }
+  .instructions[data-fit='2'] > .guide {
+    font-size: 0.94em;
+  }
+  .instructions[data-fit='3'] > .guide {
+    font-size: 0.88em;
+  }
+  .instructions[data-fit='4'] > .guide {
+    font-size: 0.82em;
+  }
+  .instructions[data-fit='5'] > .guide {
+    font-size: 0.77em;
+  }
+  /* langkah panjang: keterangan barang sebaris dengan namanya */
+  .instructions:is([data-fit='3'], [data-fit='4'], [data-fit='5']) .guide small {
+    display: inline;
+    margin-left: 0.4em;
+  }
+  .guide progress {
+    margin: 0.35em 0 0.7em;
+  }
+  .guide h2 {
+    font-size: 1.45em;
+  }
+  .guide .guideSteps li {
+    margin: 0.4em 0;
+  }
+  .guide .safety,
+  .guide .note {
+    margin: 0.5em 0;
+    padding: 0.5em 0.75em;
+    font-size: 0.94em;
+  }
+  .guide section {
+    margin-top: 0.6em;
+    padding-top: 0.5em;
+  }
+  .guide section ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4em 1em;
+    margin-top: 0.4em;
+  }
+  .guide section li {
+    margin: 0;
+    gap: 0.45em;
+    font-size: 0.94em;
+    line-height: 1.2;
+  }
+  .guide section li svg {
+    width: 1.5em;
+    height: 1.5em;
+  }
+  .instructions:is([data-fit='3'], [data-fit='4'], [data-fit='5']) .guide li,
+  .instructions:is([data-fit='3'], [data-fit='4'], [data-fit='5']) .guide p {
+    margin-block: 0.28em;
+    line-height: 1.25;
+  }
+  .instructions:is([data-fit='3'], [data-fit='4'], [data-fit='5']) .guide section {
+    margin-top: 0.4em;
+    padding-top: 0.35em;
+  }
+  .instructions:is([data-fit='3'], [data-fit='4'], [data-fit='5']) .guide section ul {
+    gap: 0 1em;
+    margin-top: 0;
+  }
+  .instructions:is([data-fit='3'], [data-fit='4'], [data-fit='5']) .guide :is(.safety, .note) {
+    padding-block: 0.35em;
+  }
+  .instructions:is([data-fit='3'], [data-fit='4'], [data-fit='5']) .guide progress {
+    margin: 0.2em 0 0.4em;
+  }
+  .instructions > .stepButtons {
+    margin: 0;
+    padding: 0;
+  }
+  .content > .stepStrip {
+    gap: 12px;
+  }
+  .content > .stepStrip button {
+    min-width: 0;
+    height: var(--shot);
+    max-width: calc(var(--shot) * 2.1);
+  }
+  .content > .stepStrip img {
+    display: block;
+    height: 100%;
+    aspect-ratio: auto;
   }
 }

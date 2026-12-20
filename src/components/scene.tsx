@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { Maximize, Minus, Orbit, Plus, RotateCw } from 'lucide-react'
 import { parseDims } from '@/lib/reform'
+import { THEMES, type View } from '@/lib/reform/engine'
 
 const tau = 2 * Math.PI
 const point = (x: number, r: number, a: number) => new T.Vector3(x, r * Math.cos(a), r * Math.sin(a))
@@ -143,7 +144,7 @@ function createBottle(canvas: HTMLCanvasElement, dimensions: string) {
     if (!w || !h) return
     renderer.setSize(w, h, false)
     camera.aspect = w / h
-    camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(2.12, 3.24 / camera.aspect) / 11))
+    camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(2.12, 3.7 / camera.aspect) / 11))
     camera.updateProjectionMatrix()
     render()
   })
@@ -283,15 +284,43 @@ function createBottle(canvas: HTMLCanvasElement, dimensions: string) {
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      uniforms: { tint: { value: new T.Color(0.09, 0.19, 0.04) } },
       vertexShader:
         'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:
-        'varying vec2 v;void main(){float d=length((v-.5)*2.);gl_FragColor=vec4(.09,.19,.04,.48*(1.-smoothstep(.18,1.,d)));}',
+        'uniform vec3 tint;varying vec2 v;void main(){float d=length((v-.5)*2.);gl_FragColor=vec4(tint,.48*(1.-smoothstep(.18,1.,d)));}',
     }),
   )
   shadow.rotation.x = -Math.PI / 2
   shadow.position.set(0.18, -1.22, -0.25)
   scene.add(shadow)
+  // gaya Clay: abu-abu polos seperti editor 3D, bahan aslinya disimpan untuk kembali ke Realistic
+  const clayOf = new Map<T.Material, T.Material>()
+  const clay = (color: string, extra: T.MeshStandardMaterialParameters = {}) =>
+    new T.MeshStandardMaterial({ color, roughness: 0.72, side: T.DoubleSide, ...extra })
+  const shell = clay('#a6a6a6', { transparent: true, opacity: 0.5, depthWrite: false })
+  const grey = clay('#c4c4c4')
+  const earth = clay('#6f6f6f')
+  const cord = clay('#d8d1c1')
+  const skins: [T.Mesh, T.Material, T.Material][] = []
+  const skin = (root: T.Object3D, pick: (m: T.Material) => T.Material) =>
+    root.traverse((o) => {
+      if (!(o instanceof T.Mesh) || o.material === accent) return
+      const real = o.material as T.Material
+      if (!clayOf.has(real)) clayOf.set(real, pick(real))
+      skins.push([o, real, clayOf.get(real)!])
+    })
+  cords.forEach((c) => skin(c, () => cord))
+  skin(soil, () => earth)
+  skin(plant, () => grey)
+  const done = new Set(skins.map(([o]) => o))
+  model.traverse((o) => {
+    if (o instanceof T.Mesh && !done.has(o)) skin(o, (m) => (m === plastic ? shell : grey))
+  })
+  const clayGrid = new T.GridHelper(26, 56, THEMES.blender.grid.major, THEMES.blender.grid.minor)
+  clayGrid.position.y = -1.23
+  clayGrid.visible = false
+  scene.add(clayGrid)
   reset()
   return {
     reset,
@@ -322,6 +351,15 @@ function createBottle(canvas: HTMLCanvasElement, dimensions: string) {
       plant.scale.setScalar(Math.max(0.001, clamp(t - 4)))
       render()
     },
+    setShading(v: View) {
+      const isClay = v === 'clay'
+      for (const [mesh, real, flat] of skins) mesh.material = isClay ? flat : real
+      grid.visible = !isClay
+      clayGrid.visible = isClay
+      shadow.material.uniforms.tint.value.setRGB(...(isClay ? ([0, 0, 0] as const) : ([0.09, 0.19, 0.04] as const)))
+      light.color.set(isClay ? THEMES.blender.light.sun : '#fff4d2')
+      render()
+    },
     dispose() {
       resize.disconnect()
       controls.dispose()
@@ -332,6 +370,10 @@ function createBottle(canvas: HTMLCanvasElement, dimensions: string) {
           if (o instanceof T.InstancedMesh) o.dispose()
         }
       })
+      for (const [, real, flat] of skins) {
+        real.dispose()
+        flat.dispose()
+      }
       env.dispose()
       renderer.dispose()
     },
@@ -341,11 +383,13 @@ export default function Bottle({
   index,
   progress,
   dimensions,
+  shading = 'real',
   onReady,
 }: {
   index: number
   progress: number
   dimensions: string
+  shading?: View
   onReady: (list: number[]) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null),
@@ -362,6 +406,9 @@ export default function Bottle({
   useEffect(() => {
     viewer.current?.seek(index, progress)
   }, [index, progress, dimensions])
+  useEffect(() => {
+    viewer.current?.setShading(shading)
+  }, [shading, dimensions])
   return (
     <>
       <canvas

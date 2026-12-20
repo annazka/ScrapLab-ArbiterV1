@@ -263,3 +263,29 @@ test('sign-in form switches modes and can reveal a password', async ({ page }) =
   await page.getByRole('link', { name: 'Continue as guest' }).click()
   await expect(page.locator('.stats')).toContainText('0 items')
 })
+
+test('tutorials fit one screen, show a picture per step and offer Clay for the bottle planter', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  // langkah terpanjang di antara semua resep, dan panduan botol yang punya viewer sendiri
+  for (const [id, n] of [
+    ['organizer_campuran', 3],
+    ['planter', 2],
+  ] as const) {
+    await page.goto('/#workshop/' + id)
+    await page.getByRole('button', { name: new RegExp('^Step ' + n + ':') }).click()
+    await expect(page.getByText('Step ' + n + ' of')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next step' })).toBeInViewport({ ratio: 1 })
+    const over = await page.evaluate(() => {
+      const guide = document.querySelector('.guide')!
+      return [document.documentElement.scrollHeight - innerHeight, guide.scrollHeight - guide.clientHeight]
+    })
+    expect(Math.max(...over)).toBeLessThanOrEqual(1)
+  }
+  await page.getByRole('button', { name: 'Clay', exact: true }).click()
+  await expect(page.locator('.stepStrip img').first()).toHaveAttribute('src', '/studio/step-1-clay.webp')
+  await expect
+    .poll(() => page.locator('.stepStrip img').evaluateAll((l) => l.every((i) => (i as HTMLImageElement).naturalWidth > 0)))
+    .toBe(true)
+})
