@@ -314,7 +314,7 @@ export default function Page() {
           <span className="mobileScanIcon">
             <ScanLine aria-hidden="true" />
           </span>
-          <span>Scan waste</span>
+          <span>Scan</span>
         </a>
         {mobilePrimary.slice(3).map(([key, label, Icon]) => (
           <a href={'#' + key} key={key} aria-current={active === key ? 'page' : undefined}>
