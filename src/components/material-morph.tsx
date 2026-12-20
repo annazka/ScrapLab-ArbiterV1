@@ -24,6 +24,7 @@ export default function MaterialMorph({ mat, size, photo, label }: MorphProps) {
 
   useEffect(() => {
     const e = createEngine(canvas.current!)
+    e.setShading('real')
     eng.current = e
     return () => {
       e.dispose()

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { ArrowRight, Minus, Check, Clock3, Pencil, Plus, Trash2, Weight, X } from 'lucide-react'
 import {
@@ -16,6 +16,7 @@ import {
 import { go, money, read, uid, type Store } from '@/lib/store'
 import { Heading, Cta, Feedback, Modal, Photo, Submit, UploadPhoto } from './ui'
 import type { Detection } from '@/lib/ai'
+import { prepare, recognize } from '@/lib/recognize'
 import { formatDims, parseDims, previewFor, ROUND_KINDS } from '@/lib/reform'
 
 const Morph = dynamic(() => import('./material-morph'), {
@@ -223,6 +224,15 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const [detections, detect] = useState<Record<string, Detection>>({})
   const [skip, exclude] = useState<string[]>([])
   const [expanded, edit] = useState<string[]>([])
+  /** kartu yang jenisnya ditebak di perangkat dan belum diganti pengguna */
+  const [guessed, setGuessed] = useState<string[]>([])
+  const result = useRef<HTMLElement>(null)
+  useEffect(() => {
+    // tombol unggah ada di bawah foto: bawa hasil 3D terbaru ke layar
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (guessed.length)
+      result.current?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+  }, [guessed.length])
   const included = items.filter((m) => !skip.includes(m.id))
   const quantity = included.reduce((n, m) => n + m.quantity, 0)
   const [examples, updateExamples] = useState(() =>
@@ -237,8 +247,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const at = Math.min(sel, items.length - 1)
   const cur = items[at]
   // foto yang isinya belum diketahui (AI mati, gagal, atau tidak menemukan apa-apa): tanya, jangan menebak
-  const unknown =
-    pending || s.busy ? undefined : photos.find((p) => !items.some((m) => m.photo === p))
+  const unknown = pending || s.busy ? undefined : photos.find((p) => !items.some((m) => m.photo === p))
   const currentPhoto = unknown || cur?.photo || photos.at(-1)
   const example = !photos.length && !items.length
   const markers = example
@@ -248,6 +257,10 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
         i,
       }))
   const preview = cur && previewFor(cur.category, cur.dimensions)
+  const reading = !!currentPhoto && s.busy && !items.some((m) => m.photo === currentPhoto)
+  // foto berubah menjadi model di tempat yang sama, kecuali foto itu masih memuat penanda dari Gemini
+  const morph = !unknown && !reading && !!cur?.photo
+  const marked = markers.some((m) => m.point)
   /** Ubah sebagian isi kartu lewat id: unggah foto selesai belakangan, jadi jangan timpa isian terbaru. */
   const patch = (id: string, change: Partial<Material>) =>
     set((all) => all.map((x) => (x.id === id ? { ...x, ...change } : x)))
@@ -258,7 +271,9 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
 
   /** Foto → Gemini mencari tiap benda → satu kartu material per benda, lengkap dengan perkiraan ukuran. */
   async function scan(photo: string) {
-    const { items: found } = await s.ask({ task: 'scan' }, photo)
+    const answer = s.ai ? await s.ask({ task: 'scan' }, photo).catch(() => null) : null
+    if (!answer) return guess(photo)
+    const found = answer.items
     if (!found.length)
       throw Error('No materials found in this photo. Try a clearer photo or enter the details yourself.')
     const notes: Record<string, Detection> = {}
@@ -282,12 +297,24 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     detect((d) => ({ ...d, ...notes }))
     add(made)
   }
+  /** Tanpa Gemini: kenali jenis benda di perangkat ini. Kalau tidak yakin, halaman bertanya. */
+  async function guess(photo: string) {
+    const kind = await recognize(photo).catch(() => null)
+    if (!kind) return
+    const made = { ...fresh(kind), name: kind, photo }
+    setGuessed((all) => [...all, made.id])
+    add([made])
+  }
+  useEffect(() => {
+    // unduh lebih awal supaya foto pertama cepat dikenali; kegagalan ditangani saat foto dibaca
+    if (!s.ai) void prepare().catch(() => {})
+  }, [s.ai])
   // unggahan berjalan di dalam s.run sendiri; deteksi menunggu sampai unggahan selesai
   useEffect(() => {
     if (!pending || s.busy) return
     const photo = pending
     setPending('')
-    if (s.ai) void s.run(() => scan(photo))
+    void s.run(() => scan(photo))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, s.busy])
 
@@ -298,7 +325,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
       <MaterialTabs s={s} scanning />
       <div className="scanLayout">
         <aside className="stack">
-          {(example || currentPhoto) && (
+          {(example || (currentPhoto && (marked || !morph || !preview))) && (
             <div className="scanPhoto">
               <img
                 src={currentPhoto || '/studio/sample.webp'}
@@ -325,6 +352,49 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               )}
             </div>
           )}
+          {reading && <p role="status">Looking at your photo…</p>}
+          {morph && (
+            <section className="stack" aria-label="Photo to 3D" ref={result}>
+              <h2>From photo to 3D</h2>
+              {preview ? (
+                <Morph
+                  mat={preview.mat}
+                  size={preview.size}
+                  photo={cur.photo}
+                  label={'Material ' + (at + 1) + ' · ' + (cur.name.trim() || cur.category)}
+                />
+              ) : (
+                <p className="muted">No 3D model for this material yet. You can still add it.</p>
+              )}
+              <label>
+                What is in the photo?
+                <select
+                  value={cur.category}
+                  onChange={(e) => {
+                    const category = e.target.value as Material['category']
+                    // nama hasil tebakan ikut berganti selama belum diketik sendiri
+                    patch(cur.id, {
+                      category,
+                      ...(cur.name === cur.category
+                        ? { name: category === 'Other' ? '' : category }
+                        : {}),
+                    })
+                    setGuessed((all) => all.filter((id) => id !== cur.id))
+                  }}
+                >
+                  {kinds.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              {guessed.includes(cur.id) && (
+                <p className="muted">
+                  Recognised on this device. Not right? Choose another material. The size shown is
+                  typical, so enter yours if you have measured it.
+                </p>
+              )}
+            </section>
+          )}
           {photos.length > 0 && (
             <ul className="photo-strip">
               {photos.map((p, i) => (
@@ -345,6 +415,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
                   <button
                     type="button"
                     className="icon"
+                    disabled={s.busy}
                     aria-label={'Remove photo ' + (i + 1) + ' and its materials'}
                     onClick={() => {
                       setPhotos((all) => all.filter((_, j) => j !== i))
@@ -360,6 +431,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
           {unknown && (
             <section className="stack" aria-labelledby="photo-question">
               <h2 id="photo-question">What is in this photo?</h2>
+              <p className="muted">It could not be recognised for sure. Choose the closest material.</p>
               <div className="kindPick">
                 {kinds.map((c) => (
                   <button
@@ -382,43 +454,19 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               setPending(v)
             }}
           />
-          {s.ai ? null : (
+          {!s.ai && (
             <p className="muted">
-              {!s.db ? (
-                'Photos are not recognised automatically here yet. Choose the material yourself.'
-              ) : !s.session ? (
+              Photos are recognised on your device, one item per photo.
+              {s.db && !s.session && (
                 <>
+                  {' '}
                   <a className="link" href="#signin">
                     Sign in
                   </a>{' '}
-                  to detect items automatically.
+                  to find several items at once.
                 </>
-              ) : (
-                'Auto-detect is off. Choose the material yourself.'
               )}
             </p>
-          )}
-          {!unknown && cur?.photo && preview && (
-            <section className="stack" aria-label="Photo to 3D">
-              <h2>From photo to 3D</h2>
-              <label>
-                What is in the photo?
-                <select
-                  value={cur.category}
-                  onChange={(e) => patch(cur.id, { category: e.target.value as Material['category'] })}
-                >
-                  {kinds.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
-              <Morph
-                mat={preview.mat}
-                size={preview.size}
-                photo={cur.photo}
-                label={'Material ' + (at + 1) + ' · ' + (cur.name.trim() || cur.category)}
-              />
-            </section>
           )}
         </aside>
         <form

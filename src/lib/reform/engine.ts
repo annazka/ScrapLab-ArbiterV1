@@ -4881,7 +4881,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
       h = canvas.clientHeight
     if (
       canvas.width !== Math.floor(w * renderer.getPixelRatio()) ||
-      canvas.height !== Math.floor(h * renderer.getPixelRatio())
+      canvas.height !== Math.floor(h * renderer.getPixelRatio()) ||
+      // kanvas bisa sudah berukuran benar dari engine sebelumnya
+      Math.abs(camera.aspect - w / h) > 1e-3
     ) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h
@@ -4942,6 +4944,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       float r = dot(d, d);
       if (r > 0.25) discard;
       gl_FragColor = vec4(vColor, uFade * (1.0 - smoothstep(0.16, 0.25, r)));
+      #include <colorspace_fragment>
     }`
   function loadImage(src: string) {
     return new Promise<HTMLImageElement>((res, rej) => {
@@ -5132,8 +5135,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
     tex.needsUpdate = true
     const plane = new THREE.Mesh(
       new THREE.PlaneGeometry(W, H),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }),
+      // foto tinggi menembus lantai: gambar di depan semuanya supaya tetap utuh
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthTest: false }),
     )
+    plane.renderOrder = 10
     plane.position.copy(c)
     plane.quaternion.copy(camera.quaternion)
     root.add(plane)
@@ -5152,6 +5157,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
         m.opacity = 0
       }
     })
+    // tidak digambar sama sekali sampai titiknya mendarat, supaya tidak memotong foto atau berbayang
+    p.group.visible = false
     const lock = { enabled: controls.enabled }
     controls.enabled = false
     intro = gsap.timeline()
@@ -5161,6 +5168,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       .to(plane.material, { opacity: 0, duration: 0.35, ease: 'sine.out' })
       .to(um.uT, { value: 1.45, duration: 2.6, ease: 'none' }, '<')
       .add('land', '-=0.7')
+      .set(p.group, { visible: true }, 'land')
       .to(um.uFade, { value: 0, duration: 0.7, ease: 'sine.in' }, 'land+=0.2')
     fades.forEach((f) => intro!.to(f.m, { opacity: f.o, duration: 0.8, ease: 'sine.out' }, 'land'))
     await new Promise<void>((res) =>

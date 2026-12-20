@@ -145,10 +145,9 @@ test('photo comes first and each photo adds a material card', async ({ page }) =
   await page.goto('/#scanner')
   await expect(page.locator('.material-card')).toHaveCount(0)
   await page.locator('aside input[type=file]').first().setInputFiles('public/bottle.webp')
-  // tanpa AI, foto tidak boleh diam-diam dianggap botol
-  await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toBeVisible()
-  await expect(page.locator('.material-card')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Plastic bottle', exact: true }).click()
+  // dikenali di perangkat: model 3D langsung muncul tanpa ditanya
+  await expect(page.getByLabel('What is in the photo?')).toHaveValue('Plastic bottle', { timeout: 30000 })
+  await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toHaveCount(0)
   const first = page.locator('.material-card').first()
   await expect(first.getByRole('heading', { name: 'Material 1' })).toBeVisible()
   await first.getByLabel('Diameter').fill('7')
@@ -157,8 +156,7 @@ test('photo comes first and each photo adds a material card', async ({ page }) =
   await expect(page.locator('.r3-morph canvas')).toBeVisible({ timeout: 20000 })
   await expect(page.locator('.r3-morph figcaption')).toContainText('7 × 7 × 24 cm')
 
-  await page.locator('aside input[type=file]').first().setInputFiles('public/planter.webp')
-  await page.getByRole('button', { name: 'Cardboard', exact: true }).click()
+  await page.locator('aside input[type=file]').first().setInputFiles('public/cardboard.webp')
   const second = page.locator('.material-card').nth(1)
   await expect(second.getByRole('heading', { name: 'Material 2' })).toBeVisible()
   await expect(second.getByLabel('Category')).toHaveValue('Cardboard')
@@ -179,6 +177,17 @@ test('photo comes first and each photo adds a material card', async ({ page }) =
   await page.goto('/#workshop/planter')
   await expect(page.getByText('sized to your 7 × 7 × 24 cm')).toBeVisible({ timeout: 20000 })
   expect(errors).toEqual([])
+})
+
+test('a photo that cannot be recognised is asked about, never guessed', async ({ page }) => {
+  await page.route('**/ai/objects.onnx', (r) => r.abort())
+  await page.goto('/#scanner')
+  await page.locator('aside input[type=file]').first().setInputFiles('public/bottle.webp')
+  await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toBeVisible({ timeout: 30000 })
+  await expect(page.locator('.material-card')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Tin can', exact: true }).click()
+  await expect(page.getByLabel('What is in the photo?')).toHaveValue('Tin can')
+  await expect(page.locator('.r3-morph canvas')).toBeVisible({ timeout: 20000 })
 })
 
 test('workshop gallery filters by search and material, then opens a project', async ({ page }) => {
