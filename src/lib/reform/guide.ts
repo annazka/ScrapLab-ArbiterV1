@@ -68,6 +68,8 @@ const NOUN: Record<MaterialId, [string, string]> = {
   koran: ['sheet', 'sheets'],
   kertas: ['sheet', 'sheets'],
   tabung_kertas: ['roll', 'rolls'],
+  kayu: ['board', 'boards'],
+  kain: ['cloth', 'cloths'],
 }
 
 export type NeedIcon =

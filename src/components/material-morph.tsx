@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { createEngine } from '@/lib/reform/engine'
 import type { MaterialId, Ukuran } from '@/lib/reform/types'
+import type { Look } from '@/lib/measure'
 
 type Engine = ReturnType<typeof createEngine>
 export type MorphProps = {
@@ -10,11 +11,15 @@ export type MorphProps = {
   size: Ukuran
   /** data URL foto bahan; tanpa foto, model langsung ditampilkan */
   photo: string
+  /** hasil baca bentuk dari foto: fotonya ditempel ke model */
+  look?: Look
+  /** warna utama benda di foto, dipakai kalau fotonya tidak ditempel */
+  tint?: string
   label: string
 }
 
 /** Foto bahan pecah menjadi partikel yang membentuk model 3D dengan ukuran milik pengguna. */
-export default function MaterialMorph({ mat, size, photo, label }: MorphProps) {
+export default function MaterialMorph({ mat, size, photo, look, tint, label }: MorphProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const eng = useRef<Engine | null>(null)
   const [run, setRun] = useState(0)
@@ -46,16 +51,20 @@ export default function MaterialMorph({ mat, size, photo, label }: MorphProps) {
     setBusy(!!photo && !reduce)
     // tunggu satu frame supaya ukuran canvas sudah final sebelum titik foto dihitung
     const id = requestAnimationFrame(() => {
-      e.materialize(mat, size, reduce ? undefined : photo || undefined).finally(
-        () => alive && setBusy(false),
-      )
+      e.materialize(
+        mat,
+        size,
+        reduce ? undefined : photo || undefined,
+        look && photo ? { photo, look } : undefined,
+        tint,
+      ).finally(() => alive && setBusy(false))
     })
     return () => {
       alive = false
       cancelAnimationFrame(id)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, photo, run])
+  }, [key, photo, look, tint, run])
 
   return (
     <figure className="r3-morph">

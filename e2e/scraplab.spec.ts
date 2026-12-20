@@ -146,12 +146,19 @@ test('photo comes first and each photo adds a material card', async ({ page }) =
   await expect(page.locator('.material-card')).toHaveCount(0)
   await page.locator('aside input[type=file]').first().setInputFiles('public/bottle.webp')
   // dikenali di perangkat: model 3D langsung muncul tanpa ditanya
-  await expect(page.getByLabel('What is in the photo?')).toHaveValue('Plastic bottle', { timeout: 30000 })
+  await expect(page.getByLabel('What is in the photo?')).toHaveValue('Plastic bottle', {
+    timeout: 30000,
+  })
   await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toHaveCount(0)
   const first = page.locator('.material-card').first()
   await expect(first.getByRole('heading', { name: 'Material 1' })).toBeVisible()
+  // ukuran sudah terisi dari foto; satu sisi yang diketik menggeser sisi lainnya
+  const height = first.getByLabel('Height')
+  await expect(height).not.toHaveValue('', { timeout: 20000 })
+  const guess = [await first.getByLabel('Diameter').inputValue(), await height.inputValue()].map(Number)
   await first.getByLabel('Diameter').fill('7')
-  await first.getByLabel('Height').fill('24')
+  expect(Math.abs(+(await height.inputValue()) - (7 * guess[1]) / guess[0])).toBeLessThan(0.2)
+  await height.fill('24')
   await expect(page.getByRole('heading', { name: 'From photo to 3D' })).toBeVisible()
   await expect(page.locator('.r3-morph canvas')).toBeVisible({ timeout: 20000 })
   await expect(page.locator('.r3-morph figcaption')).toContainText('7 × 7 × 24 cm')
@@ -183,7 +190,9 @@ test('a photo that cannot be recognised is asked about, never guessed', async ({
   await page.route('**/ai/objects.onnx', (r) => r.abort())
   await page.goto('/#scanner')
   await page.locator('aside input[type=file]').first().setInputFiles('public/bottle.webp')
-  await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toBeVisible({ timeout: 30000 })
+  await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toBeVisible({
+    timeout: 30000,
+  })
   await expect(page.locator('.material-card')).toHaveCount(0)
   await page.getByRole('button', { name: 'Tin can', exact: true }).click()
   await expect(page.getByLabel('What is in the photo?')).toHaveValue('Tin can')
@@ -293,14 +302,21 @@ test('tutorials fit one screen, show a picture per step and offer Clay for the b
     await expect(page.getByRole('button', { name: 'Next step' })).toBeInViewport({ ratio: 1 })
     const over = await page.evaluate(() => {
       const guide = document.querySelector('.guide')!
-      return [document.documentElement.scrollHeight - innerHeight, guide.scrollHeight - guide.clientHeight]
+      return [
+        document.documentElement.scrollHeight - innerHeight,
+        guide.scrollHeight - guide.clientHeight,
+      ]
     })
     expect(Math.max(...over)).toBeLessThanOrEqual(1)
   }
   await page.getByRole('button', { name: 'Clay', exact: true }).click()
   await expect(page.locator('.stepStrip img').first()).toHaveAttribute('src', '/studio/step-1-clay.webp')
   await expect
-    .poll(() => page.locator('.stepStrip img').evaluateAll((l) => l.every((i) => (i as HTMLImageElement).naturalWidth > 0)))
+    .poll(() =>
+      page
+        .locator('.stepStrip img')
+        .evaluateAll((l) => l.every((i) => (i as HTMLImageElement).naturalWidth > 0)),
+    )
     .toBe(true)
 })
 

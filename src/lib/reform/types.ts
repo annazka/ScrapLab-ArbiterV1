@@ -13,6 +13,8 @@ export type MaterialId =
   | 'koran'
   | 'kertas'
   | 'tabung_kertas'
+  | 'kayu'
+  | 'kain'
 
 export type Shape = 'lathe' | 'box' | 'sheet' | 'cylinder' | 'rope' | 'disc'
 
