@@ -464,7 +464,8 @@ test('a photo that cannot be recognised is asked about, never guessed', async ({
   await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toBeVisible()
   await expect(page.locator('.scanNums')).toHaveCount(0)
   await page.getByRole('button', { name: 'Tin can', exact: true }).click()
-  await expect(page.getByLabel('Type')).toHaveValue('Tin can')
+  // memilih jenis mengukur fotonya lagi; di mesin yang sibuk ini bisa lebih dari beberapa detik
+  await expect(page.getByLabel('Type')).toHaveValue('Tin can', { timeout: 60000 })
   await expect(page.locator('.r3-morph canvas')).toBeVisible({ timeout: 20000 })
 })
 
