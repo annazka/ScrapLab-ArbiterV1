@@ -1,5 +1,6 @@
 // Membuat gambar kartu galeri (public/recipes/<mode>/<id>.webp) dari model 3D tiap resep.
 // Jalankan dev server dulu (npm run dev), lalu: node scripts/render-thumbnails.mjs [--view=real|clay] [id ...]
+// Bawaan hanya clay: gambar 'real' berisi foto buatan AI dan akan tertimpa kalau memakai --view=real.
 import { chromium } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
@@ -8,7 +9,7 @@ const args = process.argv.slice(2)
 const only = args.filter((a) => !a.startsWith('--'))
 const pick = args.find((a) => a.startsWith('--view='))?.slice(7)
 const out = process.env.OUT || 'public/recipes'
-const views = pick ? [pick] : ['real', 'clay']
+const views = [pick || 'clay']
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 900, height: 700 } })
 await page.goto(base + '/#workshop/pot_gantung_botol')
