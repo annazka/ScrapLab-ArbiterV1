@@ -24,7 +24,8 @@ import { ids } from '@/lib/catalog'
 import { Home } from '@/components/home'
 import { Logo, Feedback } from '@/components/ui'
 import { Auth, Overview, Settings, SignOut } from '@/components/account'
-import { Discover, Inventory } from '@/components/materials'
+import { Discover } from '@/components/discover'
+import { Inventory } from '@/components/materials'
 import { Scanner } from '@/components/scanner'
 import { Workshop } from '@/components/workshop'
 import { Gallery } from '@/components/gallery'
@@ -248,7 +249,7 @@ export default function Page() {
           ) : page === 'materials' ? (
             <Inventory s={s} selected={selected} pick={pick} />
           ) : page === 'discover' ? (
-            <Discover s={s} selection={param} />
+            <Discover key={s.owner + param} s={s} selection={param} />
           ) : page === 'workshop' ? (
             rid ? (
               <Workshop

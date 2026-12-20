@@ -22,6 +22,14 @@ async function account(page: Page) {
   await page.route('https://example.supabase.co/**', (r) => {
     const req = r.request(),
       path = new URL(req.url()).pathname
+    if (path.endsWith('/auth/v1/user'))
+      return r.fulfill({
+        json: {
+          id: '12345678-0000-0000-0000-000000000001',
+          email: 'maker@example.org',
+          user_metadata: req.postDataJSON()?.data,
+        },
+      })
     if (path.includes('/storage/')) return r.fulfill({ json: { signedURL: '/test' } })
     if (path.endsWith('/materials')) {
       if (req.method() === 'POST') for (const item of req.postDataJSON()) materials.set(item.id, item)
@@ -99,9 +107,15 @@ for (const r of catalog)
     await expect(discover).toHaveAttribute('href', /^#discover\/.+/)
     await discover.click()
     await expect(page.locator('.rail a[aria-label=Discover]')).toHaveAttribute('aria-current', 'page')
-    const first = page.locator('.idea').first()
-    await expect(first.locator('h2')).toHaveText(r.name)
-    await first.getByText('Start 3D guide').click()
+    await expect(page.locator('.stage0 button[aria-pressed=true]')).toContainText('My ' + r.kind)
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await page.getByText('Find my projects').click()
+    const guide = page.locator('.matches a[href="#workshop/' + r.id + '"]')
+    await guide.evaluate((el) => {
+      const group = el.closest('details')
+      if (group) group.open = true
+    })
+    await guide.click()
     await expect(page.locator('canvas.canvas').first()).toBeVisible({ timeout: 20000 })
     await page.getByLabel('Playback speed').selectOption('2')
     await page.getByRole('button', { name: 'Zoom in' }).click()
@@ -762,20 +776,64 @@ test('illustrated preferences rerank projects and reset on mobile', async ({ pag
   await page.setViewportSize({ width: 390, height: 844 })
   await account(page)
   await page.goto('/#discover')
+  await page.getByText('Continue anyway').click()
   const tools = page.getByRole('group', { name: 'Available tools' })
-  const cloth = tools.getByRole('button', { name: 'Cloth' })
-  await cloth.click()
-  await tools.getByRole('button', { name: 'Paintbrush' }).click()
-  await expect(cloth).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.idea h2').first()).toHaveText('Pencil holder')
-  await page.getByRole('button', { name: 'Garden' }).click()
-  await expect(page.locator('.idea h2').first()).toHaveText('Hanging planter')
-  await page.getByRole('button', { name: 'Reset', exact: true }).click()
-  await expect(cloth).toHaveAttribute('aria-pressed', 'false')
+  await tools.getByText('Select all').click()
+  await expect(tools.getByRole('button', { name: 'Scissors' })).toHaveAttribute('aria-pressed', 'true')
+  const next = () => page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await next()
+  await page.getByText('Beginner', { exact: true }).click()
+  await next()
+  await page.getByText('Garden', { exact: true }).click()
+  await next()
+  await expect(page.locator('.matches')).toHaveCount(0)
+  await page.getByText('30 min', { exact: true }).click()
+  await page.getByText('Find my projects').click()
+  await expect(page.locator('.matches article').first()).toContainText('Garden')
+  await page.locator('.answers button').nth(3).click()
+  await page.getByText('Storage', { exact: true }).click()
+  await page.getByText('Update matches').click()
+  await expect(page.locator('.matches article').first()).toContainText('Storage')
   await page.goto('/#workshop')
   await page.getByRole('button', { name: /Saved guides/ }).click()
   await expect(page.locator('.projectShelf')).toContainText('heart')
   await page.getByRole('button', { name: /Completed/ }).click()
   await expect(page.locator('.projectShelf')).toContainText('No completed projects')
   await expect(page.locator('.lib li[data-ready=true]')).toHaveCount(0)
+})
+
+test('Discover calls AI only after time selection and rejects off-catalog suggestions', async ({
+  page,
+}) => {
+  await account(page)
+  await page.route('**/api/config', (r) =>
+    r.fulfill({ json: { url: 'https://example.supabase.co', key: 'sb_publishable_test', ai: true } }),
+  )
+  let calls = 0
+  await page.route('**/api/ai', (r) => {
+    calls++
+    return calls === 1
+      ? r.fulfill({
+          json: {
+            projects: [
+              { id: 'lampu_toples', reason: 'Reuse a jar.' },
+              { id: 'unknown', reason: 'Invalid guide.' },
+            ],
+          },
+        })
+      : r.fulfill({ status: 503, json: { error: 'Offline' } })
+  })
+  await page.goto('/#discover')
+  await page.getByText('Continue anyway').click()
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  expect(calls).toBe(0)
+  await page.getByText('Find my projects').click()
+  await expect(page.locator('.matches').first()).toContainText('Reuse a jar.')
+  await expect(page.getByText(/Invalid guide/)).toHaveCount(0)
+  await page.locator('.answers button').last().click()
+  await page.getByText('15 min', { exact: true }).click()
+  await page.getByText('Update matches').click()
+  await expect(page.getByText(/Gemini is unavailable/)).toBeVisible()
+  await expect(page.locator('.matches').first().locator('article')).toHaveCount(3)
+  expect(calls).toBe(2)
 })
