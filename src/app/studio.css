@@ -627,12 +627,13 @@
   color: white;
   border-color: var(--green);
 }
-/* ---------- scan: satu layar, geser ke samping untuk pindah bahan ---------- */
+/* ---------- scan: satu layar, foto di kiri dan model 3D dengan ukurannya di kanan ---------- */
 .scan {
-  --scan-gap: 24px;
-  --scan-photo: calc((100% - var(--scan-gap)) * 0.56);
-  --scan-h: clamp(310px, 100dvh - var(--top) - 250px, 450px);
-  max-width: 1060px;
+  --scan-gap: 20px;
+  --scan-photo: calc((100% - var(--scan-gap)) * 0.57);
+  /* sisa layar di bawah bilah atas, baris tab (50px) dan jaraknya */
+  --scan-h: clamp(430px, 100dvh - var(--top) - 100px, 860px);
+  max-width: 1280px;
   margin-inline: auto;
   display: grid;
   gap: 14px;
@@ -642,20 +643,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 46px;
+  min-width: 0;
+  height: 50px;
 }
 .scanTop h1 {
   font-size: 1.6rem;
-}
-.scanTop.paged {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-}
-.scanTop.paged > :last-child {
-  justify-self: end;
-}
-.scanTop.paged > :first-child {
-  justify-self: start;
 }
 .scanStep {
   display: inline-flex;
@@ -679,14 +671,29 @@
   height: 19px;
 }
 .scanView {
-  --dx: 0px;
-  --thumb: 124px;
   position: relative;
   display: grid;
   grid-template-columns: var(--scan-photo) minmax(0, 1fr);
   gap: var(--scan-gap);
+}
+.scanView.result {
+  min-height: var(--scan-h);
+  grid-template: 'photo model' minmax(200px, 1fr) 'photo side' auto / var(--scan-photo) minmax(0, 1fr);
+  row-gap: 12px;
+}
+.scanView.solo {
+  grid-template: 'model side' 1fr / var(--scan-photo) minmax(0, 1fr);
+}
+.picView {
+  --dx: 0px;
+  grid-area: photo;
+  min-width: 0;
   touch-action: pan-y;
-  overflow-x: clip;
+  overflow: clip;
+  border-radius: 16px;
+}
+.picView > .scanFrame {
+  translate: var(--dx);
 }
 .scanFrame {
   position: relative;
@@ -695,12 +702,9 @@
   border-radius: 16px;
   background: #13211b;
 }
-.scanView[data-drag] {
+.picView[data-drag] {
   cursor: grabbing;
   user-select: none;
-}
-.spotlight {
-  cursor: grab;
 }
 .spotlight > * {
   position: absolute;
@@ -718,11 +722,52 @@
 .spotPhoto {
   user-select: none;
 }
-.spotlight > i {
-  border: 2.5px solid var(--lime, #def352);
+.spotItem {
+  padding: 0;
+  border: 2px solid rgb(255 255 255 / 0.85);
   border-radius: 12px;
-  box-shadow: 0 0 0 1px rgb(5 47 38 / 0.6);
-  pointer-events: none;
+  background: none;
+  box-shadow: 0 0 0 1px rgb(5 47 38 / 0.35);
+  cursor: pointer;
+}
+/* barang kecil tetap mudah diketuk */
+.spotItem::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.spotItem:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+.spotItem b {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  border-radius: 12px 0 10px;
+  background: var(--light);
+  color: var(--deep);
+  font-size: 14px;
+}
+.spotItem[aria-pressed='true'] {
+  z-index: 1;
+  border: 3px solid #def352;
+  box-shadow: 0 0 0 1.5px #3c520d;
+}
+.spotItem[aria-pressed='true'] b {
+  background: #def352;
+}
+.spotItem.tight b {
+  top: -12px;
+  left: -12px;
+  border-radius: 9px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+.spotItem.tight.high b {
+  top: -2px;
 }
 .scanFx {
   overflow: hidden;
@@ -910,61 +955,348 @@
 .scanStep:disabled {
   opacity: 0.5;
 }
-.noPhoto {
-  background: var(--sage);
-}
-.noPhoto {
-  display: grid;
-  place-content: center;
-  padding: 24px;
-  text-align: center;
-}
 .scan3d {
-  position: absolute;
-  top: 2px;
-  left: calc(var(--scan-photo) + var(--scan-gap));
-  width: var(--thumb);
-  height: var(--thumb);
-  z-index: 1;
-}
-.scan3d.big {
-  top: 0;
-  left: 0;
-  width: var(--scan-photo);
-  height: var(--scan-h);
+  grid-area: model;
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .scan3d .r3-morph {
+  aspect-ratio: auto;
+  background: radial-gradient(120% 120% at 30% 15%, #eaf0da, #cbd8b2);
+}
+.r3-morph canvas {
+  cursor: grab;
+}
+.r3-morph canvas:active {
+  cursor: grabbing;
+}
+.r3-morph canvas:focus-visible {
+  outline-offset: -3px;
+}
+.sizeLines {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  aspect-ratio: auto;
-  border-radius: 12px;
-  background: var(--sage);
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
 }
-.scan3d.big .r3-morph {
-  border-radius: 16px;
+.sizeLines .ends {
+  stroke-width: 1;
+  opacity: 0.5;
 }
-.scan3d > .icon {
+.sizeLines .tips {
+  fill: var(--green);
+  stroke: none;
+}
+.r3-morph :is(.weightTag, .sizeTag) {
   position: absolute;
-  right: 5px;
-  bottom: 5px;
-  display: grid;
-  place-items: center;
-  min-width: 34px;
-  width: 34px;
-  min-height: 34px;
-  height: 34px;
-  padding: 0;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+  cursor: text;
 }
-.scan3d > .icon svg {
+.r3-morph .sizeTag {
+  padding: 2px 10px;
+  border-radius: 9px;
+  background: var(--green);
+  color: #fff;
+}
+.r3-morph .sizeTag:hover {
+  background: var(--deep);
+}
+.r3-morph .weightTag {
+  top: 10px;
+  left: 10px;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: rgb(255 253 248 / 0.94);
+}
+.r3-morph .weightTag svg {
   width: 16px;
   height: 16px;
 }
-.scan3d.big > .icon {
+.r3-morph .weightTag small,
+.r3-morph .sizeTag small {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.r3-morph .sizeTag small {
+  color: #d3e3d8;
+}
+.r3-morph .weightTag input,
+.r3-morph .sizeTag input {
+  box-sizing: content-box;
+  min-width: 0;
+  min-height: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: right;
+  appearance: textfield;
+}
+.r3-morph .sizeTag input {
+  font-size: 17px;
+}
+.r3-morph .sizeTag input::placeholder {
+  color: #d3e3d8;
+}
+.r3-morph .weightTag input::-webkit-inner-spin-button,
+.r3-morph .sizeTag input::-webkit-inner-spin-button,
+.stepField input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.r3-morph .weightTag input:focus,
+.r3-morph .sizeTag input:focus {
+  outline: none;
+}
+.r3-morph .weightTag:focus-within,
+.r3-morph .sizeTag:focus-within {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+.r3-morph:not(.plain, [data-ruled]) :is(.sizeLines, .sizeTag) {
+  opacity: 0;
+}
+.morphTools {
+  position: absolute;
   top: 10px;
   right: 10px;
-  bottom: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.morphTools > span {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgb(255 253 248 / 0.94);
+  font-size: 13px;
+  font-weight: 600;
+}
+.morphTools > .icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  pointer-events: auto;
+}
+.morphTools > .icon svg {
+  width: 17px;
+  height: 17px;
+}
+/* tanpa model: angkanya berjajar di bawah keterangan */
+.r3-morph.plain {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 56px 16px 16px;
+}
+.r3-morph.plain > p {
+  width: 100%;
+  text-align: center;
+}
+.r3-morph.plain .sizeTag {
+  position: static;
+}
+.r3-morph.plain :is(canvas, .sizeLines) {
+  display: none;
+}
+.scanSide {
+  grid-area: side;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.scanSide > .muted {
+  font-size: 13.5px;
+}
+.scanFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.scanFields label {
+  gap: 3px;
+  min-width: 0;
+  font-size: 13.5px;
+}
+.scanFields :is(input, select) {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 11px;
+  font-weight: 600;
+}
+.stepField {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+}
+.stepField > div {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  border: 1px solid #929989;
+  border-radius: 10px;
+  background: var(--light);
+  overflow: hidden;
+}
+.stepField button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--deep);
+}
+.stepField button:hover:not(:disabled) {
+  background: var(--sage);
+}
+.stepField button:disabled {
+  opacity: 0.4;
+}
+.stepField button svg {
+  width: 17px;
+  height: 17px;
+}
+.stepField input {
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: center;
+  appearance: textfield;
+}
+.stepField :is(input, button):focus-visible {
+  outline-offset: -2px;
+}
+.scanPick {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.scanPick button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #bebbad;
+  border-radius: 10px;
+  background: var(--light);
+  color: var(--deep);
+  font-size: 14px;
+  font-weight: 600;
+}
+.scanPick button[aria-pressed='true'] {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+/* ---------- tab foto ---------- */
+.pics {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 15px;
+  background: #ebe7da;
+}
+.pics button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 4px 14px 4px 4px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: #45564d;
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.pics button:hover {
+  color: var(--deep);
+}
+.pics button[aria-pressed='true'] {
+  background: var(--light);
+  color: var(--deep);
+  box-shadow: 0 1px 4px rgb(20 50 30 / 0.16);
+}
+.pics button:focus-visible {
+  outline-offset: -2px;
+}
+.pics img {
   width: 44px;
-  height: 44px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.pics svg {
+  width: 20px;
+  height: 20px;
+  margin: 7px 0 7px 9px;
+}
+.pics small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.addPic {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  margin-right: auto;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--deep);
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.addPic:hover:not(:disabled) {
+  background: #ebe7da;
+}
+.addPic svg {
+  width: 19px;
+  height: 19px;
 }
 .scanCard {
   min-width: 0;
@@ -976,7 +1308,6 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
-  transform: translateX(var(--dx));
 }
 .scanCard label {
   gap: 3px;
@@ -992,43 +1323,31 @@
 .scanCard > .muted {
   font-size: 13.5px;
 }
-.scanWho {
+.scanNums {
   display: grid;
-  align-content: space-between;
-  gap: 6px;
-  min-height: var(--thumb);
-  padding-left: calc(var(--thumb) + 14px);
-}
-.scanWho.solo {
-  padding-left: 0;
-}
-.scanNums,
-.scanCard .dims {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-.scanCard .dims:not(:has(label:nth-of-type(3))) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 .scanAsk {
   justify-content: center;
   align-items: flex-start;
 }
-.scanWait .scanWho {
-  align-content: center;
-}
-.scanWait .scan3d {
-  left: 0;
+.scanStatus {
+  flex: 1;
   display: grid;
-  place-items: center;
-  border-radius: 12px;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 16px;
   background: var(--sage);
-  color: var(--green);
+  text-align: center;
 }
-.scanWait .scan3d svg {
+.scanStatus svg {
   width: 40px;
   height: 40px;
+  margin-bottom: 6px;
+  color: var(--green);
 }
 .scanNums > span {
   height: 64px;
@@ -1048,7 +1367,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-top: 14px;
+  margin-top: auto;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
 }
 .scanFoot p {
@@ -1112,22 +1432,25 @@
   opacity: 0.5;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .spotPhoto,
-  .spotlight > i {
-    transition:
-      transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1),
-      width 0.5s cubic-bezier(0.3, 0.7, 0.2, 1),
-      height 0.5s cubic-bezier(0.3, 0.7, 0.2, 1),
-      opacity 0.2s;
+  .picView:not([data-drag]) > .scanFrame {
+    transition: translate 0.25s cubic-bezier(0.3, 0.7, 0.2, 1);
+    animation: picIn 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .scanView:not([data-drag]) .scanCard {
-    transition: transform 0.25s cubic-bezier(0.3, 0.7, 0.2, 1);
+  .r3-morph[data-ruled] :is(.sizeLines, .sizeTag) {
+    transition: opacity 0.3s;
   }
-  .scanCard.next {
-    animation: scanNext 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
+  .r3-morph[data-ruled] .morphTools > span {
+    animation: hintOut 0.3s 4s forwards;
   }
-  .scanCard.prev {
-    animation: scanPrev 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
+  @keyframes hintOut {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes picIn {
+    from {
+      opacity: 0.4;
+    }
   }
   .scanBeam {
     animation: scanBeam 2.3s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
@@ -1138,7 +1461,7 @@
   .scanCorners {
     animation: scanPulse 1.15s ease-in-out infinite alternate;
   }
-  .scanWait .scan3d,
+  .scanStatus svg,
   .scanWait .scanNums > span {
     animation: scanPulse 1.15s ease-in-out infinite alternate;
   }
@@ -1147,18 +1470,6 @@
   }
   .scanWait .scanNums > span:nth-child(3) {
     animation-delay: 0.3s;
-  }
-  @keyframes scanNext {
-    from {
-      opacity: 0;
-      transform: translateX(70px);
-    }
-  }
-  @keyframes scanPrev {
-    from {
-      opacity: 0;
-      transform: translateX(-70px);
-    }
   }
   /* berkasnya 45% tinggi foto: 222.3% tingginya sendiri = satu foto penuh */
   @keyframes scanBeam {
@@ -1190,10 +1501,9 @@
 }
 @media (max-width: 760px) {
   .scan {
-    --scan-gap: 12px;
+    --scan-gap: 10px;
     --scan-photo: 100%;
-    --scan-h: clamp(140px, 100dvh - var(--top) - 550px, 380px);
-    gap: 10px;
+    gap: 8px;
   }
   .content:has(> .scan) {
     /* ruang untuk navigasi bawah */
@@ -1210,12 +1520,105 @@
   .scanShoot {
     grid-template-columns: minmax(0, 1fr);
   }
-  .scanView {
-    --thumb: 112px;
+  .scanTop {
+    height: 46px;
   }
-  .scan3d {
-    top: calc(var(--scan-h) + var(--scan-gap));
-    left: 0;
+  /* sisa layar di antara bilah atas, baris tab dan navigasi bawah */
+  .scanView:not(.cropView) {
+    min-height: calc(100dvh - var(--top) - 146px - env(safe-area-inset-bottom));
+    grid-template-rows: minmax(130px, 1fr) auto;
+  }
+  .scanView.result {
+    grid-template: 'photo' minmax(108px, 1fr) 'model' minmax(156px, 1.1fr) 'side' auto / minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .scanView.solo {
+    grid-template: 'model' minmax(200px, 1fr) 'side' auto / minmax(0, 1fr);
+  }
+  .scanView:not(.cropView) .scanFrame {
+    height: 100%;
+  }
+  .spotItem {
+    border-radius: 9px;
+  }
+  .spotItem b {
+    min-width: 22px;
+    height: 22px;
+    border-radius: 8px 0 8px;
+    font-size: 12.5px;
+  }
+  .spotItem.tight b {
+    top: -9px;
+    left: -9px;
+  }
+  .pics button {
+    min-height: 38px;
+    padding: 3px 10px 3px 3px;
+    gap: 7px;
+    font-size: 14px;
+  }
+  .pics img {
+    width: 32px;
+    height: 32px;
+  }
+  .pics small,
+  .addPic span {
+    display: none;
+  }
+  .addPic {
+    width: 44px;
+    margin: 0;
+    padding: 0;
+  }
+  .r3-morph .weightTag,
+  .r3-morph .morphTools {
+    top: 7px;
+  }
+  .r3-morph .weightTag {
+    left: 7px;
+    height: 34px;
+    padding: 0 9px;
+  }
+  .r3-morph .weightTag small:first-of-type {
+    display: none;
+  }
+  .r3-morph .morphTools {
+    right: 7px;
+  }
+  .r3-morph .morphTools > span {
+    padding: 7px 9px;
+    font-size: 12.5px;
+  }
+  .r3-morph .sizeTag {
+    padding: 1px 8px;
+  }
+  .r3-morph .sizeTag input {
+    font-size: 16px;
+  }
+  .scanSide {
+    gap: 7px;
+  }
+  .scanSide > .muted {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .scanFields {
+    gap: 6px 8px;
+  }
+  .scanFields label {
+    gap: 1px;
+    font-size: 13px;
+  }
+  .scanFields :is(input, select) {
+    min-height: 42px;
+    padding: 6px 9px;
+  }
+  .stepField {
+    gap: 1px;
+  }
+  .stepField input {
+    min-height: 40px;
+    padding: 0;
   }
   .scanCard {
     min-height: 0;
@@ -1233,8 +1636,8 @@
   .scanAsk {
     padding-block: 8px;
   }
-  .scanWait .scan3d {
-    top: 0;
+  .scanStatus {
+    min-height: 150px;
   }
   .scanNums > span {
     height: 54px;
@@ -1247,7 +1650,7 @@
   }
   .scanFoot {
     gap: 8px;
-    padding-top: 10px;
+    padding-top: 8px;
   }
   .scanFoot p {
     flex-direction: column;

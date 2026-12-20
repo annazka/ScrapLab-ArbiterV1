@@ -7,19 +7,14 @@ import type { Size } from '@/lib/measure'
 import { formatDims, parseDims, ROUND_KINDS } from '@/lib/reform'
 
 /** Ukuran asli bahan. Wadah bulat: diameter × tinggi. Lainnya: panjang × lebar × tinggi. */
-export function DimsField({
-  m,
-  update,
-  shape,
-  short,
-}: {
+type Dims = {
   m: Material
   update: (m: Material) => void
   /** proporsi dari foto: sisi yang belum diketik mengikuti sisi pertama yang diukur */
   shape?: Size
-  /** halaman scan menulis satuannya di label dan penjelasannya di bawah kartu */
-  short?: boolean
-}) {
+}
+/** Isian ukuran satu bahan: sisi apa saja yang diukur, nilainya, dan cara mengubahnya. */
+export function useDims({ m, update, shape }: Dims) {
   const round = ROUND_KINDS.includes(m.category)
   const d = parseDims(m.dimensions, m.category)
   const [draft, setDraft] = useState({ l: d?.l ?? 0, w: d?.w ?? 0, h: d?.h ?? 0 })
@@ -33,28 +28,38 @@ export function DimsField({
     setDraft(next)
     update({ ...m, dimensions: formatDims(next, m.category) })
   }
-  const field = (k: 'l' | 'w' | 'h', label: string) => (
-    <label>
-      {label}
-      {short && ' (cm)'}
-      <input
-        type="number"
-        inputMode="decimal"
-        min="0.1"
-        max="500"
-        step="0.1"
-        placeholder="cm"
-        value={draft[k] || ''}
-        onChange={(e) => put(k, +e.target.value)}
-      />
-    </label>
-  )
+  const sides: [keyof Size, string][] = round
+    ? [
+        ['l', 'Diameter'],
+        ['h', 'Height'],
+      ]
+    : [
+        ['l', 'Length'],
+        ['w', 'Width'],
+        ['h', 'Height'],
+      ]
+  return { sides, draft, put, round }
+}
+function DimsField(props: Dims) {
+  const { sides, draft, put } = useDims(props)
   return (
     <fieldset className="dims">
-      <legend className={short ? 'sr-only' : undefined}>Measured size (cm)</legend>
-      {round ? field('l', 'Diameter') : field('l', 'Length')}
-      {!round && field('w', 'Width')}
-      {field('h', 'Height')}
+      <legend>Measured size (cm)</legend>
+      {sides.map(([k, label]) => (
+        <label key={k}>
+          {label}
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0.1"
+            max="500"
+            step="0.1"
+            placeholder="cm"
+            value={draft[k] || ''}
+            onChange={(e) => put(k, +e.target.value)}
+          />
+        </label>
+      ))}
     </fieldset>
   )
 }

@@ -1,18 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import dynamic from 'next/dynamic'
-import {
-  ArrowLeft,
-  Box as Box3d,
-  Camera,
-  ChevronLeft,
-  ChevronRight,
-  Maximize2,
-  Minimize2,
-  Plus,
-  Ruler,
-  Sun,
-  Trash2,
-} from 'lucide-react'
+import { ArrowLeft, Box as Box3d, Camera, Plus, Ruler, Sun, Trash2 } from 'lucide-react'
 import { canAutoSave, kinds, recipes, usable, type Key, type Kind, type Material } from '@/lib/catalog'
 import { go, type Store } from '@/lib/store'
 import type { Detection } from '@/lib/ai'
@@ -20,10 +8,11 @@ import { prepare, scanPhoto, sizePhoto, type Outline, type Sized } from '@/lib/v
 import { typical } from '@/lib/measure'
 import { estimateWeight } from '@/lib/weight'
 import { formatDims, parseDims, previewFor } from '@/lib/reform'
+import { boxOf, inOrder, type Box } from '@/lib/boxes'
 import { CameraScan } from './camera'
 import { CropPhoto } from './crop'
 import { fresh, MaterialTabs } from './materials'
-import { boxOf, Details, Spotlight, type Box } from './scan-details'
+import { Details, Numbers, Spotlight } from './scan-details'
 import { DropPhoto, Heading, Modal, Submit } from './ui'
 
 const Morph = dynamic(() => import('./material-morph'), { ssr: false })
@@ -41,7 +30,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const [skip, exclude] = useState<string[]>([])
   /** ukuran yang diperkirakan dari foto, per kartu */
   const [estimates, setEstimates] = useState<Record<string, Sized | undefined>>({})
-  /** letak tiap benda di fotonya: untuk menyorotnya, dan mengukur ulang kalau jenisnya diganti */
+  /** letak tiap benda di fotonya: untuk menandainya, dan mengukur ulang kalau jenisnya diganti */
   const [places, setPlaces] = useState<Record<string, { outline: Outline; box?: Box }>>({})
   /** nama hasil kenali per kartu (misalnya kaleng aluminium), untuk memperkirakan berat */
   const named = useRef<Record<string, string>>({})
@@ -50,12 +39,15 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const [shooting, setShooting] = useState(true)
   /** pop-up sesudah dibaca: berapa barang yang dikenali dan yang tidak */
   const [unclear, setUnclear] = useState<{ found: number; missed: number }>()
-  const [large, setLarge] = useState(false)
-  const [from, setFrom] = useState<'next' | 'prev' | ''>('')
   const [sel, setSel] = useState(0)
 
   const at = Math.max(0, Math.min(sel, items.length - 1))
   const cur = items[at] as Material | undefined
+  /** satu tab per foto; bahan yang ditambah tanpa foto berkumpul di tab sendiri */
+  const pictures = [...new Set(items.map((m) => m.photo))]
+  const group = items.filter((m) => m.photo === cur?.photo)
+  /** barang yang terakhir dibuka di tiap foto */
+  const opened = useRef<Record<string, string>>({})
   const included = items.filter((m) => !skip.includes(m.id))
   const quantity = included.reduce((n, m) => n + m.quantity, 0)
   const grams = included.reduce((n, m) => n + m.quantity * m.weight, 0)
@@ -74,23 +66,26 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   }
   function add(made: Material[]) {
     setSel(items.length)
-    setFrom('')
-    setLarge(false)
     setShooting(false)
     set((all) => [...all, ...made])
   }
-  function show(i: number) {
-    if (i === at || !items[i]) return
-    setFrom(i > at ? 'next' : 'prev')
-    setSel(i)
+  function show(m: Material) {
+    opened.current[m.photo] = m.id
+    setSel(items.indexOf(m))
+  }
+  function turnTo(photo?: string) {
+    const all = items.filter((m) => m.photo === photo)
+    const next = all.find((m) => m.id === opened.current[m.photo]) ?? all[0]
+    if (next) show(next)
   }
   function remove(m: Material) {
     const left = items.filter((x) => x.id !== m.id)
     set(left)
     // foto yang semua bendanya dihapus ikut hilang
     if (!left.some((x) => x.photo === m.photo)) setPhotos((all) => all.filter((p) => p !== m.photo))
-    setFrom('')
-    setSel(Math.min(at, Math.max(0, left.length - 1)))
+    // tetap di foto yang sama selama masih ada barangnya
+    const near = group[group.indexOf(m) + 1] ?? group[group.indexOf(m) - 1]
+    setSel(near ? left.indexOf(near) : Math.min(at, Math.max(0, left.length - 1)))
     if (!left.length) setShooting(true)
   }
   function shoot() {
@@ -100,6 +95,11 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
 
   function receivePhoto(photo: string) {
     setDraft('')
+    // foto yang sama persis: buka hasilnya, jangan dibaca dua kali
+    if (items.some((m) => m.photo === photo)) {
+      setShooting(false)
+      return turnTo(photo)
+    }
     setPhotos((all) => [...all, photo])
     setPending(photo)
   }
@@ -179,7 +179,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     if (missed) setUnclear({ found: made.length, missed })
     setEstimates((all) => ({ ...all, ...measured }))
     setPlaces((all) => ({ ...all, ...placed }))
-    add(made)
+    add(inOrder(made, (m) => placed[m.id]?.box))
   }
   /** Jenis dipilih pengguna: untuk foto yang tidak dikenali, atau bahan tanpa foto. */
   async function choose(kind: Kind, photo = '') {
@@ -197,6 +197,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
       patch(m.id, weigh({ ...m, category, name, dimensions }))
     })
   }
+  const number = (photo: string) => pictures.filter(Boolean).indexOf(photo) + 1
   function update(next: Material) {
     if (!cur) return
     if (next.category !== cur.category) return recast(cur, next.category)
@@ -210,9 +211,10 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
         (m) => !m.name.trim() || !(m.weight > 0) || !Number.isInteger(m.quantity) || m.quantity < 1,
       )
       if (bad) {
-        const i = items.indexOf(bad)
-        show(i)
-        throw Error('Check the name, weight and quantity of material ' + (i + 1) + '.')
+        show(bad)
+        const n = items.filter((m) => m.photo === bad.photo).indexOf(bad) + 1
+        const where = pictures.length > 1 && bad.photo ? ' in picture ' + number(bad.photo) : ''
+        throw Error(`Check the name, weight and quantity of item ${n}${where}.`)
       }
       await saveBatch(included)
     })
@@ -230,14 +232,12 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, s.busy])
 
-  // ---------- geser ke samping untuk pindah bahan ----------
+  // ---------- geser fotonya untuk pindah ke foto lain ----------
   const view = useRef<HTMLDivElement>(null)
   const swipe = useRef<{ x: number; y: number; on: boolean } | null>(null)
   const follow = (dx: number) => view.current?.style.setProperty('--dx', dx + 'px')
   function down(e: PointerEvent) {
-    // mouse di kolom isian berarti memilih teks; jari di mana pun boleh menggeser
-    const own = e.pointerType === 'mouse' ? 'button, canvas, select, input' : 'button, canvas, select'
-    if (items.length < 2 || e.button || (e.target as HTMLElement).closest(own)) return
+    if (pictures.length < 2 || e.button) return
     swipe.current = { x: e.clientX, y: e.clientY, on: false }
   }
   function move(e: PointerEvent) {
@@ -251,7 +251,8 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
       view.current?.setAttribute('data-drag', '')
     }
     // di ujung daftar, gesernya terasa berat
-    follow(items[at + (dx < 0 ? 1 : -1)] ? dx : dx / 4)
+    const next = pictures[pictures.indexOf(cur!.photo) + (dx < 0 ? 1 : -1)]
+    follow(next === undefined ? dx / 8 : dx / 2)
   }
   function up(e: PointerEvent) {
     const p = swipe.current
@@ -260,7 +261,8 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     view.current?.removeAttribute('data-drag')
     follow(0)
     const dx = e.clientX - p.x
-    if (e.type !== 'pointercancel' && Math.abs(dx) > 50) show(at + (dx < 0 ? 1 : -1))
+    if (e.type !== 'pointercancel' && Math.abs(dx) > 50)
+      turnTo(pictures[pictures.indexOf(cur!.photo) + (dx < 0 ? 1 : -1)])
   }
 
   const popup = unclear && (
@@ -312,17 +314,14 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
           <Spotlight src={unread} reading={reading} />
           {reading ? (
             <div className="scanCard scanWait">
-              <div className="scanWho" role="status">
+              <div className="scanStatus" role="status">
+                <Box3d aria-hidden="true" />
                 <h2>Reading your photo…</h2>
                 <p>Finding each item and its size.</p>
               </div>
               {/* kerangka isian di tempat yang sama dengan hasilnya, supaya tata letaknya tidak bergeser */}
               <div className="scanNums" aria-hidden="true">
                 <span />
-                <span />
-                <span />
-              </div>
-              <div className="scanNums" aria-hidden="true">
                 <span />
                 <span />
                 <span />
@@ -332,9 +331,6 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
                   ? 'This usually takes a few seconds.'
                   : 'The first scan downloads the scanner and can take a minute.'}
               </p>
-              <div className="scan3d" aria-hidden="true">
-                <Box3d />
-              </div>
             </div>
           ) : (
             <section className="scanCard scanAsk" aria-labelledby="photo-question">
@@ -410,8 +406,16 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const d = detections[cur.id] as Detection | undefined
   const estimate = estimates[cur.id]
   const preview = previewFor(cur.category, cur.dimensions, !!estimate?.look)
-  const big = large || !cur.photo
   const checked = !skip.includes(cur.id)
+  const spot = group.indexOf(cur)
+  const numbers = (
+    <Numbers
+      key={cur.id + cur.category + JSON.stringify(estimate?.size)}
+      m={cur}
+      update={update}
+      estimate={estimate}
+    />
+  )
   return (
     <form
       className="scan"
@@ -420,128 +424,159 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
         save()
       }}
     >
-      <header className="scanTop paged">
-        {items[at - 1] ? (
-          <button type="button" className="scanStep" onClick={() => show(at - 1)}>
-            <ChevronLeft /> Material {at}
-          </button>
-        ) : (
-          <span />
-        )}
-        <h1 aria-live="polite">Material {at + 1}</h1>
-        {items[at + 1] ? (
-          <button type="button" className="scanStep" onClick={() => show(at + 1)}>
-            Material {at + 2} <ChevronRight />
-          </button>
-        ) : (
-          <span />
-        )}
+      <h1 className="sr-only" aria-live="polite">
+        {cur.photo ? 'Picture ' + number(cur.photo) : 'No photo'}, item {spot + 1} of {group.length}
+      </h1>
+      <header className="scanTop">
+        <div className="pics" role="group" aria-label="Pictures">
+          {pictures.map((photo) => {
+            const n = items.filter((m) => m.photo === photo).length
+            const on = photo === cur.photo
+            return (
+              <button
+                type="button"
+                key={photo}
+                aria-pressed={on}
+                aria-label={`${photo ? 'Picture ' + number(photo) : 'No photo'}, ${count(n, 'item')}`}
+                ref={(e) => {
+                  if (on) e?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                }}
+                onClick={() => turnTo(photo)}
+              >
+                {photo ? <img src={photo} alt="" /> : <Box3d />}
+                <span>{photo ? 'Picture ' + number(photo) : 'No photo'}</span>
+                <small>{count(n, 'item')}</small>
+              </button>
+            )
+          })}
+        </div>
+        <button
+          type="button"
+          className="addPic"
+          aria-label="Add picture"
+          disabled={s.busy}
+          onClick={shoot}
+        >
+          <Plus /> <span>Add picture</span>
+        </button>
       </header>
-      <div
-        className="scanView"
-        ref={view}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
-      >
-        {cur.photo ? (
-          <Spotlight
-            key={cur.photo}
-            src={cur.photo}
-            box={places[cur.id]?.box}
-            still={items.filter((m) => m.photo === cur.photo).length < 2}
-          />
-        ) : (
-          <div className="scanFrame noPhoto">
-            {!preview && <p>No 3D model for this material yet. You can still add it.</p>}
+      <div className={'scanView result' + (cur.photo ? '' : ' solo')}>
+        {cur.photo && (
+          <div
+            className="picView"
+            ref={view}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={up}
+          >
+            <Spotlight
+              key={cur.photo}
+              src={cur.photo}
+              marks={group.map((m) => ({ name: m.name || m.category, box: places[m.id]?.box }))}
+              at={spot}
+              pick={(i) => show(group[i])}
+            />
           </div>
         )}
-        {preview && (
-          <div className={'scan3d' + (big ? ' big' : '')}>
+        <fieldset className="scan3d" disabled={s.busy}>
+          <legend className="sr-only">Size and weight</legend>
+          {preview ? (
             <Morph
               mat={preview.mat}
               size={{ ...preview.size, terbuka: preview.size.terbuka || estimate?.open }}
               photo={estimate?.photo ?? cur.photo}
               look={estimate?.look}
               tint={estimate?.tint}
-              label={'Material ' + (at + 1) + ' · ' + (cur.name.trim() || cur.category)}
-              compact={!big}
-            />
-            {cur.photo && (
-              <button
-                type="button"
-                className="icon"
-                aria-label={large ? 'Show the photo' : 'Enlarge the 3D model'}
-                onClick={() => setLarge(!large)}
-              >
-                {large ? <Minimize2 /> : <Maximize2 />}
-              </button>
-            )}
-          </div>
-        )}
-        <fieldset className={'scanCard ' + from} key={cur.id} disabled={s.busy}>
-          <legend className="sr-only">Details of material {at + 1}</legend>
-          <Details m={cur} update={update} estimate={estimate} />
+              label={cur.name.trim() || cur.category}
+            >
+              {numbers}
+            </Morph>
+          ) : (
+            <div className="r3-morph plain">
+              <p>No 3D model for this material yet. You can still add it.</p>
+              {numbers}
+            </div>
+          )}
+        </fieldset>
+        <div className="scanSide">
+          <fieldset className="scanFields" key={cur.id} disabled={s.busy}>
+            <legend className="sr-only">Details of item {spot + 1}</legend>
+            <Details m={cur} update={update}>
+              {/* barang yang letaknya di foto tidak diketahui dipilih lewat daftar ini */}
+              {group.length > 1 && group.some((m) => !places[m.id]?.box) && (
+                <div className="scanPick" role="group" aria-label="Items">
+                  {group.map((m, i) => (
+                    <button
+                      type="button"
+                      key={m.id}
+                      aria-label={`Item ${i + 1}, ${m.name || m.category}`}
+                      aria-pressed={m === cur}
+                      onClick={() => show(m)}
+                    >
+                      <b>{i + 1}</b> {m.name || m.category}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Details>
+          </fieldset>
           <p className="muted">
             {d
-              ? 'Estimated by Gemini. Change anything that looks wrong.'
+              ? 'Estimated by Gemini. Tap a number to change it.'
               : estimate?.fitted
-                ? 'Estimated from your photo. Change one side and the others follow.'
-                : 'Typical size and weight for this material. Change them if yours differs.'}
+                ? 'Estimated from your photo. Tap a number to change it.'
+                : 'Typical size and weight. Tap a number to change it.'}
           </p>
-        </fieldset>
-      </div>
-      {d && (
-        <div className={'scanNote' + (d.reusable ? '' : ' safety')}>
-          <label className="check">
-            <input
-              type="checkbox"
-              aria-label={'Include ' + cur.name}
-              checked={checked}
-              onChange={() => exclude(checked ? [...skip, cur.id] : skip.filter((id) => id !== cur.id))}
-            />
-            Add this one
-          </label>
-          <p>
-            {d.reusable ? '' : 'Do not reuse. '}
-            {d.hazards} {d.applications}
-            {cur.dimensions && <> Size is a {SIZE_NOTE[d.size.confidence]}.</>}
-          </p>
+          {d && (
+            <div className={'scanNote' + (d.reusable ? '' : ' safety')}>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  aria-label={'Include ' + cur.name}
+                  checked={checked}
+                  onChange={() =>
+                    exclude(checked ? [...skip, cur.id] : skip.filter((id) => id !== cur.id))
+                  }
+                />
+                Add this one
+              </label>
+              <p>
+                {d.reusable ? '' : 'Do not reuse. '}
+                {d.hazards} {d.applications}
+                {cur.dimensions && <> Size is a {SIZE_NOTE[d.size.confidence]}.</>}
+              </p>
+            </div>
+          )}
+          {cur.condition !== 'Clean' && (
+            <p className="safety">
+              This item will stay out of recommendations. Only use clean, uncontaminated materials.
+            </p>
+          )}
+          <footer className="scanFoot">
+            <button
+              type="button"
+              className="scanStep"
+              aria-label={'Remove item ' + (spot + 1)}
+              disabled={s.busy}
+              onClick={() => remove(cur)}
+            >
+              <Trash2 />
+            </button>
+            <p>
+              <b>{count(quantity, 'item')}</b>
+              <span>
+                about {grams >= 1000 ? +(grams / 1000).toFixed(1) + ' kg' : Math.round(grams) + ' g'}
+              </span>
+            </p>
+            <Submit s={s} disabled={!included.length}>
+              <span>
+                Save<span className="wide"> to inventory</span>
+              </span>
+            </Submit>
+          </footer>
         </div>
-      )}
-      {cur.condition !== 'Clean' && (
-        <p className="safety">
-          This item will stay out of recommendations. Only use clean, uncontaminated materials.
-        </p>
-      )}
-      <footer className="scanFoot">
-        <button type="button" className="scanStep" disabled={s.busy} onClick={shoot}>
-          <Camera /> Scan more
-        </button>
-        <button
-          type="button"
-          className="scanStep"
-          aria-label={'Remove material ' + (at + 1)}
-          disabled={s.busy}
-          onClick={() => remove(cur)}
-        >
-          <Trash2 />
-        </button>
-        <p>
-          <b>
-            {quantity} {quantity === 1 ? 'item' : 'items'}
-          </b>
-          <span>
-            about {grams >= 1000 ? +(grams / 1000).toFixed(1) + ' kg' : Math.round(grams) + ' g'}
-          </span>
-        </p>
-        <Submit s={s} disabled={!included.length}>
-          <span>
-            Save<span className="wide"> to inventory</span>
-          </span>
-        </Submit>
-      </footer>
+      </div>
       {popup}
     </form>
   )

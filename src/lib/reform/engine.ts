@@ -163,6 +163,10 @@ type Flap = {
 /** dia = garis tengah (cm), step = langkah yang membuatnya: tali hanya masuk ke lubang kecil yang terakhir dibuat. */
 type Hole = { pos: THREE.Vector3; n: THREE.Vector3; floor: boolean; dia: number; step: number }
 type Standing = '' | 'x' | 'z'
+/** Titik di kanvas, 0..1 dari lebar dan tingginya. */
+export type Spot = [x: number, y: number]
+/** Satu garis ukuran: `line` garisnya, `edge` rusuk benda yang diukur, `size` panjangnya dalam cm. */
+export type Rule = { axis: 'x' | 'y' | 'z'; size: number; line: [Spot, Spot]; edge: [Spot, Spot] }
 type Part = {
   id: string
   mat: Material
@@ -5396,9 +5400,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
       .multiplyScalar(1 / f)
       .add(controls.target)
   }
-  /** Putar kamera mengelilingi titik fokus. */
-  function orbit(a = Math.PI / 4) {
-    camera.position.sub(controls.target).applyAxisAngle(UP, a).add(controls.target)
+  /** Putar kamera mengelilingi titik fokus: `a` ke samping, `rise` ke atas (radian). */
+  function orbit(a = Math.PI / 4, rise = 0) {
+    const at = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target))
+    at.theta += a
+    at.phi = THREE.MathUtils.clamp(at.phi - rise, 0.05, Math.PI - 0.05)
+    camera.position.setFromSpherical(at).add(controls.target)
   }
   /** Kembalikan kamera ke sudut pandang langkah yang sedang aktif. */
   function resetView() {
@@ -5613,6 +5620,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
 
   // ----- render loop -----
   const tmp = new THREE.Plane()
+  let onRules: (rules: Rule[]) => void = () => {}
   let onFrame: (tags: { tag: Tag; x: number; y: number; vis: boolean }[]) => void = () => {}
   let raf = 0
   function frame() {
@@ -5646,6 +5654,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     })
     syncInk()
     renderer.render(scene, camera)
+    onRules(measure())
     const t = tl.time()
     onFrame(
       tags.map((tag) => {
@@ -5659,10 +5668,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
       }),
     )
   }
-  frame()
-
   // ---------- transisi foto → model 3D ----------
   let intro: gsap.core.Timeline | null = null
+  /** ukuran asli bahan yang sedang tampil */
+  let shown: Ukuran | null = null
+  frame()
+
   const PARTICLE_VS = `
     attribute vec3 aEnd; attribute vec3 aColor; attribute float aDelay; attribute vec3 aSwirl;
     uniform float uT; uniform float uSize; uniform vec3 uClay;
@@ -5715,11 +5726,14 @@ export function createEngine(canvas: HTMLCanvasElement) {
     skin?: { photo: string; look: Look },
     /** warna utama benda di foto, untuk bahan polos yang tidak ditempeli foto */
     tint?: string,
+    /** pertahankan arah pandang yang sedang dipakai */
+    keep = false,
   ) {
     player?.kill()
     player = null
     intro?.kill()
     intro = null
+    shown = size
     tl.kill()
     tl = gsap.timeline({ paused: true })
     scene.remove(root)
@@ -5755,10 +5769,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
     const box = new THREE.Box3().setFromObject(p.group)
     const c = box.getCenter(V())
     const r = Math.max(box.getSize(V()).length() / 2, 6)
-    const dist =
-      (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * (camera.aspect < 1 ? 1.7 : 1.35)
+    const dir = keep ? camera.position.clone().sub(controls.target).normalize() : camDir
+    const { dist, shift } = room(p, Math.asin(dir.y))
+    c.y += shift
     controls.target.copy(c)
-    camera.position.copy(c).addScaledVector(camDir, dist)
+    camera.position.copy(c).addScaledVector(dir, dist)
     camera.lookAt(c)
     camera.updateMatrixWorld()
     root.updateMatrixWorld(true)
@@ -5927,10 +5942,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
     })
     // tidak digambar sama sekali sampai titiknya mendarat, supaya tidak memotong foto atau berbayang
     p.group.visible = false
-    const lock = { enabled: controls.enabled }
-    controls.enabled = false
     intro = gsap.timeline()
     intro
+      .timeScale(1.4)
       .to({}, { duration: 0.7 })
       .set(pts, { visible: true })
       .to(plane.material, { opacity: 0, duration: 0.35, ease: 'sine.out' })
@@ -5945,14 +5959,142 @@ export function createEngine(canvas: HTMLCanvasElement) {
         root.remove(pts, plane)
         geo.dispose()
         tex.dispose()
-        controls.enabled = lock.enabled
         res()
       }),
     )
   }
 
+  /** Kotak bahan dalam ruangnya sendiri. Kardus terbuka diukur badannya, tanpa tutup yang mengembang. */
+  function extent(p: NonNullable<ReturnType<typeof parts.get>>) {
+    p.group.updateWorldMatrix(true, true)
+    const local = p.group.matrixWorld.clone().invert()
+    const box = new THREE.Box3()
+    p.group.traverse((o) => {
+      const { geometry: g } = o as THREE.Mesh
+      if (!g) return
+      if (!g.boundingBox) g.computeBoundingBox()
+      box.union(g.boundingBox!.clone().applyMatrix4(local.clone().multiply(o.matrixWorld)))
+    })
+    const c = box.getCenter(V()),
+      full = box.getSize(V()).multiplyScalar(0.5),
+      half = full.clone()
+    if (shown?.terbuka && !p.roundNow) {
+      half.min(V(shown.w, shown.h, shown.d).multiplyScalar(0.5))
+      c.y += half.y - full.y
+    }
+    const gap = Math.max(half.x, half.y, half.z) * 0.16 + Math.max(full.x - half.x, full.z - half.z)
+    return { local, c, half, full, gap }
+  }
+  /** Jarak kamera supaya benda dan garis ukurannya muat dari samping mana pun, dan pusat bingkainya. */
+  function room(p: NonNullable<ReturnType<typeof parts.get>>, tilt: number) {
+    const { half, full, gap } = extent(p)
+    const { x: X, y: Y, z: Z } = half
+    // [ke samping, ke arah kamera, ke atas] dari tengah benda
+    const pts: [number, number, number][] = []
+    if (p.roundNow) {
+      const R = Math.max(X, Z)
+      pts.push([R, R + gap, -Y], [R + gap, 0, -Y], [R + gap, 0, Y], [0, R, Y], [0, -R, Y])
+    } else
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 12)
+        for (const [x, z, y] of [
+          [X, Z + gap, -Y],
+          [X + gap, Z, -Y],
+          [full.x, full.z, 2 * full.y - Y],
+        ]) {
+          const far = Math.hypot(x, z)
+          pts.push([far * Math.sin(a), far * Math.cos(a), y])
+        }
+    const body: typeof pts = []
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 12)
+      for (const y of [-Y, 2 * full.y - Y]) {
+        const far = p.roundNow ? Math.max(X, Z) : Math.hypot(full.x, full.z)
+        body.push([far * Math.sin(a), far * Math.cos(a), y])
+      }
+    const w = canvas.clientWidth || 1,
+      h = canvas.clientHeight || 1,
+      tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+    // ruang untuk angka di tepi panel
+    const side = tall * camera.aspect * Math.max(0.4, 1 - 108 / w),
+      [top, low] = [32, 46].map((px) => tall * Math.max(0.5, 1 - px / h))
+    const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)]
+    let best = { dist: Infinity, shift: 0 }
+    for (let k = -10; k <= 10; k++) {
+      const shift = (k / 10) * Math.max(X, Y, Z)
+      let dist = 8
+      for (const [x, f, y0] of pts) {
+        const y = y0 - shift
+        const up = y * cos - f * sin
+        dist = Math.max(dist, f * cos + y * sin + Math.max(Math.abs(x) / side, up / top, -up / low))
+      }
+      // diputar sampai dilihat dari atas pun bendanya tidak terpotong
+      for (const [x, f, y] of body)
+        dist = Math.max(
+          dist,
+          f * 0.45 + (y - shift) * 0.89 + Math.abs(x) / tall / camera.aspect,
+          f * 0.45 + (y - shift) * 0.89 + Math.abs((y - shift) * 0.45 - f * 0.89) / tall,
+        )
+      if (dist < best.dist) best = { dist, shift }
+    }
+    // shift dihitung dari tengah badan benda, sedangkan kamera menghadap tengah seluruhnya
+    return { dist: best.dist, shift: best.shift + half.y - full.y }
+  }
+  /** Garis ukuran bahan yang sedang tampil: selalu di sisi yang menghadap kamera, jadi ikut berpindah saat diputar. */
+  function measure(): Rule[] {
+    const p = parts.get('bahan')
+    // tunggu sampai modelnya mendarat
+    if (!p?.group.visible) return []
+    camera.updateMatrixWorld()
+    const { local, c, half, gap } = extent(p)
+    const eye = camera.position.clone().applyMatrix4(local).sub(c)
+    const flat = (x: number, y: number, z: number): Spot => {
+      const v = V(x, y, z).add(c).applyMatrix4(p.group.matrixWorld).project(camera)
+      return [(v.x + 1) / 2, (1 - v.y) / 2]
+    }
+    const rule = (axis: Rule['axis'], a: number[], b: number[], out: number[]): Rule => {
+      const at = (q: number[], k: number) =>
+        flat(q[0] + out[0] * k, q[1] + out[1] * k, q[2] + out[2] * k)
+      return {
+        axis,
+        size: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]),
+        line: [at(a, gap), at(b, gap)],
+        edge: [at(a, 0), at(b, 0)],
+      }
+    }
+    const { x: X, y: Y, z: Z } = half
+    if (p.roundNow) {
+      const far = Math.hypot(eye.x, eye.z) || 1,
+        f = [eye.x / far, eye.z / far],
+        R = Math.max(X, Z),
+        side = [f[1] * R, -f[0] * R]
+      return [
+        rule(
+          'x',
+          [-side[0], -Y, -side[1]],
+          [side[0], -Y, side[1]],
+          [f[0] * (1 + R / gap), 0, f[1] * (1 + R / gap)],
+        ),
+        rule('y', [side[0], -Y, side[1]], [side[0], Y, side[1]], [f[1], 0, -f[0]]),
+      ]
+    }
+    const sx = eye.x < 0 ? -1 : 1,
+      sz = eye.z < 0 ? -1 : 1
+    // tingginya di rusuk paling kanan di layar
+    const right = flat(sx * X, 0, -sz * Z)[0] > flat(-sx * X, 0, sz * Z)[0]
+    const [hx, hz] = right ? [sx * X, -sz * Z] : [-sx * X, sz * Z]
+    return [
+      rule('x', [-X, -Y, sz * Z], [X, -Y, sz * Z], [0, 0, sz]),
+      rule('z', [sx * X, -Y, -Z], [sx * X, -Y, Z], [sx, 0, 0]),
+      rule('y', [hx, -Y, hz], [hx, Y, hz], right ? [0, 0, -sz] : [-sx, 0, 0]),
+    ]
+  }
+
   const api = {
     load,
+    measure,
+    /** Dipanggil tiap frame dengan garis ukurannya. */
+    onRules(fn: typeof onRules) {
+      onRules = fn
+    },
     materialize,
     goStep,
     seek,

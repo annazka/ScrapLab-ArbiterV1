@@ -254,7 +254,7 @@ test('a photo is cropped first, keeps its proportions and stays in the same fram
   const cropped = await photo.evaluate((i: HTMLImageElement) => i.naturalWidth / i.naturalHeight)
   expect(Math.abs(cropped / ((natural * 0.7) / 0.9) - 1)).toBeLessThan(0.02)
   const style = await photo.getAttribute('style')
-  await expect(page.locator('h1')).toHaveText('Material 1', { timeout: 60000 })
+  await expect(page.locator('h1')).toHaveText('Picture 1, item 1 of 1', { timeout: 60000 })
   expect(await frame()).toEqual(first)
   // satu benda di foto: fotonya tetap persis di tempatnya
   expect(await photo.getAttribute('style')).toBe(style)
@@ -266,7 +266,8 @@ test('a photo fills in every detail and each photo adds a material', async ({ pa
   page.on('pageerror', (e) => errors.push(e.message))
   await account(page)
   await page.goto('/#scanner')
-  const heading = (n: number) => page.getByRole('heading', { name: 'Material ' + n, exact: true })
+  const heading = (n: number) =>
+    page.getByRole('heading', { name: `Picture ${n}, item 1 of 1`, exact: true })
   await upload(page, 'public/bottle.webp')
   // dikenali di perangkat: semua isian langsung terisi tanpa ditanya
   await expect(heading(1)).toBeVisible({ timeout: 60000 })
@@ -290,22 +291,18 @@ test('a photo fills in every detail and each photo adds a material', async ({ pa
   await expect(weight).toHaveValue('30')
   await page.getByLabel('Name', { exact: true }).fill('Water bottle')
   await expect(page.locator('.r3-morph figcaption')).toContainText('7 × 7 × 24 cm')
-  await page.getByRole('button', { name: 'Enlarge the 3D model' }).click()
   await expect(page.getByRole('button', { name: 'Replay photo to 3D' })).toBeVisible()
-  await page.getByRole('button', { name: 'Show the photo' }).click()
 
-  await page.getByRole('button', { name: 'Scan more' }).click()
+  await page.getByRole('button', { name: 'Add picture' }).click()
   await upload(page, 'public/cardboard.webp')
   await expect(heading(2)).toBeVisible({ timeout: 60000 })
   await expect(page.getByLabel('Type')).toHaveValue('Cardboard')
   await page.getByLabel('Length').fill('30')
   await page.getByLabel('Width').fill('20')
   await page.getByLabel('Height').fill('12')
-  await expect(page.locator('.r3-morph figcaption')).toContainText(
-    'Material 2 · Cardboard · 30 × 20 × 12 cm',
-  )
+  await expect(page.locator('.r3-morph figcaption')).toContainText('Cardboard · 30 × 20 × 12 cm')
   await page.getByLabel('Name', { exact: true }).fill('Shoe box')
-  await page.getByRole('button', { name: 'Material 1' }).click()
+  await page.getByRole('button', { name: /^Picture 1/ }).click()
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Water bottle')
   await expect(page.getByLabel('Diameter')).toHaveValue('7')
   await page.getByRole('button', { name: 'Save to inventory' }).click()
@@ -315,7 +312,27 @@ test('a photo fills in every detail and each photo adds a material', async ({ pa
   expect(errors).toEqual([])
 })
 
-test('several items in one photo are paged with buttons or a swipe, without scrolling', async ({
+/** Angka ukuran dan tombol di panel 3D: semuanya di dalam panel dan tidak saling menutupi. */
+const clashes = (page: Page) =>
+  page.evaluate(() => {
+    const box = (e: Element) => e.getBoundingClientRect()
+    const panel = box(document.querySelector('.r3-morph')!)
+    const tags = [...document.querySelectorAll('.r3-morph [data-side], .r3-morph [data-block]')]
+    const bad: string[] = []
+    tags.forEach((e, i) => {
+      const a = box(e)
+      if (a.left < panel.left || a.right > panel.right || a.top < panel.top || a.bottom > panel.bottom)
+        bad.push(e.className + ' leaves the panel')
+      for (const f of tags.slice(i + 1)) {
+        const b = box(f)
+        if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+          bad.push(e.className + ' covers ' + f.className)
+      }
+    })
+    return bad
+  })
+
+test('items are picked on the photo, pictures have tabs, and size lines follow the 3D model', async ({
   page,
 }) => {
   test.slow()
@@ -324,30 +341,61 @@ test('several items in one photo are paged with buttons or a swipe, without scro
   await page.goto('/#scanner')
   await upload(page, 'e2e/fixtures/materials.webp')
   const title = page.locator('h1')
-  await expect(title).toHaveText('Material 1', { timeout: 90000 })
+  await expect(title).toHaveText('Picture 1, item 1 of 3', { timeout: 90000 })
+  const ruled = page.locator('.r3-morph[data-ruled]')
+  const arrows = page.locator('.sizeLines .tips')
   const seen: string[] = []
-  const photo = page.locator('.spotPhoto')
-  const spots = new Set<string | null>()
   for (let n = 1; n <= 3; n++) {
-    await expect(title).toHaveText('Material ' + n)
+    const item = page.getByRole('button', { name: new RegExp(`^Item ${n},`) })
+    await item.click()
+    await expect(item).toHaveAttribute('aria-pressed', 'true')
+    await expect(title).toHaveText(`Picture 1, item ${n} of 3`)
     const kind = await page.getByLabel('Type').inputValue()
     seen.push(kind)
-    spots.add(await photo.getAttribute('style'))
     await expect(page.locator('.r3-morph figcaption')).toContainText(kind)
     expect(+(await page.getByLabel('Weight (g)').inputValue())).toBeGreaterThan(0)
-    if (n < 3) await page.getByRole('button', { name: 'Material ' + (n + 1) }).click()
   }
   expect(seen.sort()).toEqual(['Cardboard', 'Plastic bottle', 'Tin can'])
-  // fotonya ikut berpindah ke benda yang dipilih
-  expect(spots.size).toBe(3)
-  await expect(page.getByRole('button', { name: 'Material 4' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Item 4,/ })).toHaveCount(0)
 
-  const box = (await page.locator('.spotlight').boundingBox())!
+  // barang terakhir pun bisa diputar, dan garis ukurannya ikut. Garis benda bulat selalu menghadap
+  // kamera, jadi putaran ke samping dicek di kardus
+  const model = (await page.locator('.r3-morph canvas').boundingBox())!
+  const [x, y] = [model.x + model.width / 2, model.y + model.height / 2]
+  for (const [item, dx, dy] of [
+    [3, 0, 60],
+    [1, 110, 0],
+  ]) {
+    await page.getByRole('button', { name: new RegExp(`^Item ${item},`) }).click()
+    await expect(page.locator('h1')).toHaveText(`Picture 1, item ${item} of 3`)
+    await expect(page.getByRole('button', { name: 'Replay photo to 3D' })).toBeEnabled({
+      timeout: 30000,
+    })
+    await expect(ruled).toBeVisible()
+    const before = await arrows.getAttribute('d')
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y + dy, { steps: 5 })
+    await page.mouse.up()
+    await expect(arrows).not.toHaveAttribute('d', before!)
+    expect(await clashes(page)).toEqual([])
+  }
+  const before = await arrows.getAttribute('d')
+  await page.locator('.r3-morph canvas').press('ArrowLeft')
+  await expect(arrows).not.toHaveAttribute('d', before!)
+
+  await page.getByRole('button', { name: /^Item 3,/ }).click()
+
+  // foto kedua mendapat tab sendiri; geser fotonya untuk kembali
+  await page.getByRole('button', { name: 'Add picture' }).click()
+  await upload(page, 'public/tin.webp')
+  await expect(title).toHaveText('Picture 2, item 1 of 1', { timeout: 90000 })
+  const box = (await page.locator('.picView').boundingBox())!
   await page.mouse.move(box.x + 100, box.y + 150)
   await page.mouse.down()
   await page.mouse.move(box.x + 300, box.y + 155, { steps: 5 })
   await page.mouse.up()
-  await expect(title).toHaveText('Material 2')
+  await expect(title).toHaveText('Picture 1, item 3 of 3')
 
   for (const [width, height] of [
     [1366, 680],
@@ -362,10 +410,13 @@ test('several items in one photo are paged with buttons or a swipe, without scro
       document.documentElement.scrollWidth - innerWidth,
     ])
     expect(Math.max(...over), `${width}x${height}`).toBeLessThanOrEqual(1)
+    await expect.poll(() => clashes(page), { message: `${width}x${height}` }).toEqual([])
   }
-  await page.getByRole('button', { name: 'Remove material 2' }).click()
-  await expect(title).toHaveText('Material 2')
-  await expect(page.getByRole('button', { name: 'Material 3' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Remove item 3' }).click()
+  await expect(title).toHaveText('Picture 1, item 2 of 2')
+  await page.getByRole('button', { name: /^Picture 2/ }).click()
+  await page.getByRole('button', { name: 'Remove item 1' }).click()
+  await expect(page.getByRole('button', { name: /^Picture 2/ })).toHaveCount(0)
 })
 
 test('without the outline model the scanner still recognises one item', async ({ page }) => {
@@ -649,7 +700,7 @@ test('Gemini saves a clean batch once and holds a mixed batch for review', async
   expect(writes[0]).toHaveLength(2)
   expect(uploads).toBe(1)
   await scan()
-  await page.getByRole('button', { name: 'Material 2' }).click()
+  await page.getByRole('button', { name: /^Item 2,/ }).click()
   await expect(page.getByText(/Do not reuse/)).toBeVisible()
   await expect(page.getByLabel('Include Can')).not.toBeChecked()
   expect(writes).toHaveLength(1)
