@@ -64,7 +64,7 @@ export default function Page() {
     ['overview', 'materials', 'discover', 'workshop', 'market', 'impact'].includes(key),
   )
   const mobilePrimary = links.filter(([key]) =>
-    ['overview', 'materials', 'workshop', 'market'].includes(key),
+    ['overview', 'materials', 'discover', 'workshop', 'market', 'impact'].includes(key),
   )
   const id = ids.find((x) => x === param)
   const rid = id ? RECIPE_FOR[id] : recipeById(param) ? param : undefined
@@ -299,7 +299,7 @@ export default function Page() {
         </div>
       </main>
       <nav className="mobileNav" aria-label="Primary workspace navigation">
-        {mobilePrimary.slice(0, 2).map(([key, label, Icon]) => (
+        {mobilePrimary.slice(0, 3).map(([key, label, Icon]) => (
           <a href={'#' + key} key={key} aria-current={active === key ? 'page' : undefined}>
             <Icon aria-hidden="true" />
             <span>{label}</span>
@@ -316,7 +316,7 @@ export default function Page() {
           </span>
           <span>Scan waste</span>
         </a>
-        {mobilePrimary.slice(2).map(([key, label, Icon]) => (
+        {mobilePrimary.slice(3).map(([key, label, Icon]) => (
           <a href={'#' + key} key={key} aria-current={active === key ? 'page' : undefined}>
             <Icon aria-hidden="true" />
             <span>{label}</span>
