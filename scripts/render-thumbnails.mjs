@@ -14,7 +14,20 @@ const out = process.env.OUT || 'public/recipes'
 const steps = args.includes('--steps')
 const views = pick ? [pick] : steps ? ['real', 'clay'] : ['clay']
 const browser = await chromium.launch()
-const page = await browser.newPage({ viewport: { width: 900, height: 700 } })
+// Workshop hanya untuk anggota: pakai akun tiruan, tidak menyentuh database asli
+const context = await browser.newContext()
+await context.route('**/api/config', (r) =>
+  r.fulfill({ json: { url: 'https://example.supabase.co', key: 'sb_publishable_test', ai: false } }),
+)
+await context.route('https://example.supabase.co/**', (r) => r.fulfill({ json: [] }))
+await context.addInitScript(() => {
+  const user = { id: '12345678-0000-0000-0000-000000000001', email: 'maker@example.org' }
+  const expires_at = Math.floor(Date.now() / 1000) + 36000
+  const session = { access_token: 'test', refresh_token: 'test', expires_at, user }
+  localStorage.setItem('sb-example-auth-token', JSON.stringify(session))
+})
+const page = await context.newPage()
+await page.setViewportSize({ width: 900, height: 700 })
 await page.goto(base + '/#workshop/pot_gantung_botol')
 await page.waitForFunction(() => window.__reform && window.__recipes, null, { timeout: 60000 })
 const ids = await page.evaluate(() => window.__recipes.map((r) => r.id))
@@ -60,7 +73,8 @@ for (const id of ids) {
 }
 // Bottle planter punya viewer sendiri: gambar Clay-nya diambil langsung dari layar tutorialnya
 if (steps && !only.length) {
-  const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const p = await context.newPage()
+  await p.setViewportSize({ width: 1280, height: 900 })
   await p.goto(base + '/#workshop/planter')
   await p.getByRole('button', { name: 'Clay' }).click()
   const slider = p.getByLabel('Tutorial position')

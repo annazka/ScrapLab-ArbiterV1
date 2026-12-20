@@ -6,6 +6,8 @@ export type Outline = Cut & { width: number; height: number }
 /** `photo` = potongan foto di sekitar benda itu, kalau bendanya hanya sebagian kecil dari foto. */
 export type Sized = Estimate & { photo?: string }
 export type Seen = { kind: Kind; name: string; outline?: Outline; estimate?: Sized }
+/** `missed` = barang yang terlihat terpisah di foto tetapi jenisnya tidak jelas. */
+export type Scan = { items: Seen[]; missed: number }
 export type Ask =
   | { task: 'prepare'; site: string; wasm: string }
   | { task: 'scan'; photo: Blob }
@@ -53,7 +55,7 @@ const blob = async (photo: string) => (await fetch(photo)).blob()
 /** Semua benda di foto, sepenuhnya di perangkat pengguna. Fotonya tidak dikirim ke mana pun. */
 export async function scanPhoto(photo: string) {
   await prepare()
-  return send<Seen[]>({ task: 'scan', photo: await blob(photo) })
+  return send<Scan>({ task: 'scan', photo: await blob(photo) })
 }
 /** Ukur ulang satu benda sebagai jenis lain. */
 export async function sizePhoto(photo: string, kind: Kind, name = '', outline?: Outline) {

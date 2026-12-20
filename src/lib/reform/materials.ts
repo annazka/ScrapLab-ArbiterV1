@@ -99,6 +99,7 @@ export const MATERIALS: Material[] = [
     ukuran: {
       '330ml': { w: 6.6, h: 12.2, d: 6.6 },
       susu: { w: 7.4, h: 10.5, d: 7.4, terbuka: true },
+      dangkal: { w: 17, h: 5, d: 17, terbuka: true },
       biskuit: { w: 15, h: 9, d: 15, terbuka: true },
     },
     warnaClay: '#a6a6a6',

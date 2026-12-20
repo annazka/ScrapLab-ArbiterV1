@@ -245,7 +245,7 @@ export const EXTRA_RECIPES: Recipe[] = [
         aksi: 'ikat',
         target: ['tali', 'botol'],
         params: {},
-        ikat: [{ on: ['botol'], anchor: 'leher', lilitan: 4, simpul: 'pita', sisaTali: 8 }],
+        ikat: [{ on: ['botol'], anchor: 'leher', lilitan: 7, simpul: 'mati', sisaTali: 9 }],
       },
     ],
   },
@@ -466,11 +466,11 @@ export const EXTRA_RECIPES: Recipe[] = [
   {
     id: 'tempat_makan_burung_kaleng',
     nama: 'Tin bird feeder',
-    deskripsi: 'A wide biscuit tin hung by a rope bridle and filled with seed.',
+    deskripsi: 'A wide, shallow tin hung by a rope bridle and filled with seed.',
     kesulitan: 2,
     menit: 25,
     parts: [
-      { id: 'kaleng', bahan: 'kaleng', ukuran: 'biskuit' },
+      { id: 'kaleng', bahan: 'kaleng', ukuran: 'dangkal' },
       { id: 'tali', bahan: 'tali_rafia', ukuran: '1m' },
     ],
     alat: ['paku_palu'],
@@ -563,7 +563,9 @@ export const EXTRA_RECIPES: Recipe[] = [
         aksi: 'ikat',
         target: ['tali', 'kaleng_1', 'kaleng_2'],
         params: {},
-        ikat: [{ on: ['kaleng_1', 'kaleng_2'], anchor: 'badan', lilitan: 3, simpul: 'mati' }],
+        ikat: [
+          { on: ['kaleng_1', 'kaleng_2'], anchor: 'badan', lilitan: 2, simpul: 'pita', sisaTali: 8 },
+        ],
       },
       {
         id: 's4',

@@ -95,12 +95,21 @@ for (const r of catalog)
     await account(page)
     await page.goto('/#scanner')
     await page.getByText('Add without a photo').click()
-    await page.getByLabel('Material name').fill('My ' + r.kind)
-    await page.getByLabel('Category').selectOption(r.kind)
-    await page.getByLabel('Weight per item').fill('200')
-    await page.getByText('Save materials').click()
+    await page.getByLabel('Name', { exact: true }).fill('My ' + r.kind)
+    await page.getByLabel('Type').selectOption(r.kind)
+    await page.getByLabel('Weight (g)').fill('200')
+    await page.getByRole('button', { name: /^Save/ }).click()
     await page.getByLabel('Select My ' + r.kind).check()
-    if (r.id === 'organizer') await page.getByRole('button', { name: 'Workspace navigation' }).click()
+    // satu menu saja per ukuran layar, dan semuanya membawa bahan yang dipilih
+    const phone = r.id === 'organizer'
+    await expect(page.locator('.mobileNav')).toBeVisible({ visible: phone })
+    for (const menu of ['.mobileNav', '.mobileDrawerNav'])
+      await expect(page.locator(menu + ' a', { hasText: 'Discover' })).toHaveAttribute(
+        'href',
+        /^#discover\/.+/,
+      )
+    if (phone) await page.getByRole('button', { name: 'Workspace navigation' }).click()
+    await expect(page.locator('.mobileDrawerNav')).toBeVisible({ visible: phone })
     const discover = page
       .getByRole('navigation', { name: 'Workspace' })
       .getByRole('link', { name: 'Discover' })
@@ -146,12 +155,12 @@ for (const r of catalog)
       await page.getByText('Saved', { exact: true }).click()
       await expect(page.locator('.listing')).toHaveCount(1)
       await page.getByRole('button', { name: 'Account menu' }).click()
-      await page.getByText('My Projects').click()
+      await page.locator('.profile').getByText('My Projects').click()
       await page.getByText('Confirm handoff').click()
       await page.getByLabel('Payment received').fill('4')
       await page.getByText('Confirm transfer').click()
       await expect(page.getByText(/Sold/)).toBeVisible()
-      await page.getByText('Impact', { exact: true }).click()
+      await page.locator('.desktopNav').getByText('Impact').click()
     }
     await expect(page.locator('.stats')).toContainText('38 g')
     await page.reload()
@@ -188,10 +197,10 @@ test('edit inventory and save a community request', async ({ page }) => {
   await account(page)
   await page.goto('/#scanner')
   await page.getByText('Add without a photo').click()
-  await page.getByLabel('Material name').fill('Raw cardboard')
-  await page.getByLabel('Category').selectOption('Cardboard')
-  await page.getByLabel('Weight per item').fill('204')
-  await page.getByText('Save materials').click()
+  await page.getByLabel('Name', { exact: true }).fill('Raw cardboard')
+  await page.getByLabel('Type').selectOption('Cardboard')
+  await page.getByLabel('Weight (g)').fill('204')
+  await page.getByRole('button', { name: 'Save to inventory' }).click()
   await page.getByLabel('Edit Raw cardboard').click()
   await page.getByLabel('Material name').fill('Shipping box')
   await page.getByText('Save changes').click()
@@ -208,90 +217,177 @@ test('edit inventory and save a community request', async ({ page }) => {
   await expect(page.getByText('In your inventory')).toBeVisible()
 })
 
-test('photo comes first and each photo adds a material card', async ({ page }) => {
+/** Unggah foto di halaman scan dan pakai seluruhnya, tanpa dipotong. */
+async function upload(page: Page, file: string) {
+  await page.locator('aside input[type=file]').setInputFiles(file)
+  await page.getByRole('button', { name: 'Scan whole photo' }).click()
+}
+
+test('a photo is cropped first, keeps its proportions and stays in the same frame', async ({ page }) => {
+  test.slow()
+  await page.setViewportSize({ width: 1366, height: 680 })
+  await account(page)
+  await page.goto('/#scanner')
+  const frame = async () => (await page.locator('.scanFrame').boundingBox())!
+  const first = await frame()
+  await page.locator('aside input[type=file]').setInputFiles('public/bottle.webp')
+  const shown = page.getByAltText('Photo to crop')
+  await expect(page.getByRole('button', { name: 'Top left corner' })).toBeVisible()
+  expect(await frame()).toEqual(first)
+  const [natural, box] = [
+    await shown.evaluate((i: HTMLImageElement) => i.naturalWidth / i.naturalHeight),
+    (await shown.boundingBox())!,
+  ]
+  expect(Math.abs(box.width / box.height / natural - 1)).toBeLessThan(0.02)
+  // tarik sudut kiri atas ke dalam, lalu geser sisi kanan dengan papan ketik
+  const corner = (await page.getByRole('button', { name: 'Top left corner' }).boundingBox())!
+  await page.mouse.move(corner.x + 22, corner.y + 22)
+  await page.mouse.down()
+  await page.mouse.move(corner.x + 22 + box.width * 0.2, corner.y + 22 + box.height * 0.1, { steps: 4 })
+  await page.mouse.up()
+  await page.getByRole('button', { name: 'Bottom right corner' }).press('Shift+ArrowLeft')
+  await page.getByRole('button', { name: 'Crop and scan' }).click()
+  // selama dibaca: animasinya tampil, dan bingkainya tidak bergeser
+  await expect(page.locator('.scanBeam')).toBeVisible()
+  expect(await frame()).toEqual(first)
+  const photo = page.locator('.spotPhoto')
+  const cropped = await photo.evaluate((i: HTMLImageElement) => i.naturalWidth / i.naturalHeight)
+  expect(Math.abs(cropped / ((natural * 0.7) / 0.9) - 1)).toBeLessThan(0.02)
+  const style = await photo.getAttribute('style')
+  await expect(page.locator('h1')).toHaveText('Material 1', { timeout: 60000 })
+  expect(await frame()).toEqual(first)
+  // satu benda di foto: fotonya tetap persis di tempatnya
+  expect(await photo.getAttribute('style')).toBe(style)
+})
+
+test('a photo fills in every detail and each photo adds a material', async ({ page }) => {
   test.slow()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await account(page)
   await page.goto('/#scanner')
-  await expect(page.locator('.material-card')).toHaveCount(0)
-  await page.locator('aside input[type=file]').first().setInputFiles('public/bottle.webp')
-  // dikenali di perangkat: model 3D langsung muncul tanpa ditanya
-  await expect(page.getByLabel('What is in the photo?')).toHaveValue('Plastic bottle', {
-    timeout: 60000,
-  })
-  await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toHaveCount(0)
-  const first = page.locator('.material-card').first()
-  await expect(first.getByRole('heading', { name: 'Material 1' })).toBeVisible()
-  // ukuran sudah terisi dari foto; satu sisi yang diketik menggeser sisi lainnya
-  const height = first.getByLabel('Height')
-  await expect(height).not.toHaveValue('', { timeout: 20000 })
-  const guess = [await first.getByLabel('Diameter').inputValue(), await height.inputValue()].map(Number)
-  await first.getByLabel('Diameter').fill('7')
-  expect(Math.abs(+(await height.inputValue()) - (7 * guess[1]) / guess[0])).toBeLessThan(0.2)
+  const heading = (n: number) => page.getByRole('heading', { name: 'Material ' + n, exact: true })
+  await upload(page, 'public/bottle.webp')
+  // dikenali di perangkat: semua isian langsung terisi tanpa ditanya
+  await expect(heading(1)).toBeVisible({ timeout: 60000 })
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Plastic bottle')
+  await expect(page.getByLabel('Type')).toHaveValue('Plastic bottle')
+  const weight = page.getByLabel('Weight (g)'),
+    height = page.getByLabel('Height')
+  expect(+(await weight.inputValue())).toBeGreaterThan(5)
+  expect(+(await weight.inputValue())).toBeLessThan(80)
+  // satu sisi yang diketik menggeser sisi lainnya, dan beratnya ikut dihitung ulang
+  const guess = [await page.getByLabel('Diameter').inputValue(), await height.inputValue()].map(Number)
+  await page.getByLabel('Diameter').fill('20')
+  expect(Math.abs(+(await height.inputValue()) - (20 * guess[1]) / guess[0])).toBeLessThan(0.2)
+  expect(+(await weight.inputValue())).toBeGreaterThan(100)
+  await page.getByLabel('Diameter').fill('7')
   await height.fill('24')
-  await expect(page.getByRole('heading', { name: 'From photo to 3D' })).toBeVisible()
-  await expect(page.locator('.r3-morph canvas')).toBeVisible({ timeout: 20000 })
+  await weight.fill('30')
+  // berat yang sudah diketik tidak ditimpa lagi
+  await height.fill('25')
+  await height.fill('24')
+  await expect(weight).toHaveValue('30')
+  await page.getByLabel('Name', { exact: true }).fill('Water bottle')
   await expect(page.locator('.r3-morph figcaption')).toContainText('7 × 7 × 24 cm')
+  await page.getByRole('button', { name: 'Enlarge the 3D model' }).click()
+  await expect(page.getByRole('button', { name: 'Replay photo to 3D' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show the photo' }).click()
 
-  await page.locator('aside input[type=file]').first().setInputFiles('public/cardboard.webp')
-  const second = page.locator('.material-card').nth(1)
-  await expect(second.getByRole('heading', { name: 'Material 2' })).toBeVisible({ timeout: 60000 })
-  await expect(second.getByLabel('Category')).toHaveValue('Cardboard')
-  await second.getByLabel('Length').fill('30')
-  await second.getByLabel('Width').fill('20')
-  await second.getByLabel('Height').fill('12')
+  await page.getByRole('button', { name: 'Scan more' }).click()
+  await upload(page, 'public/cardboard.webp')
+  await expect(heading(2)).toBeVisible({ timeout: 60000 })
+  await expect(page.getByLabel('Type')).toHaveValue('Cardboard')
+  await page.getByLabel('Length').fill('30')
+  await page.getByLabel('Width').fill('20')
+  await page.getByLabel('Height').fill('12')
   await expect(page.locator('.r3-morph figcaption')).toContainText(
     'Material 2 · Cardboard · 30 × 20 × 12 cm',
   )
-  await expect(first.getByLabel('Diameter')).toHaveValue('7')
-
-  await first.getByLabel('Material name').fill('Water bottle')
-  await first.getByLabel('Weight per item').fill('30')
-  await second.getByLabel('Material name').fill('Shoe box')
-  await second.getByLabel('Weight per item').fill('180')
-  await page.getByText('Save materials').click()
+  await page.getByLabel('Name', { exact: true }).fill('Shoe box')
+  await page.getByRole('button', { name: 'Material 1' }).click()
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Water bottle')
+  await expect(page.getByLabel('Diameter')).toHaveValue('7')
+  await page.getByRole('button', { name: 'Save to inventory' }).click()
   await expect(page.getByRole('heading', { name: 'Shoe box' })).toBeVisible()
   await page.goto('/#workshop/planter')
   await expect(page.getByText('sized to your 7 × 7 × 24 cm')).toBeVisible({ timeout: 20000 })
   expect(errors).toEqual([])
 })
 
-test('several items in one photo become separate cards and 3D models', async ({ page }) => {
+test('several items in one photo are paged with buttons or a swipe, without scrolling', async ({
+  page,
+}) => {
   test.slow()
+  await page.setViewportSize({ width: 1366, height: 680 })
   await account(page)
   await page.goto('/#scanner')
-  await page.locator('aside input[type=file]').first().setInputFiles('e2e/fixtures/materials.webp')
-  const found = page.getByRole('group', { name: 'Items found in this photo' })
-  await expect(found.getByRole('button')).toHaveCount(3, { timeout: 90000 })
-  await expect(page.locator('.material-card')).toHaveCount(3)
-  for (const kind of ['Plastic bottle', 'Cardboard', 'Tin can']) {
-    const pick = found.getByRole('button', { name: kind })
-    await pick.click()
-    await expect(pick).toHaveAttribute('aria-pressed', 'true')
+  await upload(page, 'e2e/fixtures/materials.webp')
+  const title = page.locator('h1')
+  await expect(title).toHaveText('Material 1', { timeout: 90000 })
+  const seen: string[] = []
+  const photo = page.locator('.spotPhoto')
+  const spots = new Set<string | null>()
+  for (let n = 1; n <= 3; n++) {
+    await expect(title).toHaveText('Material ' + n)
+    const kind = await page.getByLabel('Type').inputValue()
+    seen.push(kind)
+    spots.add(await photo.getAttribute('style'))
     await expect(page.locator('.r3-morph figcaption')).toContainText(kind)
+    expect(+(await page.getByLabel('Weight (g)').inputValue())).toBeGreaterThan(0)
+    if (n < 3) await page.getByRole('button', { name: 'Material ' + (n + 1) }).click()
   }
+  expect(seen.sort()).toEqual(['Cardboard', 'Plastic bottle', 'Tin can'])
+  // fotonya ikut berpindah ke benda yang dipilih
+  expect(spots.size).toBe(3)
+  await expect(page.getByRole('button', { name: 'Material 4' })).toHaveCount(0)
+
+  const box = (await page.locator('.spotlight').boundingBox())!
+  await page.mouse.move(box.x + 100, box.y + 150)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 300, box.y + 155, { steps: 5 })
+  await page.mouse.up()
+  await expect(title).toHaveText('Material 2')
+
+  for (const [width, height] of [
+    [1366, 680],
+    [1920, 1080],
+    [390, 844],
+    [375, 740],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.getByRole('button', { name: /^Save/ })).toBeInViewport({ ratio: 1 })
+    const over = await page.evaluate(() => [
+      document.documentElement.scrollHeight - innerHeight,
+      document.documentElement.scrollWidth - innerWidth,
+    ])
+    expect(Math.max(...over), `${width}x${height}`).toBeLessThanOrEqual(1)
+  }
+  await page.getByRole('button', { name: 'Remove material 2' }).click()
+  await expect(title).toHaveText('Material 2')
+  await expect(page.getByRole('button', { name: 'Material 3' })).toHaveCount(0)
 })
 
 test('without the outline model the scanner still recognises one item', async ({ page }) => {
   await page.route('**/ai/outline.onnx', (r) => r.abort())
   await account(page)
   await page.goto('/#scanner')
-  await page.locator('aside input[type=file]').first().setInputFiles('public/tin.webp')
-  await expect(page.getByLabel('What is in the photo?')).toHaveValue('Tin can', { timeout: 30000 })
+  await upload(page, 'public/tin.webp')
+  await expect(page.getByLabel('Type')).toHaveValue('Tin can', { timeout: 30000 })
 })
 
 test('a photo that cannot be recognised is asked about, never guessed', async ({ page }) => {
   await page.route('**/ai/objects.onnx', (r) => r.abort())
   await account(page)
   await page.goto('/#scanner')
-  await page.locator('aside input[type=file]').first().setInputFiles('public/bottle.webp')
-  await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toBeVisible({
-    timeout: 30000,
-  })
-  await expect(page.locator('.material-card')).toHaveCount(0)
+  await upload(page, 'public/bottle.webp')
+  const popup = page.getByRole('dialog', { name: 'No materials recognised' })
+  await expect(popup).toBeVisible({ timeout: 30000 })
+  await popup.getByRole('button', { name: 'Choose the material' }).click()
+  await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toBeVisible()
+  await expect(page.locator('.scanNums')).toHaveCount(0)
   await page.getByRole('button', { name: 'Tin can', exact: true }).click()
-  await expect(page.getByLabel('What is in the photo?')).toHaveValue('Tin can')
+  await expect(page.getByLabel('Type')).toHaveValue('Tin can')
   await expect(page.locator('.r3-morph canvas')).toBeVisible({ timeout: 20000 })
 })
 
@@ -359,7 +455,7 @@ test('empty scanner requires a real photo or manual entry', async ({ page }) => 
   await account(page)
   await page.goto('/#scanner')
   await expect(page.getByText('Open camera')).toBeVisible()
-  await expect(page.locator('.scanPhoto,.detected,.material-card')).toHaveCount(0)
+  await expect(page.locator('.spotlight, .scanNums')).toHaveCount(0)
 })
 test('private routes require an account', async ({ page }) => {
   for (const route of [
@@ -422,6 +518,49 @@ test('tutorials fit one screen, show a picture per step and offer Clay for the b
     .toBe(true)
 })
 
+test('tutorial controls never cover each other at any screen size', async ({ page }) => {
+  await account(page)
+  for (const [width, height] of [
+    [1920, 1080],
+    [1366, 768],
+    [1280, 600],
+    [1100, 500],
+    [900, 600],
+    [768, 1024],
+    [390, 844],
+    [320, 640],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const id of ['pot_swasiram_botol', 'planter']) {
+      await page.goto('/#workshop/' + id)
+      await page.getByRole('button', { name: /^Step 2:/ }).click()
+      await expect(page.locator('.playstrip')).toBeVisible()
+      const hits = await page.evaluate(() => {
+        const view = document.querySelector('.r3-view')!
+        const frame = view.getBoundingClientRect()
+        const parts = [...view.querySelectorAll('.r3-back, .r3-shade, .r3-zoom button, .playstrip')].map(
+          (el) => [el.getAttribute('aria-label') || el.className, el.getBoundingClientRect()] as const,
+        )
+        return parts.flatMap(([a, r], i) => [
+          ...(r.left < frame.left ||
+          r.right > frame.right ||
+          r.top < frame.top ||
+          r.bottom > frame.bottom
+            ? [a + ' outside']
+            : []),
+          ...parts
+            .slice(i + 1)
+            .filter(
+              ([, s]) => r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom,
+            )
+            .map(([b]) => a + ' over ' + b),
+        ])
+      })
+      expect(hits, `${id} at ${width}x${height}`).toEqual([])
+    }
+  }
+})
+
 test('tying a knot is shown movement by movement with its own caption', async ({ page }) => {
   await account(page)
   await page.goto('/#workshop/terarium_toples')
@@ -438,10 +577,10 @@ test('Workshop shows personal projects first and matches available quantities', 
   await account(page)
   await page.goto('/#scanner')
   await page.getByText('Add without a photo').click()
-  await page.getByLabel('Material name').fill('PET bottle')
-  await page.getByLabel('Category').selectOption('Plastic bottle')
-  await page.getByLabel('Weight per item').fill('30')
-  await page.getByText('Save materials').click()
+  await page.getByLabel('Name', { exact: true }).fill('PET bottle')
+  await page.getByLabel('Type').selectOption('Plastic bottle')
+  await page.getByLabel('Weight (g)').fill('30')
+  await page.getByRole('button', { name: 'Save to inventory' }).click()
   await page.getByText('open Workshop').click()
   await expect(page.locator('h1')).toHaveText('My projects')
   await expect(page.locator('.lib')).toContainText('Bottle planter')
@@ -503,13 +642,14 @@ test('Gemini saves a clean batch once and holds a mixed batch for review', async
   async function scan() {
     await page.goto('/#scanner')
     await expect(page.getByText('Save clean items automatically')).toBeVisible()
-    await page.locator('input[type=file]').first().setInputFiles('e2e/fixtures/materials.webp')
+    await upload(page, 'e2e/fixtures/materials.webp')
   }
   await scan()
   await page.waitForURL('**/#materials')
   expect(writes[0]).toHaveLength(2)
   expect(uploads).toBe(1)
   await scan()
+  await page.getByRole('button', { name: 'Material 2' }).click()
   await expect(page.getByText(/Do not reuse/)).toBeVisible()
   await expect(page.getByLabel('Include Can')).not.toBeChecked()
   expect(writes).toHaveLength(1)
@@ -585,11 +725,16 @@ test('live camera captures a frame and releases the stream, upload stays availab
   await account(page)
   await page.goto('/#scanner')
   await page.getByText('Open camera').click()
-  await page.getByText('Capture and scan').click()
-  await expect(page.locator('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Take photo' }).click()
   await expect(page.locator('body')).toHaveAttribute('data-released', 'yes')
-  await expect(page.locator('.photo-strip img')).toHaveAttribute('src', /^data:image\/jpeg/)
-  await expect(page.getByText('Upload photo')).toBeVisible()
+  await page.getByRole('button', { name: 'Scan whole photo' }).click()
+  await expect(page.locator('.spotPhoto')).toHaveAttribute('src', /^data:image\/jpeg/)
+  // gambar kosong tidak dikenali: halaman bertanya dan bisa kembali ke kamera
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Try another photo' })
+    .click({ timeout: 60000 })
+  await expect(page.locator('aside').getByText('Upload photo')).toBeVisible()
 })
 
 test('landing guides lock at step two and continue after email login', async ({ page }) => {

@@ -69,7 +69,7 @@ function attachTags(eng: Engine, layer: HTMLDivElement, svg: SVGSVGElement) {
         h = 26
       let lx = t.x + 22,
         ly = t.y - 46
-      if (lx + w > W - 8) lx = t.x - 22 - w
+      if (lx + w > W - 64) lx = t.x - 22 - w
       lx = Math.max(6, lx)
       const hit = () =>
         placed.some(
