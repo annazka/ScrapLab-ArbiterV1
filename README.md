@@ -42,6 +42,8 @@ The app needs no Supabase secret or service-role key. Never put credentials in t
 
 ### Connected workflow
 
+Without Gemini, the scanner recognises the main item in each photo on the visitor's own device and turns it into a 3D model. The photo is not uploaded. It only names the material, so the size shown is a typical one until you enter yours, and it asks when it is unsure. The model in `public/ai` is the image half of [TinyCLIP](https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX) (MIT). It runs with ONNX Runtime Web (MIT).
+
 Create and confirm an account, sign in and save your display name. With Gemini configured, **Scan with Gemini** sends a compressed photo to the server for identification. Review every detection, supply dimensions and confirm the weight. **Personalize with Gemini** ranks supported recipes. **Adapt guide with Gemini** adapts instruction wording and timing while keeping vetted operations and safety guidance. A completed photo can be assessed separately. AI assessments cannot certify safety or prove impact. There is a limit of 30 AI requests per account per hour.
 
 Private photos use signed links. Publishing a listing copies its photo to a public bucket. Marking it unavailable hides the listing from other users but does not revoke an existing public photo URL. Use only photos you can make public. Inquiries and offers include an email shared with the other party. Buyers and sellers arrange collection and payment themselves.
