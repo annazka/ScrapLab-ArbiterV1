@@ -228,9 +228,7 @@ export function Auth({
             </div>
           )}
           <Feedback s={s} />
-          {!s.db && (
-            <p className="muted">Account access is unavailable. You can save projects on this device.</p>
-          )}
+          {!s.db && <p className="muted">Account access is unavailable. Please try again later.</p>}
           <button className="btn hot" disabled={!s.db || s.busy}>
             {s.busy ? 'Please wait…' : submit}
             <ArrowRight />
@@ -241,11 +239,6 @@ export function Auth({
             <ArrowLeft />
             Back to home
           </a>
-          {!s.session && (
-            <a className="link" href="#overview">
-              Continue as guest
-            </a>
-          )}
         </div>
       </div>
     </main>
@@ -256,12 +249,8 @@ export function Settings({ s }: { s: Store }) {
     <>
       <h1>Settings</h1>
       <div className="panel stack mt-6">
-        <h2>{s.session?.user.email || 'Guest workspace'}</h2>
-        <p>
-          {s.session
-            ? 'Your work syncs with your account.'
-            : 'This workspace is stored in this browser. Signing in opens separate cloud data.'}
-        </p>
+        <h2>{s.session?.user.email || 'Account'}</h2>
+        <p>Your work syncs with your account. </p>
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -344,11 +333,7 @@ export function Overview({ s }: { s: Store }) {
           )[m.category] ||
           '',
       }))
-    : ['Plastic bottles', 'Cardboard', 'Tin cans'].map((name, i) => ({
-        name,
-        quantity: 0,
-        src: ['/bottle.webp', '/cardboard.webp', '/tin.webp'][i],
-      }))
+    : []
   return (
     <>
       <Heading>
@@ -388,6 +373,11 @@ export function Overview({ s }: { s: Store }) {
           <h2>
             <a href="#materials">My materials</a>
           </h2>
+          {!stock.length && (
+            <a href="#scanner">
+              Scan your first material <ArrowUpRight />
+            </a>
+          )}
           {stock.map((m, i) => (
             <a href="#materials" key={i}>
               <Photo src={m.src} alt="" s={s} />
@@ -398,7 +388,7 @@ export function Overview({ s }: { s: Store }) {
         </section>
       </div>
       <div className="between mt-7 mb-4">
-        <h2>Ideas for your materials</h2>
+        <h2>Project ideas</h2>
         <a href="#discover" className="link">
           View all <ArrowUpRight />
         </a>

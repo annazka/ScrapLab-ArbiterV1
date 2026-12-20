@@ -13,19 +13,19 @@ npm ci
 npm run dev
 ```
 
-Open the address printed by Next.js. Select **Start creating**. Guest mode works without API keys. It saves data in IndexedDB for the current browser and origin. Guest work stays separate when you sign in. Local listings, offers of goods and project weights never enter the shared market or platform totals.
+Open the address printed by Next.js. Select **Start creating**. Sign in or register with Supabase to use the workspace.
 
 1. Add the name, category, quantity, condition and weight per item. A photo is optional in manual mode. Use measurements such as `24 × 10 cm` for height and width, or width and depth for cardboard. The viewer approximates proportions within a safe range.
 2. Select items in **Materials** and choose **Find ideas for selection**. The local ranking considers clean inventory, tools, budget, time, skill, category and intended use. The workshop uses one primary item per build. Cord, paint and other supplies are listed separately.
 3. Open a guide. **Workshop** includes a six-step bottle planter and the original three-tier hanging planter. **Overview** remembers the last step on this browser. Drag to orbit, pinch or scroll to zoom, and use the reset control to return to the default angle. Use the playback slider to review a movement. Follow the written steps on devices without WebGL.
 4. Confirm the weight of the portion you reused. Optionally add a finished photo and estimated savings. Select **Keep**, **Sell**, **Donate** or **Share**. Selling or donating opens a listing draft. Only **Confirm handoff** in **My Projects** records an actual transfer and any received revenue.
-5. Review **Impact**. Weights are self-reported. Community totals exclude guest data. The application does not claim measured carbon savings.
+5. Review **Impact**. Weights are self-reported. The application does not claim measured carbon savings.
 
-The sample photo in **Scan results** can prefill names and counts. You supply the weights before saving. Example listings display suggested prices in Indonesian rupiah and cannot receive inquiries. User listings, handoffs and financial totals continue to use USD. Guide and example hearts are stored locally by workspace. Real listing saves use the current guest or Supabase account.
+The scanner starts empty. Market listings come from Supabase.
 
 ## Accounts and camera
 
-Open `/#signup` to create an account or `/#signin` to sign in with email and password. Google appears only when enabled in Supabase. Both pages also offer guest access.
+Open `/#signup` to create an account or `/#signin` to sign in with email and password. Google appears only when enabled in Supabase. All workspace routes require a session.
 
 Open `/#scanner` over HTTPS or localhost. Select **Open camera**, allow camera access, then select **Capture and scan**. The camera closes after capture, when the dialog closes or when the tab is hidden. **Upload photo** accepts an existing image without camera permission. Both options use the same scanner. With Gemini enabled, sign in for automatic sorting and clear **Save clean items automatically** to review every result first.
 
@@ -33,7 +33,7 @@ Open `/#scanner` over HTTPS or localhost. Select **Open camera**, allow camera a
 
 Use a fresh Supabase project or review the schema for conflicts before applying it to an existing one.
 
-1. In **Supabase Dashboard → SQL Editor**, run [the initial migration](supabase/migrations/202612140001_scraplab.sql) once as the project administrator. It creates the tables, RLS policies, transaction functions and photo buckets. A Data API key alone cannot run this migration.
+1. In **Supabase Dashboard → SQL Editor**, run [the initial migration](supabase/migrations/202612140001_scraplab.sql) once as the project administrator. Then apply [members-only access](supabase/migrations/202612200001_members_only.sql). Existing installations only need the latter migration. It creates the tables, RLS policies, transaction functions and photo buckets. A Data API key alone cannot run this migration.
 2. Enable email/password in **Authentication → Providers**. Set **Site URL** to the production origin when available. Add your exact local and deployed origins to **Redirect URLs** for confirmation and password reset emails. To offer Google sign-in, enable the Google provider and add the Supabase callback URL to the OAuth client in Google Cloud.
 3. For local development, copy `.env.example` to `.env.local`. Fill in the project URL and its matching Supabase publishable key. Restart Next.js after editing the environment.
 
@@ -75,6 +75,6 @@ npm run build
 npm run test:e2e
 ```
 
-The database test runs the migration in PGlite with simulated Supabase roles, Auth identities and a minimal storage catalog. It does not touch the live project. Playwright starts the production build on port 3001 in guest mode. It uses system Chromium when available at `/usr/bin/chromium`. Otherwise run `npx playwright install chromium` once. Set `TEST_URL` to target a running local test server instead.
+The database test runs the migration in PGlite with simulated Supabase roles, Auth identities and a minimal storage catalog. It does not touch the live project. Playwright starts the production build on port 3001 with simulated accounts. It uses system Chromium when available at `/usr/bin/chromium`. Otherwise run `npx playwright install chromium` once. Set `TEST_URL` to target a running local test server instead.
 
 See [PRD.md](PRD.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DESIGN.md](DESIGN.md), [TASKS.md](TASKS.md) and [the local design skills](.agents/README.md). The project photos in `public/` are AI-generated examples of the guides. They do not represent community submissions.

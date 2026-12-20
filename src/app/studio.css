@@ -300,11 +300,6 @@
   color: white;
   border-color: var(--green);
 }
-.exampleLabel {
-  margin-bottom: 0.55em;
-  font-size: 0.83em;
-  color: #526556;
-}
 @media (min-width: 901px) {
   .compact {
     --side: 84px;

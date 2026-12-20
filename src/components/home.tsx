@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUpRight, Box, Menu, ScanLine, Layers, Recycle, X, Wrenc
 import { Logo } from './ui'
 import type { Store } from '@/lib/store'
 import { Workshop } from './workshop'
-import { ProjectCards, ExampleCards, examples, Listings } from './cards'
+import { ProjectCards } from './cards'
 import { Assembly } from './assembly'
 
 const flow = [
@@ -45,8 +45,7 @@ function Balance() {
 export function Home({ s }: { s: Store }) {
   const [menu, setMenu] = useState(false),
     [live, setLive] = useState(false)
-  const start = s.session ? '#overview' : '#scanner'
-  const shared = s.publicListings.slice(0, 3)
+  const start = s.session ? '#overview' : '#signup'
   return (
     <main className="home">
       <header className="mast">
@@ -183,21 +182,14 @@ export function Home({ s }: { s: Store }) {
             </a>
           </div>
         </section>
-        <section>
-          <div className="between">
+        <section className="between">
+          <div>
             <h2>Scrap Market</h2>
-            <a href="#market" className="link">
-              Browse market <ArrowUpRight />
-            </a>
+            <p className="mt-3">Find materials or share a creation with the community.</p>
           </div>
-          {shared.length ? (
-            <Listings s={s} items={shared} />
-          ) : (
-            <>
-              <ExampleCards s={s} items={examples.slice(0, 3)} />
-              <p className="muted mt-3">Example listings with suggested prices</p>
-            </>
-          )}
+          <a href="#market" className="link">
+            Browse market <ArrowUpRight />
+          </a>
         </section>
       </div>
       <section className="impactBand" id="our-impact">

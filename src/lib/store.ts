@@ -19,27 +19,6 @@ export function go(page: string) {
 export const uid = () => crypto.randomUUID()
 export const money = (value: number) =>
   value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
-function local(data?: Workspace) {
-  return new Promise<Workspace>((resolve, reject) => {
-    const request = indexedDB.open('scraplab-guest', 1)
-    request.onupgradeneeded = () => request.result.createObjectStore('workspaces')
-    request.onerror = () => reject(Error('Enable website storage to use guest mode.'))
-    request.onsuccess = () => {
-      const db = request.result
-      const tx = db.transaction('workspaces', data ? 'readwrite' : 'readonly'),
-        bucket = tx.objectStore('workspaces')
-      const op = data ? bucket.put(data, 'guest') : bucket.get('guest')
-      tx.oncomplete = () => {
-        db.close()
-        resolve(data || op.result || empty)
-      }
-      tx.onabort = () => {
-        db.close()
-        reject(Error('Could not save. Check your available browser storage.'))
-      }
-    }
-  })
-}
 export async function read<T = unknown>(
   result: PromiseLike<{ data: unknown; error: { message: string } | null }>,
 ): Promise<T> {
@@ -100,7 +79,7 @@ export function useStore() {
     [unavailable, setUnavailable] = useState(false)
   const [data, setData] = useState<Workspace>(empty)
   const account = session?.user.id,
-    owner = account || 'guest',
+    owner = account || '',
     remote = account ? db : undefined
   const identity = useRef(owner)
   const [impact, setImpact] = useState<{
@@ -109,16 +88,9 @@ export function useStore() {
     kept: number
     transferred: number
   }>()
-  const [publicListings, setPublicListings] = useState<Listing[]>([])
   async function refreshPublic(client: SupabaseClient) {
     const totals = await client.rpc('platform_impact')
     if (!totals.error) setImpact(totals.data)
-    const items = await client
-      .from('marketplace_listings')
-      .select('*')
-      .eq('available', true)
-      .order('created_at', { ascending: false })
-    if (items.data) setPublicListings(items.data)
   }
   useEffect(() => {
     let live = true,
@@ -179,7 +151,7 @@ export function useStore() {
     setNotice('')
     setLoaded('')
     setUnavailable(false)
-    const loading = remote ? cloud(remote) : local()
+    const loading = remote ? cloud(remote) : Promise.resolve(empty)
     loading
       .then((w) => {
         if (active) setData(w)
@@ -213,7 +185,7 @@ export function useStore() {
     if (remote) {
       await send(remote)
       void refreshPublic(remote)
-    } else await local(next)
+    } else throw Error('Sign in to save changes.')
     if (identity.current !== owner) throw Error('Your account changed. Reload this page.')
     setData(next)
   }
@@ -258,9 +230,10 @@ export function useStore() {
     ask,
     unavailable,
     impact,
-    publicListings,
+
     async reload() {
-      setData(remote ? await cloud(remote) : await local())
+      if (!remote) throw Error('Sign in to refresh.')
+      setData(await cloud(remote))
       setUnavailable(false)
     },
     async profile(name: string) {

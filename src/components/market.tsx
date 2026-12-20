@@ -10,7 +10,7 @@ import {
   type RequestPost,
 } from '@/lib/catalog'
 import { go, money, uid, type Store } from '@/lib/store'
-import { ExampleCards, examples, Listings, rupiah, useFavorites } from './cards'
+import { Listings } from './cards'
 import { Heading, Feedback, Modal, Photo, Submit, UploadPhoto } from './ui'
 const categories = ['Raw materials', 'Upcycled products', 'Free & donation', 'Community showcase']
 function Replies({
@@ -159,13 +159,11 @@ function Composer({ s, p, close }: { s: Store; p?: Project; close: () => void })
           </label>
         </div>
         <p className="muted">
-          {s.session
-            ? 'Your photo and listing details will be public. Do not include a home address.'
-            : 'Guest listings are private to this browser.'}
+          Your photo and listing details will be public. Do not include a home address.{' '}
         </p>
         <Feedback s={s} />
         <Submit s={s} disabled={!src}>
-          {s.session ? 'Publish listing' : 'Save local listing'}
+          Publish listing
         </Submit>
       </form>
     </Modal>
@@ -195,12 +193,10 @@ export function Market({ s, pid }: { s: Store; pid: string }) {
   const [view, set] = useState(pid)
   const p = s.data.projects.find((p) => p.id === pid)
   const [create, add] = useState(Boolean(p) && !s.data.listings.some((i) => i.project_id === pid))
-  const all = s.session ? s.data.listings : [...s.data.listings, ...s.publicListings]
-  const chosen = all.find((x) => x.id === view),
-    sample = examples.find((x) => x.slug === view)
+  const all = s.data.listings
+  const chosen = all.find((x) => x.id === view)
   const mine = pid === 'mine',
     saved = pid === 'saved'
-  const { pins, toggle } = useFavorites(s)
   const match = (c: string, price: number, words: string[]) =>
     (category === 'All' || category === c) &&
     (filter === 'All' ||
@@ -216,14 +212,6 @@ export function Market({ s, pid }: { s: Store; pid: string }) {
       (!mine || x.owner_id === s.owner) &&
       match(x.category, x.price, [x.title, x.description, x.materials, x.location, x.seller]),
   )
-  const samples =
-    mine || (!saved && all.length)
-      ? []
-      : examples.filter(
-          (x) =>
-            (!saved || pins.includes('sample-' + x.slug)) &&
-            match(x.category, x.price, [x.title, x.material, x.description]),
-        )
   function close() {
     add(false)
     set('')
@@ -297,38 +285,25 @@ export function Market({ s, pid }: { s: Store; pid: string }) {
         </div>
       )}
       {!!items.length && <Listings s={s} items={items} open={set} />}
-      {!!samples.length && (
-        <section>
-          <p className="exampleLabel">Example listings · Suggested prices</p>
-          <ExampleCards s={s} items={samples} open={set} />
-        </section>
-      )}
-      {!items.length && !samples.length && (
+      {!items.length && (
         <div className="empty">
           <h2>
             {saved
               ? 'No saved listings found'
               : mine
                 ? 'No listings of yours here'
-                : 'No matching listings'}
+                : !all.length
+                  ? 'No listings yet'
+                  : 'No matching listings'}
           </h2>
           <p>
             {!query && filter === 'All' && saved
               ? 'Use the heart to save a listing.'
-              : 'Try a different search or add a listing.'}
+              : !all.length
+                ? 'Use New listing to share a material or creation.'
+                : 'Try a different search or add a listing.'}
           </p>
         </div>
-      )}
-      {sample && (
-        <Modal title={sample.title} close={close}>
-          <img className="rounded-xl" src={'/studio/' + sample.slug + '.webp'} alt={sample.title} />
-          <h3>{rupiah(sample.price)} · Example</h3>
-          <p>{sample.description}</p>
-          <p className="muted">This example is for inspiration only.</p>
-          <button className="btn" onClick={() => toggle('sample-' + sample.slug)}>
-            {pins.includes('sample-' + sample.slug) ? 'Remove from saved' : 'Save example'}
-          </button>
-        </Modal>
       )}
       {create && <Composer s={s} close={close} p={p} />}
       {chosen && (
@@ -458,7 +433,7 @@ export function Requests({ s }: { s: Store }) {
               <input name="creator" required defaultValue={s.data.name} maxLength={80} />
             </label>
             <Feedback s={s} />
-            <Submit s={s}>{s.session ? 'Post request' : 'Save local request'}</Submit>
+            <Submit s={s}>Post request</Submit>
           </form>
         </Modal>
       )}

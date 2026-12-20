@@ -100,8 +100,15 @@ export default function Page() {
         Opening workspace…
       </div>
     )
-  if ((['signin', 'signup'].includes(page) && !s.session) || page === 'reset')
-    return <Auth key={page} signup={page === 'signup'} s={s} reset={page === 'reset'} />
+  if (!s.session || page === 'reset')
+    return (
+      <Auth
+        key={page}
+        signup={page !== 'signin' && page !== 'reset'}
+        s={s}
+        reset={page === 'reset' && !!s.session}
+      />
+    )
   return (
     <div className={'studio' + (open ? ' drawerOpen' : '') + (compact ? ' compact' : '')}>
       {(open || popup) && (
@@ -158,7 +165,7 @@ export default function Page() {
             <span className="avatar">
               {s.data.name ? s.data.name.substring(0, 1).toUpperCase() : <UserRound />}
             </span>
-            <span>{s.data.name || s.session?.user.email?.split('@')[0] || 'Guest'}</span>
+            <span>{s.data.name || s.session?.user.email?.split('@')[0] || 'Account'}</span>
             <ChevronDown size={20} />
           </button>
         </div>
@@ -222,8 +229,8 @@ export default function Page() {
               <h2>Workspace unavailable</h2>
               <p>
                 {s.session
-                  ? 'Check your connection and the ScrapLab migration in Supabase. Sign out to continue on this device.'
-                  : 'Enable browser storage and try again.'}
+                  ? 'Check your connection and the ScrapLab migration in Supabase. Try again or sign out.'
+                  : 'Sign in again.'}
               </p>
               <button className="btn" onClick={() => s.run(s.reload)}>
                 Retry
