@@ -3,7 +3,8 @@ import { ArrowDown, ArrowUpRight, Box, Menu, ScanLine, Layers, Recycle, X, Wrenc
 import { Logo } from './ui'
 import type { Store } from '@/lib/store'
 import { Workshop } from './workshop'
-import { ProjectCards } from './cards'
+import { GuidePreview } from './guide-preview'
+import { ProjectCards, ideas } from './cards'
 import { Assembly } from './assembly'
 
 const flow = [
@@ -45,6 +46,8 @@ function Balance() {
 export function Home({ s }: { s: Store }) {
   const [menu, setMenu] = useState(false),
     [live, setLive] = useState(false)
+  const [project, pick] = useState<string>()
+  const selected = ideas.find((i) => i.id === project)
   const start = s.session ? '#overview' : '#signup'
   return (
     <main className="home">
@@ -166,7 +169,15 @@ export function Home({ s }: { s: Store }) {
               Explore all <ArrowUpRight />
             </a>
           </div>
-          <ProjectCards s={s} />
+          <ProjectCards s={s} preview={pick} />
+          {selected && (
+            <GuidePreview
+              id={selected.id}
+              name={selected.name}
+              member={!!s.session}
+              close={() => pick(undefined)}
+            />
+          )}
         </section>
         <section className="assembly">
           <Assembly />
@@ -194,19 +205,38 @@ export function Home({ s }: { s: Store }) {
       </div>
       <section className="impactBand" id="our-impact">
         <div className="wrap between">
-          <div>
-            <h2>
-              <a href="#impact">See your impact.</a>
-            </h2>
-            <p>
-              Track what you’ve reused,
-              <br /> project by project.
-            </p>
-            {s.impact && s.impact.total > 0 && (
-              <p className="community">
-                {s.impact.weight.toLocaleString()} g reused across {s.impact.total} projects
+          <div className="communityImpact">
+            <h2>Community impact</h2>
+            {s.impact ? (
+              <dl>
+                {[
+                  [
+                    'Waste reused',
+                    s.impact.weight >= 1000
+                      ? (s.impact.weight / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }) +
+                        ' kg'
+                      : s.impact.weight.toLocaleString('en-US') + ' g',
+                  ],
+                  ['Projects completed', s.impact.total.toLocaleString('en-US')],
+                  ['Kept by makers', s.impact.kept.toLocaleString('en-US')],
+                  ['Sold or donated', s.impact.transferred.toLocaleString('en-US')],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p role="status">
+                {s.impact === null || (!s.db && s.ready)
+                  ? 'Community totals are unavailable.'
+                  : 'Loading community totals…'}
               </p>
             )}
+            <a className="link" href="#impact">
+              View my impact <ArrowUpRight />
+            </a>
           </div>
           <Balance />
         </div>

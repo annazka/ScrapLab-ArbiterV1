@@ -151,12 +151,12 @@ async function upload(s: Store, set: (photo: string) => void, file?: File, max =
     set(canvas.toDataURL('image/jpeg', 0.82))
   })
 }
-/** Pilih foto atau jatuhkan di sini. `small` = tombol bulat untuk layar sempit. */
-export function DropPhoto({ s, set, small }: { s: Store; set: (v: string) => void; small?: boolean }) {
+/** Pilih foto, atau jatuhkan di tombolnya. */
+export function DropPhoto({ s, set }: { s: Store; set: (v: string) => void }) {
   const [over, setOver] = useState(false)
   return (
     <label
-      className={'dropPhoto' + (small ? ' small icon' : '')}
+      className="btn secondary"
       data-over={over || undefined}
       onDragOver={(e) => {
         e.preventDefault()
@@ -169,13 +169,7 @@ export function DropPhoto({ s, set, small }: { s: Store; set: (v: string) => voi
         void upload(s, set, e.dataTransfer.files[0], 2400)
       }}
     >
-      <Upload />
-      {!small && (
-        <>
-          <b>Upload photo</b>
-          <small>or drop it here</small>
-        </>
-      )}
+      <Upload /> Upload photo
       <input
         className="sr-only"
         type="file"

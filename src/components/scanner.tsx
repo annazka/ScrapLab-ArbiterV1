@@ -6,11 +6,10 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
-  Columns2,
   Maximize2,
   Minimize2,
   Plus,
-  Scan,
+  Ruler,
   Sun,
   Trash2,
 } from 'lucide-react'
@@ -23,9 +22,9 @@ import { estimateWeight } from '@/lib/weight'
 import { formatDims, parseDims, previewFor } from '@/lib/reform'
 import { CameraScan } from './camera'
 import { CropPhoto } from './crop'
-import { fresh } from './materials'
+import { fresh, MaterialTabs } from './materials'
 import { boxOf, Details, Spotlight, type Box } from './scan-details'
-import { DropPhoto, Submit } from './ui'
+import { DropPhoto, Heading, Submit } from './ui'
 
 const Morph = dynamic(() => import('./material-morph'), { ssr: false })
 const SIZE_NOTE = { high: 'close estimate', medium: 'rough estimate', low: 'guess' }
@@ -265,7 +264,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     return (
       <section className="scan">
         <header className="scanTop">
-          <h1>Scan waste</h1>
+          <h1>Scan your materials</h1>
         </header>
         <CropPhoto src={draft} onDone={receivePhoto} onCancel={() => setDraft('')} />
       </section>
@@ -275,7 +274,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     return (
       <section className="scan">
         <header className="scanTop">
-          <h1>Scan waste</h1>
+          <h1>Scan your materials</h1>
         </header>
         <div className="scanView">
           <Spotlight src={unread} reading={reading} />
@@ -329,55 +328,49 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     return (
       <section className="scan">
         <header className="scanTop">
-          <h1>Scan waste</h1>
+          <Heading>Materials</Heading>
           {items.length > 0 ? (
             <button type="button" className="scanStep" onClick={() => setShooting(false)}>
               <ArrowLeft /> Back to {items.length === 1 ? 'your material' : items.length + ' materials'}
             </button>
           ) : (
-            <a className="scanStep" href="#materials">
-              Inventory ({s.data.materials.reduce((n, m) => n + m.quantity, 0)})
-            </a>
+            <MaterialTabs s={s} scanning />
           )}
         </header>
-        <div className="scanShoot">
-          <CameraScan onPhoto={setDraft} disabled={s.busy}>
-            <DropPhoto s={s} set={setDraft} small />
-          </CameraScan>
-          <aside>
-            <DropPhoto s={s} set={setDraft} />
-            <ul className="scanTips">
-              <li>
-                <Columns2 /> Leave space between items
-              </li>
-              <li>
-                <Scan /> Show each item whole
-              </li>
-              <li>
-                <Sun /> Use bright, even light
-              </li>
-            </ul>
-            {s.ai && !items.length && (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={automatic}
-                  disabled={s.busy}
-                  onChange={(e) => setAutomatic(e.target.checked)}
-                />{' '}
-                Save clean items automatically
-              </label>
-            )}
+        <CameraScan
+          onPhoto={setDraft}
+          disabled={s.busy}
+          upload={<DropPhoto s={s} set={setDraft} />}
+          more={
             <button
               type="button"
-              className="scanStep"
+              className="link"
               disabled={s.busy}
               onClick={() => void s.run(() => choose(back ? recipes[back].kind : 'Plastic bottle'))}
             >
               <Plus /> Add without a photo
             </button>
-          </aside>
-        </div>
+          }
+        >
+          <h2>{items.length ? 'Scan more materials' : 'Scan your materials'}</h2>
+          <p>
+            <Sun /> Use good light and space items apart.
+          </p>
+          <p>
+            <Ruler /> Include a ruler to help estimate size.
+          </p>
+          {s.ai && !items.length && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={automatic}
+                disabled={s.busy}
+                onChange={(e) => setAutomatic(e.target.checked)}
+              />{' '}
+              Save clean items automatically
+            </label>
+          )}
+        </CameraScan>
       </section>
     )
 

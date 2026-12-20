@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Camera, RefreshCw } from 'lucide-react'
+import { Camera, CameraOff, RefreshCw, Scan } from 'lucide-react'
 
-/** Kamera langsung di halaman. `children` = tombol lain di sebelah kiri tombol rana. */
+/** Kamera langsung di halaman, di sebelah petunjuknya (`children`), tombol unggah, dan pilihan lain. */
 export function CameraScan({
   onPhoto,
   disabled,
   children,
+  upload,
+  more,
 }: {
   onPhoto: (photo: string) => void
   disabled?: boolean
   children?: ReactNode
+  upload?: ReactNode
+  more?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const [ready, setReady] = useState(false)
@@ -98,8 +102,8 @@ export function CameraScan({
   }
 
   return (
-    <div className="cameraBox">
-      <div className="scanFrame">
+    <div className="scanShoot scanStart">
+      <div className="scanFrame cameraBox">
         {open ? (
           <>
             <video
@@ -111,41 +115,53 @@ export function CameraScan({
               onPlaying={() => setReady(true)}
             />
             {!ready && <p role="status">Starting the camera…</p>}
+            <button
+              type="button"
+              className="shutter"
+              aria-label="Take photo"
+              disabled={!ready || disabled}
+              onClick={capture}
+            />
+            {several && (
+              <button
+                type="button"
+                className="icon"
+                aria-label="Switch camera"
+                onClick={() => {
+                  setReady(false)
+                  setFacing(facing === 'user' ? 'environment' : 'user')
+                }}
+              >
+                <RefreshCw />
+              </button>
+            )}
           </>
         ) : (
-          <div className="cameraOff">
-            {error && <p role="alert">{error}</p>}
-            <button type="button" className="btn hot" disabled={disabled} onClick={start}>
-              <Camera /> {error ? 'Try again' : 'Open camera'}
-            </button>
+          <div className="scanArt" aria-hidden="true">
+            <img src="/cardboard.webp" alt="" />
+            <img src="/bottle.webp" alt="" />
+            <img src="/tin.webp" alt="" />
+            <Scan strokeWidth={0.45} />
           </div>
         )}
       </div>
-      <div className="shutterBar">
-        <span>{children}</span>
-        <button
-          type="button"
-          className="shutter"
-          aria-label="Take photo"
-          disabled={!open || !ready || disabled}
-          onClick={capture}
-        />
-        <span>
-          {open && several && (
-            <button
-              type="button"
-              className="icon"
-              aria-label="Switch camera"
-              onClick={() => {
-                setReady(false)
-                setFacing(facing === 'user' ? 'environment' : 'user')
-              }}
-            >
-              <RefreshCw />
+      <aside>
+        {children}
+        {error && <p role="alert">{error}</p>}
+        <div className="shootActions">
+          {open ? (
+            <button type="button" className="btn secondary" onClick={() => setOpen(false)}>
+              <CameraOff /> Close camera
+            </button>
+          ) : (
+            <button type="button" className="btn hot" disabled={disabled} onClick={start}>
+              <Camera /> {error ? 'Try again' : 'Open camera'}
             </button>
           )}
-        </span>
-      </div>
+          {upload}
+        </div>
+        {more}
+      </aside>
     </div>
   )
 }

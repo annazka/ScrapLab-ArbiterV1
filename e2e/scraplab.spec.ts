@@ -91,7 +91,14 @@ for (const r of catalog)
     await page.getByLabel('Type').selectOption(r.kind)
     await page.getByLabel('Weight (g)').fill('200')
     await page.getByRole('button', { name: /^Save/ }).click()
-    await page.getByText('Discover projects').click()
+    await page.getByLabel('Select My ' + r.kind).check()
+    if (r.id === 'organizer') await page.getByRole('button', { name: 'Workspace navigation' }).click()
+    const discover = page
+      .getByRole('navigation', { name: 'Workspace' })
+      .getByRole('link', { name: 'Discover' })
+    await expect(discover).toHaveAttribute('href', /^#discover\/.+/)
+    await discover.click()
+    await expect(page.locator('.rail a[aria-label=Discover]')).toHaveAttribute('aria-current', 'page')
     const first = page.locator('.idea').first()
     await expect(first.locator('h2')).toHaveText(r.name)
     await first.getByText('Start 3D guide').click()
@@ -379,6 +386,8 @@ test('workshop gallery filters by search and material, then opens a project', as
   await expect(page.getByText('3-tier hanging planter')).toHaveCount(0)
   await page.getByLabel('Material', { exact: true }).selectOption('All')
   await page.getByRole('heading', { name: 'Bird feeder', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('Missing')
+  await page.getByText('Preview guide').click()
   await expect(page).toHaveURL(/#workshop\/tempat_makan_burung$/)
   await expect(page.locator('.r3-view canvas.canvas')).toBeVisible({ timeout: 20000 })
   // gambar kartu memudar setelah model 3D siap; tutorial menunggu tap di layar 3D
@@ -551,6 +560,16 @@ test('Workshop shows personal projects first and matches available quantities', 
   await page.getByText('open Workshop').click()
   await expect(page.locator('h1')).toHaveText('My projects')
   await expect(page.locator('.lib')).toContainText('Bottle planter')
+  await expect(
+    page.locator('.lib [data-ready=true]').filter({ hasText: 'Bottle planter' }),
+  ).toContainText('Bottle planter')
+  await expect(
+    page.locator('.lib li[data-ready=false]').filter({ hasText: '3-tier hanging planter' }),
+  ).toHaveCount(1)
+  await page.locator('.lib').getByText('Bottle planter', { exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('Need 1 · Have 1')
+  await page.keyboard.press('Escape')
+  await page.getByLabel('Only what I can make').check()
   await expect(page.locator('.lib')).not.toContainText('3-tier hanging planter')
   await page.getByLabel('Only what I can make').uncheck()
   await expect(page.locator('.lib')).toContainText('3-tier hanging planter')
@@ -689,4 +708,73 @@ test('live camera captures a frame and releases the stream, upload stays availab
   // gambar kosong tidak dikenali: halaman bertanya dan bisa kembali ke kamera
   await page.getByRole('button', { name: 'Try another photo' }).click({ timeout: 60000 })
   await expect(page.locator('aside').getByText('Upload photo')).toBeVisible()
+})
+
+test('landing guides lock at step two and continue after email login', async ({ page }) => {
+  await page.route('**/api/config', (r) =>
+    r.fulfill({ json: { url: 'https://example.supabase.co', key: 'sb_publishable_test', ai: false } }),
+  )
+  await page.route('https://example.supabase.co/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path.endsWith('/platform_impact'))
+      return r.fulfill({ json: { total: 12, weight: 1500, transferred: 0, kept: 9 } })
+    if (path.endsWith('/token'))
+      return r.fulfill({
+        json: {
+          access_token: 'test',
+          refresh_token: 'test',
+          expires_in: 3600,
+          token_type: 'bearer',
+          user: { id: '12345678-0000-0000-0000-000000000001', email: 'tester@example.org' },
+        },
+      })
+    return r.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await expect(page.locator('#our-impact dd')).toHaveText(['1.5 kg', '12', '9', '0'])
+  const dialog = page.getByRole('dialog')
+  for (const name of ['Desk organizer', 'Pencil cup', 'Bottle planter']) {
+    await page.locator('#explore').getByText(name, { exact: true }).click()
+    await expect(dialog).toContainText('Step 1 of')
+    await dialog.getByText('Next step').click()
+    await expect(dialog.locator('[inert]')).toHaveCSS('filter', /blur/)
+    await expect(dialog.getByText('Sign in to continue')).toBeVisible()
+    if (name !== 'Bottle planter') await page.keyboard.press('Escape')
+  }
+  await dialog.getByRole('link', { name: 'Sign in', exact: true }).click()
+  await page.getByPlaceholder('you@example.com').fill('tester@example.org')
+  await page.getByPlaceholder('Password').fill('test-password')
+  await page.locator('form .hot').click()
+  await expect(page.getByText('Step 2 of 6')).toBeVisible()
+})
+test('members can read the next step in the landing dialog', async ({ page }) => {
+  await account(page)
+  await page.goto('/#home')
+  await expect(page.locator('.mast .login')).toHaveText('Overview')
+  await page.locator('#explore').getByText('Bottle planter').click()
+  await page.getByText('Next step').click()
+  await expect(page.getByRole('dialog')).toContainText('Cut a window')
+  await expect(page.locator('.guideGate')).toHaveCount(0)
+})
+
+test('illustrated preferences rerank projects and reset on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await account(page)
+  await page.goto('/#discover')
+  const tools = page.getByRole('group', { name: 'Available tools' })
+  const cloth = tools.getByRole('button', { name: 'Cloth' })
+  await cloth.click()
+  await tools.getByRole('button', { name: 'Paintbrush' }).click()
+  await expect(cloth).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.idea h2').first()).toHaveText('Pencil holder')
+  await page.getByRole('button', { name: 'Garden' }).click()
+  await expect(page.locator('.idea h2').first()).toHaveText('Hanging planter')
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect(cloth).toHaveAttribute('aria-pressed', 'false')
+  await page.goto('/#workshop')
+  await page.getByRole('button', { name: /Saved guides/ }).click()
+  await expect(page.locator('.projectShelf')).toContainText('heart')
+  await page.getByRole('button', { name: /Completed/ }).click()
+  await expect(page.locator('.projectShelf')).toContainText('No completed projects')
+  await expect(page.locator('.lib li[data-ready=true]')).toHaveCount(0)
 })
