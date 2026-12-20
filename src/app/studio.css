@@ -480,13 +480,6 @@
     padding: 0.8em 0.47em;
   }
 }
-.scanLayout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: clamp(18px, 2.5vw, 32px);
-  align-items: start;
-  margin-top: 24px;
-}
 .kindPick {
   display: flex;
   flex-wrap: wrap;
@@ -504,154 +497,731 @@
   color: white;
   border-color: var(--green);
 }
-.scanPhoto {
-  max-width: 520px;
-  position: relative;
-}
-.scanPhoto > img {
-  width: 100%;
-  border-radius: 20px;
-  object-fit: contain;
-}
-.scanPhoto i {
-  position: absolute;
-  width: 7%;
-  aspect-ratio: 1;
-  border: 6px solid #d9f44b;
-  border-right: none;
-  border-bottom: none;
-  border-top-left-radius: 14px;
-  top: 4%;
-  left: 4%;
-  filter: drop-shadow(1px 1px 2px #21331540);
-}
-.scanPhoto i:nth-of-type(2) {
-  left: auto;
-  right: 4%;
-  transform: rotate(90deg);
-}
-.scanPhoto i:nth-of-type(3) {
-  top: auto;
-  bottom: 4%;
-  transform: rotate(-90deg);
-}
-.scanPhoto i:nth-of-type(4) {
-  left: auto;
-  top: auto;
-  right: 4%;
-  bottom: 4%;
-  transform: rotate(180deg);
-}
-.dot {
+/* ---------- scan: satu layar, geser ke samping untuk pindah bahan ---------- */
+.scan {
+  --scan-gap: 24px;
+  --scan-photo: calc((100% - var(--scan-gap)) * 0.56);
+  --scan-h: clamp(310px, 100dvh - var(--top) - 250px, 450px);
+  max-width: 1060px;
+  margin-inline: auto;
   display: grid;
-  place-items: center;
-  width: 1.62em;
-  height: 1.62em;
-  border-radius: 50%;
-  background: #def352;
-  font-weight: 900;
-  font-size: 1.3em;
-  flex: none;
+  gap: 14px;
 }
-.scanPhoto .dot {
-  position: absolute;
-  transform: translate(-50%, -50%);
-}
-.foundPick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.foundPick p {
-  width: 100%;
-}
-.foundPick button {
+.scanTop {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
   min-height: 44px;
-  padding: 4px 14px 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
 }
-.foundPick button[aria-pressed='true'] {
-  border-color: currentColor;
-  font-weight: 700;
+.scanTop h1 {
+  font-size: 1.6rem;
 }
-.foundPick .dot {
-  font-size: 1em;
+.scanTop.paged {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
 }
-.detected {
+.scanTop.paged > :last-child {
+  justify-self: end;
+}
+.scanTop.paged > :first-child {
+  justify-self: start;
+}
+.scanStep {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #bebbad;
+  border-radius: 11px;
+  background: var(--light);
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--deep);
+  white-space: nowrap;
+}
+.scanStep:hover:not(:disabled) {
+  border-color: var(--green);
+}
+.scanStep svg {
+  width: 19px;
+  height: 19px;
+}
+.scanView {
+  --dx: 0px;
+  --thumb: 124px;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--scan-photo) minmax(0, 1fr);
+  gap: var(--scan-gap);
+  touch-action: pan-y;
+  overflow-x: clip;
+}
+.scanFrame {
+  position: relative;
+  height: var(--scan-h);
+  overflow: hidden;
+  border-radius: 16px;
+  background: #13211b;
+}
+.scanView[data-drag] {
+  cursor: grabbing;
+  user-select: none;
+}
+.spotlight {
+  cursor: grab;
+}
+.spotlight > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}
+.spotBlur {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(22px) brightness(0.7);
+  scale: 1.15;
+}
+.spotPhoto {
+  user-select: none;
+}
+.spotlight > i {
+  border: 2.5px solid var(--lime, #def352);
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px rgb(5 47 38 / 0.6);
+  pointer-events: none;
+}
+.scanFx {
+  overflow: hidden;
+  pointer-events: none;
+}
+.scanFx span {
+  position: absolute;
+  display: block;
+}
+.scanBeam {
+  inset: 0 0 auto;
+  height: 45%;
+  overflow: hidden;
+  border-bottom: 3px solid #def352;
+  background: linear-gradient(transparent, rgb(222 243 82 / 0.34));
+  mask: linear-gradient(transparent, #000 70%);
+}
+/* titik-titiknya diam di atas foto; yang bergerak hanya berkas cahayanya */
+.scanDots {
+  inset: 0 0 auto;
+  height: 222.3%;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.95) 1.3px, transparent 1.8px) 0 0 / 18px 18px;
+}
+.scanCorners {
+  inset: 14px;
+  border: 4px solid #def352;
+  border-radius: 14px;
+  mask:
+    linear-gradient(#000 0 0) 0 0 / 34px 34px,
+    linear-gradient(#000 0 0) 100% 0 / 34px 34px,
+    linear-gradient(#000 0 0) 0 100% / 34px 34px,
+    linear-gradient(#000 0 0) 100% 100% / 34px 34px;
+  mask-repeat: no-repeat;
+}
+.cropFrame {
+  touch-action: none;
+  user-select: none;
+}
+.cropFrame {
+  overflow: visible;
+  background: none;
+}
+.cropClip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #13211b;
+}
+.cropPhoto,
+.cropImage,
+.cropShade,
+.cropShade > div {
+  position: absolute;
+}
+.cropImage {
+  max-width: none;
+}
+.cropShade {
+  overflow: hidden;
+}
+.cropShade > div {
+  box-shadow: 0 0 0 999px rgb(8 20 15 / 0.62);
+}
+.cropBox {
+  position: absolute;
+  outline: 2px solid #def352;
+  outline-offset: -2px;
+}
+.cropGrid {
+  position: absolute;
+  inset: 0;
+  cursor: move;
+}
+[data-held] .cropGrid {
+  background:
+    linear-gradient(
+        90deg,
+        transparent calc(50% - 0.5px),
+        rgb(255 255 255 / 0.6) 0 calc(50% + 0.5px),
+        transparent 0
+      )
+      0 0 / 66.67% 100% repeat-x,
+    linear-gradient(
+        transparent calc(50% - 0.5px),
+        rgb(255 255 255 / 0.6) 0 calc(50% + 0.5px),
+        transparent 0
+      )
+      0 0 / 100% 66.67% repeat-y;
+}
+.cropEdge {
+  position: absolute;
+}
+.cropEdge.n,
+.cropEdge.s {
+  inset-inline: 0;
+  height: 22px;
+  cursor: ns-resize;
+}
+.cropEdge.e,
+.cropEdge.w {
+  inset-block: 0;
+  width: 22px;
+  cursor: ew-resize;
+}
+.cropEdge.n {
+  top: -11px;
+}
+.cropEdge.s {
+  bottom: -11px;
+}
+.cropEdge.e {
+  right: -11px;
+}
+.cropEdge.w {
+  left: -11px;
+}
+.cropCorner {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: nwse-resize;
+}
+.cropCorner::before {
+  content: '';
+  width: 20px;
+  height: 20px;
+  border: 3px solid #13211b;
+  border-radius: 50%;
+  background: #def352;
+  pointer-events: none;
+}
+.cropCorner:focus-visible {
+  outline: none;
+}
+.cropCorner:focus-visible::before {
+  box-shadow: 0 0 0 3px #fff;
+}
+.cropCorner.ne,
+.cropCorner.sw {
+  cursor: nesw-resize;
+}
+.cropCorner.nw {
+  top: -22px;
+  left: -22px;
+}
+.cropCorner.ne {
+  top: -22px;
+  right: -22px;
+}
+.cropCorner.sw {
+  bottom: -22px;
+  left: -22px;
+}
+.cropCorner.se {
+  right: -22px;
+  bottom: -22px;
+}
+.cropCard {
+  justify-content: center;
+  gap: 20px;
+}
+.cropCard > div:first-child {
+  display: grid;
+  gap: 8px;
+}
+.cropActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cropActions .btn {
+  flex: 1 0 100%;
+  justify-content: center;
+}
+.cropActions .scanStep {
+  flex: 1;
+  justify-content: center;
+}
+.scanStep:disabled {
+  opacity: 0.5;
+}
+.noPhoto,
+.cameraOff {
+  background: var(--sage);
+}
+.noPhoto {
+  display: grid;
+  place-content: center;
+  padding: 24px;
+  text-align: center;
+}
+.scan3d {
+  position: absolute;
+  top: 2px;
+  left: calc(var(--scan-photo) + var(--scan-gap));
+  width: var(--thumb);
+  height: var(--thumb);
+  z-index: 1;
+}
+.scan3d.big {
+  top: 0;
+  left: 0;
+  width: var(--scan-photo);
+  height: var(--scan-h);
+}
+.scan3d .r3-morph {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 12px;
+  background: var(--sage);
+}
+.scan3d.big .r3-morph {
+  border-radius: 16px;
+}
+.scan3d > .icon {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  width: 34px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0;
+}
+.scan3d > .icon svg {
+  width: 16px;
+  height: 16px;
+}
+.scan3d.big > .icon {
+  top: 10px;
+  right: 10px;
+  bottom: auto;
+  width: 44px;
+  height: 44px;
+}
+.scanCard {
+  min-width: 0;
+  min-height: var(--scan-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  transform: translateX(var(--dx));
+}
+.scanCard label {
+  gap: 3px;
+  font-size: 13.5px;
+}
+.scanCard input,
+.scanCard select {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 11px;
+  font-weight: 600;
+}
+.scanCard > .muted {
+  font-size: 13.5px;
+}
+.scanWho {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  min-height: var(--thumb);
+  padding-left: calc(var(--thumb) + 14px);
+}
+.scanWho.solo {
+  padding-left: 0;
+}
+.scanNums,
+.scanCard .dims {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.scanCard .dims:not(:has(label:nth-of-type(3))) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.scanAsk {
+  justify-content: center;
+  align-items: flex-start;
+}
+.scanWait .scanWho {
+  align-content: center;
+}
+.scanWait .scan3d {
+  left: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--sage);
+  color: var(--green);
+}
+.scanWait .scan3d svg {
+  width: 40px;
+  height: 40px;
+}
+.scanNums > span {
+  height: 64px;
+  border-radius: 10px;
+  background: var(--sage);
+}
+.scanNote {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 14px;
+}
+.scanNote label {
+  flex: none;
+}
+.scanFoot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.scanFoot p {
+  margin-left: auto;
+  margin-right: 6px;
+  display: flex;
+  gap: 0.6em;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.scanFoot .btn {
+  min-height: 46px;
+  min-width: 92px;
+  justify-content: center;
+}
+.scanShoot {
+  display: grid;
+  grid-template-columns: var(--scan-photo) minmax(0, 1fr);
+  gap: var(--scan-gap);
+}
+.cameraOff {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+.cameraBox video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cameraBox .scanFrame > p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: #fff;
+}
+.shutterBar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 24px;
+  padding-top: 14px;
+}
+.shutterBar > :first-child {
+  justify-self: end;
+}
+.shutterBar .icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+}
+.shutterBar .icon svg {
+  width: 20px;
+}
+.shutter {
+  width: 62px;
+  height: 62px;
+  padding: 4px;
+  border: 3px solid var(--green);
+  border-radius: 50%;
+  background: var(--green) content-box;
+}
+.shutter:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.scanShoot > aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.dropPhoto:not(.small) {
+  width: 100%;
+  flex: 1;
+  min-height: 130px;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1.5px dashed #a3a38c;
+  border-radius: 16px;
+  background: var(--light);
+  cursor: pointer;
+}
+.dropPhoto:not(.small):hover,
+.dropPhoto[data-over] {
+  border-color: var(--green);
+  background: var(--sage);
+}
+.dropPhoto:focus-within {
+  outline: 3px solid #b55518;
+  outline-offset: 3px;
+}
+.dropPhoto svg {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 6px;
+}
+.dropPhoto b {
+  font-size: 16px;
+}
+.dropPhoto.small {
+  display: none;
+  cursor: pointer;
+}
+.scanTips {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+.scanTips li {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 1.1em 0.3em;
-  border-top: 1px solid var(--line);
 }
-.detected h3 {
-  font-size: 1.15em;
+.scanTips svg {
+  width: 21px;
+  color: #a6570f;
 }
-.scanResults h2 {
-  font-size: clamp(1.45rem, 2.2vw, 1.875rem);
-  margin-bottom: 0.6em;
-}
-.scanResults .btn {
-  width: 100%;
-  font-size: 1.06em;
-  padding: 0.85em;
-}
-.stepper {
-  display: flex;
-  align-items: center;
-  border: 1px solid #817e73;
-  border-radius: 10px;
-  margin-left: auto;
-  font-weight: 800;
-  gap: 0.3em;
-}
-.stepper button,
-.detected > button {
-  padding: 9px;
-}
-.scanLayout .material-card {
-  margin: 12px 0 0;
-  padding-left: 12px;
-}
-.scanLayout .material-card h2 {
-  font-size: 1.3em;
-  margin: 0;
-}
-@media (max-width: 1050px) {
-  .detected {
-    flex-wrap: wrap;
+@media (prefers-reduced-motion: no-preference) {
+  .spotPhoto,
+  .spotlight > i {
+    transition:
+      transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1),
+      width 0.5s cubic-bezier(0.3, 0.7, 0.2, 1),
+      height 0.5s cubic-bezier(0.3, 0.7, 0.2, 1),
+      opacity 0.2s;
   }
-  .detected h3 {
-    font-size: 1.1em;
+  .scanView:not([data-drag]) .scanCard {
+    transition: transform 0.25s cubic-bezier(0.3, 0.7, 0.2, 1);
   }
-  .stepper svg {
-    width: 18px;
+  .scanCard.next {
+    animation: scanNext 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  .scanCard.prev {
+    animation: scanPrev 0.32s cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  .scanBeam {
+    animation: scanBeam 2.3s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  }
+  .scanDots {
+    animation: scanDots 2.3s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  }
+  .scanCorners {
+    animation: scanPulse 1.15s ease-in-out infinite alternate;
+  }
+  .scanWait .scan3d,
+  .scanWait .scanNums > span {
+    animation: scanPulse 1.15s ease-in-out infinite alternate;
+  }
+  .scanWait .scanNums > span:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .scanWait .scanNums > span:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  @keyframes scanNext {
+    from {
+      opacity: 0;
+      transform: translateX(70px);
+    }
+  }
+  @keyframes scanPrev {
+    from {
+      opacity: 0;
+      transform: translateX(-70px);
+    }
+  }
+  /* berkasnya 45% tinggi foto: 222.3% tingginya sendiri = satu foto penuh */
+  @keyframes scanBeam {
+    from {
+      transform: translateY(-100%);
+    }
+    to {
+      transform: translateY(222.3%);
+    }
+  }
+  @keyframes scanDots {
+    from {
+      transform: translateY(45%);
+    }
+    to {
+      transform: translateY(-100%);
+    }
+  }
+  @keyframes scanPulse {
+    to {
+      opacity: 0.45;
+    }
+  }
+}
+@media (min-width: 761px) {
+  .content:has(> .scan) {
+    padding-block: 18px;
   }
 }
 @media (max-width: 760px) {
-  .scanLayout {
-    grid-template-columns: 1fr;
-    gap: 1.4rem;
+  .scan {
+    --scan-gap: 12px;
+    --scan-photo: 100%;
+    --scan-h: clamp(170px, 100dvh - var(--top) - 480px, 380px);
+    gap: 10px;
   }
-  .scanPhoto > img {
-    max-height: unset;
+  .content:has(> .scan) {
+    padding-block: 10px 16px;
   }
-  .detected {
+  .scanTop h1 {
+    font-size: 1.25rem;
+  }
+  .scanStep {
+    padding: 0 11px;
+    font-size: 14px;
+  }
+  .scanView,
+  .scanShoot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scanView {
+    --thumb: 112px;
+  }
+  .scan3d {
+    top: calc(var(--scan-h) + var(--scan-gap));
+    left: 0;
+  }
+  .scanCard {
+    min-height: 0;
     gap: 8px;
   }
-  .detected h3 {
-    font-size: 1em;
+  .scanCard label {
+    gap: 1px;
+    font-size: 13px;
   }
-  .detected .dot {
-    font-size: 1em;
+  .scanCard input,
+  .scanCard select {
+    min-height: 40px;
+    padding: 6px 9px;
   }
-  .stepper button,
-  .detected > button {
-    padding: 6px;
+  .scanAsk {
+    padding-block: 8px;
+  }
+  .scanWait .scan3d {
+    top: 0;
+  }
+  .scanNums > span {
+    height: 54px;
+  }
+  .cropView .cropFrame {
+    height: clamp(240px, 100dvh - var(--top) - 340px, 480px);
+  }
+  .cropCard .wide {
+    display: none;
+  }
+  .scanFoot {
+    gap: 8px;
+    padding-top: 10px;
+  }
+  .scanFoot p {
+    flex-direction: column;
+    gap: 0;
+    font-size: 13px;
+    line-height: 1.3;
+    text-align: right;
+  }
+  .scanFoot .wide {
+    display: none;
+  }
+  .scanFoot .btn {
+    min-width: 76px;
+  }
+  .scanNote {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .scanShoot .scanFrame {
+    height: clamp(220px, 100dvh - var(--top) - 360px, 460px);
+  }
+  .dropPhoto.small {
+    display: grid;
+  }
+  .dropPhoto.small svg {
+    margin: 0;
+  }
+  .dropPhoto:not(.small) {
+    display: none;
+  }
+  .scanTips {
+    gap: 6px;
+    font-size: 15px;
+  }
+  .scanShoot > aside {
+    gap: 12px;
   }
 }
 .auth {
@@ -1544,26 +2114,6 @@ progress::-moz-progress-bar {
     top: 80px;
     bottom: auto;
   }
-  .scanResults .btn {
-    padding-inline: 0.5em;
-    font-size: 1.05em;
-  }
-  .scanResults .detected {
-    display: grid;
-    grid-template-columns: auto auto 1fr auto auto;
-  }
-  .scanResults .detected small {
-    font-size: 12px;
-  }
-  .scanResults .detected button {
-    padding: 5px;
-  }
-  .scanResults .detected > button svg {
-    width: 20px;
-  }
-  .scanResults .stepper {
-    gap: 0;
-  }
 }
 @media (max-width: 375px) {
   .topbar > svg,
@@ -1572,12 +2122,6 @@ progress::-moz-progress-bar {
   }
   .alerts {
     gap: 0;
-  }
-  .scanResults .detected {
-    grid-template-columns: auto 1fr auto auto;
-  }
-  .scanResults .detected .dot {
-    display: none;
   }
 }
 /* Layar tutorial muat satu layar: 3D mengisi sisa tinggi, petunjuk dan tombol selalu terlihat. */

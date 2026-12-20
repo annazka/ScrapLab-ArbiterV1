@@ -16,10 +16,12 @@ export type MorphProps = {
   /** warna utama benda di foto, dipakai kalau fotonya tidak ditempel */
   tint?: string
   label: string
+  /** gambar kecil: keterangannya hanya untuk pembaca layar */
+  compact?: boolean
 }
 
 /** Foto bahan pecah menjadi partikel yang membentuk model 3D dengan ukuran milik pengguna. */
-export default function MaterialMorph({ mat, size, photo, look, tint, label }: MorphProps) {
+export default function MaterialMorph({ mat, size, photo, look, tint, label, compact }: MorphProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const eng = useRef<Engine | null>(null)
   const [run, setRun] = useState(0)
@@ -69,11 +71,11 @@ export default function MaterialMorph({ mat, size, photo, look, tint, label }: M
   return (
     <figure className="r3-morph">
       <canvas ref={canvas} className="canvas" aria-label={`3D model of ${label}`} />
-      <figcaption>
+      <figcaption className={compact ? 'sr-only' : undefined}>
         <span>
           {label} · {+size.w.toFixed(1)} × {+size.d.toFixed(1)} × {+size.h.toFixed(1)} cm
         </span>
-        {photo && !reduce && (
+        {photo && !reduce && !compact && (
           <button
             type="button"
             className="icon"

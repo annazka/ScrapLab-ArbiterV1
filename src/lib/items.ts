@@ -242,6 +242,7 @@ function caps(item: Piece, pieces: Piece[], grid: Grid) {
 
 /** Bahan yang hampir selalu hanya bagian atau hiasan kalau menempel pada benda lain. */
 const TRIM: Kind[] = ['Rope', 'Paper', 'Fabric', 'Bottle cap']
+const BOTTLE: Kind[] = ['Plastic bottle', 'Glass jar']
 export const group = (k: Kind) => (k === 'Carton' ? 'Cardboard' : k)
 
 /**
@@ -262,6 +263,18 @@ export async function separate(
   if (palm)
     for (const p of all) {
       if (hands.includes(p) || p.area > palm.area * 0.6 || (p.kind !== 'Other' && p.sure > 0.6)) continue
+      // kulit terlihat menembus botol bening: bagian botol itu tetap botol
+      if (
+        BOTTLE.includes(p.kind) &&
+        all.some(
+          (q) =>
+            q.kind === p.kind &&
+            q.sure > 0.85 &&
+            q.area > p.area &&
+            overlap(p.mask, q.mask) > 0.7 * p.area,
+        )
+      )
+        continue
       if (Math.hypot(...p.tone.map((v, c) => v - palm.tone[c])) < 45) hands.push(p)
     }
   const floor = all.filter(
@@ -287,7 +300,14 @@ export async function separate(
     p.area > cells * 0.012 &&
     p.sure > (TRIM.includes(p.kind) ? 0.7 : 0.45)
   const sharp = solid.filter((p) => good(p) && p.score > 0.8)
-  const whole = sharp.length ? sharp : solid.filter((p) => good(p) && p.score > 0.75)
+  // benda bening yang digenggam: potongan rapinya hanya label atau satu bagian, potongan utuhnya kurang tegas
+  const fuller = solid.filter((p) => {
+    if (!BOTTLE.includes(p.kind) || !good(p) || p.sure < 0.85 || p.score > 0.8 || p.score < 0.7)
+      return false
+    const parts = sharp.filter((q) => overlap(p.mask, q.mask) > 0.7 * q.area && q.area < p.area)
+    return parts.length > 0 && parts.every((q) => q.kind !== p.kind || q.sure < p.sure - 0.1)
+  })
+  const whole = sharp.length ? [...sharp, ...fuller] : solid.filter((p) => good(p) && p.score > 0.75)
   const extra: Judged[] = chunks
     .map((c, i) => ({ ...c, edge: 0, score: 0.8, ...chunkVerdicts[i] }))
     .filter((c) => {
@@ -314,12 +334,14 @@ export async function separate(
     const touches = items.some((q) => overlap(p.mask, q.mask) > 0)
     if (host) {
       const other = group(host.kind) !== group(p.kind) && !TRIM.includes(p.kind)
+      // label botol sering mirip kaleng; benda lain di depannya akan memotong topeng botolnya
+      if (host.kind === 'Plastic bottle' && overlap(p.mask, host.mask) > 0.85 * p.area) continue
       if (!other || p.sure < 0.8 || p.score < 0.85 || p.area > host.area * 0.5) continue
     } else if (touches && TRIM.includes(p.kind)) continue
     // sisi gelap atau bayangan yang menempel panjang pada benda lain bukan benda sendiri
     if ((p.sure < 0.85 || strip(p, grid)) && items.some((q) => contact(p.mask, q.mask, grid) > 0.25))
       continue
-    if (p.kind === 'Plastic bottle' || p.kind === 'Glass jar') {
+    if (BOTTLE.includes(p.kind)) {
       const lids = caps(p, solid, grid)
       if (lids.length) {
         const mask = p.mask.map((v, i) => v | +lids.some((l) => l.mask[i]))

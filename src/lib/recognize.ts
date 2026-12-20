@@ -39,10 +39,13 @@ export function weigh(views: Vector[], labels: Label[]): Found & { sure: number;
   const flat = (l: Label) => /sheet|stack/.test(l.name)
   const weight = (l: { s: number }) => Math.exp(l.s - top)
   const lean = own.reduce((s, l) => s + (flat(l) ? weight(l) : -weight(l)), 0)
-  const group = own.filter((l) => flat(l) === lean > 0)
+  const group = own.filter((l) => flat(l) === lean > 0).sort((a, b) => b.s - a.s)
+  // botol soda jauh lebih besar: kalau bedanya tipis, anggap botol minum biasa supaya ukurannya tidak melompat
+  const water = group.find((l) => l.name === 'a plastic water bottle')
+  const best = water && group[0].name === 'a soda bottle' && group[0].s - water.s < 1 ? water : group[0]
   return {
     kind,
-    name: group.sort((a, b) => b.s - a.s)[0].name,
+    name: best.name,
     sure: p / total,
     hand: hand / (hand + total),
   }

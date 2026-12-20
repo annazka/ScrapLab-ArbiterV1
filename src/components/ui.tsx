@@ -130,39 +130,72 @@ export function Photo({
     </span>
   )
 }
-export function UploadPhoto({
-  s,
-  src,
-  set,
-  uploadOnly = false,
-}: {
-  uploadOnly?: boolean
-  s: Store
-  src: string
-  set: (v: string) => void
-}) {
-  async function upload(file?: File) {
-    if (!file) return
-    await s.run(async () => {
-      if (file.size > 16000000 || !file.type.startsWith('image/'))
-        throw Error('Choose a photo under 16 MB.')
-      const bitmap = await createImageBitmap(file).catch(() => {
-        throw Error('Try a JPG or PNG photo.')
-      })
-      const canvas = document.createElement('canvas'),
-        ratio = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height))
-      canvas.width = bitmap.width * ratio
-      canvas.height = bitmap.height * ratio
-      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      bitmap.close()
-      set(canvas.toDataURL('image/jpeg', 0.82))
+async function upload(s: Store, set: (photo: string) => void, file?: File, max = 1280) {
+  if (!file) return
+  await s.run(async () => {
+    if (file.size > 16000000 || !file.type.startsWith('image/'))
+      throw Error('Choose a photo under 16 MB.')
+    const bitmap = await createImageBitmap(file).catch(() => {
+      throw Error('Try a JPG or PNG photo.')
     })
-  }
+    const canvas = document.createElement('canvas'),
+      ratio = Math.min(1, max / Math.max(bitmap.width, bitmap.height)),
+      context = canvas.getContext('2d')!
+    canvas.width = Math.round(bitmap.width * ratio)
+    canvas.height = Math.round(bitmap.height * ratio)
+    // PNG tembus pandang: tanpa alas putih, JPEG menjadikannya hitam
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    bitmap.close()
+    set(canvas.toDataURL('image/jpeg', 0.82))
+  })
+}
+/** Pilih foto atau jatuhkan di sini. `small` = tombol bulat untuk layar sempit. */
+export function DropPhoto({ s, set, small }: { s: Store; set: (v: string) => void; small?: boolean }) {
+  const [over, setOver] = useState(false)
+  return (
+    <label
+      className={'dropPhoto' + (small ? ' small icon' : '')}
+      data-over={over || undefined}
+      onDragOver={(e) => {
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setOver(false)
+        void upload(s, set, e.dataTransfer.files[0], 2400)
+      }}
+    >
+      <Upload />
+      {!small && (
+        <>
+          <b>Upload photo</b>
+          <small>or drop it here</small>
+        </>
+      )}
+      <input
+        className="sr-only"
+        type="file"
+        accept="image/*"
+        aria-label="Upload photo"
+        disabled={s.busy}
+        onChange={(e) => {
+          void upload(s, set, e.target.files?.[0], 2400)
+          e.target.value = ''
+        }}
+      />
+    </label>
+  )
+}
+export function UploadPhoto({ s, src, set }: { s: Store; src: string; set: (v: string) => void }) {
   return (
     <div className="upload">
       {src && <Photo s={s} src={src} alt="Selected upload" />}
       <div className="flex flex-wrap gap-2">
-        {(uploadOnly ? [false] : [false, true]).map((camera) => (
+        {[false, true].map((camera) => (
           <label className={'btn secondary ' + (camera ? 'camera' : '')} key={String(camera)}>
             {camera ? <Camera /> : <Upload />}
             {camera ? 'Take photo' : src ? 'Change photo' : 'Upload photo'}
@@ -173,7 +206,7 @@ export function UploadPhoto({
               capture={camera ? 'environment' : undefined}
               disabled={s.busy}
               onChange={(e) => {
-                void upload(e.target.files?.[0])
+                void upload(s, set, e.target.files?.[0])
                 e.target.value = ''
               }}
             />

@@ -27,7 +27,7 @@ The scanner starts empty. Market listings come from Supabase.
 
 Open `/#signup` to create an account or `/#signin` to sign in with email and password. Google appears only when enabled in Supabase. All workspace routes require a session.
 
-Open `/#scanner` over HTTPS or localhost. Select **Open camera**, allow camera access, then select **Capture and scan**. The camera closes after capture, when the dialog closes or when the tab is hidden. **Upload photo** accepts an existing image without camera permission. Both options use the same scanner. With Gemini enabled, sign in for automatic sorting and clear **Save clean items automatically** to review every result first.
+Open `/#scanner` over HTTPS or localhost. Select **Open camera**, allow camera access, then select **Take photo**. The camera closes after capture, when you leave the page or when the tab is hidden. **Upload photo** accepts an existing image without camera permission. Both options open the same crop step: drag the corners around your items or scan the whole photo. With Gemini enabled, sign in for automatic sorting and clear **Save clean items automatically** to review every result first.
 
 ## Connect Supabase
 
@@ -48,7 +48,7 @@ The app needs no Supabase secret or service-role key. Never put credentials in t
 
 ### Connected workflow
 
-Without Gemini, the scanner finds each item in a photo on the visitor's own device and turns every item into its own 3D model. The photo is not uploaded. A hand that holds an item is left out, and the covered part is filled in from the opposite side when the item is round. The model takes its proportions and surface from the photo. One photo cannot show real scale, so the size in centimetres is an estimate until you measure one side and type it in. Sides the camera did not see repeat the visible ones. The scanner asks when it cannot name the item, and shows a typical size when the item does not stand out from its background. Items that hide each other or stand packed together can still be read as one.
+Without Gemini, the scanner finds each item in a photo on the visitor's own device and turns every item into its own 3D model. The photo is not uploaded. A hand that holds an item is left out, and the covered part is filled in from the opposite side when the item is round. The model takes its proportions and surface from the photo. One photo cannot show real scale, so the size in centimetres is an estimate until you measure one side and type it in. The weight is estimated from the material and that size until you type your own. Sides the camera did not see repeat the visible ones. The scanner asks when it cannot name the item, and shows a typical size when the item does not stand out from its background. Items that hide each other or stand packed together can still be read as one.
 
 The first scan downloads about 23 MB of models from `public/ai`, then the browser may reuse its cache. Recognition uses the image half of [TinyCLIP](https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX) (MIT). Outlines come from [SlimSAM-77](https://huggingface.co/Xenova/slimsam-77-uniform) (Apache-2.0). Both run in a web worker with ONNX Runtime Web (MIT).
 
