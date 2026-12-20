@@ -47,7 +47,7 @@ export const EXTRA_RECIPES: Recipe[] = [
         judul: 'Thread the wick',
         aksi: 'ulir',
         target: ['tali', 'gelas'],
-        params: { lewat: 'the hole in the cup base' },
+        params: { lewat: 'the hole in the cup base', sumbu: true },
         tips: 'Cotton rope works best. Soak it first so water starts moving straight away.',
       },
       {

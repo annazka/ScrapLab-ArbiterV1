@@ -1,7 +1,6 @@
 // Engine REFORM: membaca Recipe (JSON) lalu merakit animasi dari library aksi.
 // Satuan 1 unit = 1 cm. Semua state digerakkan lewat satu timeline GSAP supaya bisa maju/mundur.
 import * as THREE from 'three'
-import { matFor } from './card'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -56,52 +55,38 @@ export type ThemeName = keyof typeof THEMES
 export const THEME: (typeof THEMES)[ThemeName] = THEMES.blender
 export const COL = THEME.marks
 const ROPE_R = 0.2
+// bahan mode realistis, sama dengan Bottle planter
+const JUTE = '#cbb08a'
+const PET = '#1c8a38'
+const CAP = '#ff5a0a'
 const PITCH = 0.46
 
 type Size = { w: number; h: number; d: number }
 /**
- * Gaya tampilan model: penyesuaian warna (saturasi, kehangatan, terang), kilap, goyangan bentuk
- * supaya terlihat buatan tangan, dan opsi gaya ilustrasi (cahaya bertingkat + garis tinta).
+ * Gaya tampilan model: penyesuaian warna (saturasi, kehangatan, terang) dan garis tinta.
  * Disuntikkan ke shader, jadi berlaku juga untuk warna cat yang dianimasikan.
  */
 export const LOOKS = {
-  studio: { sat: 1, warm: 0, lift: 0, con: 1, rough: 0, wob: 0, bands: 0, ink: 0, sun: 1, hemi: 1, exp: 1 },
-  sketch: { sat: 0.88, warm: 0.02, lift: 0.015, con: 1, rough: 0.75, wob: 0.35, bands: 2.4, ink: 0.22, sun: 1, hemi: 1.25, exp: 1 },
-  blender: { sat: 1, warm: 0, lift: 0, con: 1, rough: 0, wob: 0, bands: 0, ink: 0.09, sun: 1, hemi: 1, exp: 1 },
+  studio: { sat: 1.18, warm: 0.012, lift: 0, con: 1.04, ink: 0, sun: 1.6, hemi: 1.1, env: 0.62, exp: 0.94 },
+  blender: { sat: 1, warm: 0, lift: 0, con: 1, ink: 0.09, sun: 1, hemi: 1, env: 1, exp: 1 },
 }
 export type LookName = keyof typeof LOOKS
-/** Gaya yang dipakai aplikasi (thumbnail galeri dirender dengan gaya ini juga). */
-export const DEFAULT_LOOK: LookName = 'sketch'
-/** Latar viewer di mode sketch; sama dengan latar kartu galeri supaya transisinya menyatu. */
-export const SKETCH_PAPER = '#ece5d9'
-export type View = 'clay' | 'sketch' | 'real'
+export type View = 'clay' | 'real'
 const GU = {
   uSat: { value: 1 },
   uWarm: { value: 0 },
   uLift: { value: 0 },
   uCon: { value: 1 },
-  uRough: { value: 0 },
-  uWob: { value: 0 },
-  uBands: { value: 0 },
   uInk: { value: 0 },
 }
-const WOB = `
-float wh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-float wn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(mix(wh(i), wh(i + vec3(1,0,0)), f.x), mix(wh(i + vec3(0,1,0)), wh(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(wh(i + vec3(0,0,1)), wh(i + vec3(1,0,1)), f.x), mix(wh(i + vec3(0,1,1)), wh(i + vec3(1,1,1)), f.x), f.y), f.z) - .5; }
-vec3 wob(vec3 p){ p *= .22; return vec3(wn(p), 0., wn(p + 41.7)); }`
 function graded(m: any) {
   if (!m || m.userData.graded || !(m.isMeshStandardMaterial || m.isMeshBasicMaterial)) return
   m.userData.graded = true
   const std = !!m.isMeshStandardMaterial
   m.onBeforeCompile = (sh: any) => {
     Object.assign(sh.uniforms, GU)
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWob;' + WOB)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += uWob * wob(position);')
     let f = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uSat, uWarm, uLift, uCon, uRough, uBands, uInk;')
+      .replace('#include <common>', '#include <common>\nuniform float uSat, uWarm, uLift, uCon, uInk;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -112,14 +97,8 @@ function graded(m: any) {
     if (std)
       f = f
         .replace(
-          '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = max(roughnessFactor, uRough);',
-        )
-        .replace(
           '#include <opaque_fragment>',
-          `if (uBands > 0.) { float l = max(dot(outgoingLight, vec3(.2126, .7152, .0722)), 1e-3);
-            float q = (floor(l * uBands * 1.6) + .7) / (uBands * 1.6); outgoingLight *= mix(1., q / l, .8); }
-          // benda bening: garis tepi tinta dari sudut pandang (garis luar biasa tidak bisa dipakai di kaca)
+          `// benda bening: garis tepi tinta dari sudut pandang (garis luar biasa tidak bisa dipakai di kaca)
           if (uInk > 0. && diffuseColor.a < .9) {
             float e = 1. - smoothstep(.16, .3, abs(dot(normalize(normal), normalize(vViewPosition))));
             outgoingLight = mix(outgoingLight, vec3(.03, .025, .02), e);
@@ -153,6 +132,10 @@ type Part = {
   h0: number // tinggi asli geometri (untuk profil botol)
   t: number // tebal dinding
   plan: THREE.Vector3 // posisi rencana (berubah setelah dipindah)
+  /** dipanggil saat bagian ini dijadwalkan berpindah (sumbu tali ikut turun) */
+  onMove?: (at: number, dur: number) => void
+  /** tinggi daun di atas bibir wadah, supaya kamera tidak memotongnya */
+  crown?: number
   standing: Standing
   hidden: boolean
   roundNow: boolean
@@ -541,27 +524,6 @@ const TEX = {
     g.beginPath()
     g.arc(s * 0.8, s * 0.82, s * 0.07, 0, Math.PI * 2)
     g.fill()
-  }),
-  wood: canvasTex(1024, (g, s) => {
-    g.fillStyle = '#9a6b43'
-    g.fillRect(0, 0, s, s)
-    const plank = s / 4
-    for (let p = 0; p < 4; p++) {
-      g.fillStyle = `rgba(${rand() > 0.5 ? '70,40,15' : '240,200,150'},${0.04 + rand() * 0.06})`
-      g.fillRect(0, p * plank, s, plank)
-      for (let k = 0; k < 26; k++) {
-        const y0 = p * plank + rand() * plank,
-          amp = 2 + rand() * 6,
-          fr = 0.004 + rand() * 0.01
-        g.strokeStyle = `rgba(70,40,15,${0.14 + rand() * 0.2})`
-        g.lineWidth = 0.6 + rand() * 1.6
-        g.beginPath()
-        for (let x = 0; x <= s; x += 8) g.lineTo(x, y0 + Math.sin(x * fr + k) * amp)
-        g.stroke()
-      }
-      g.fillStyle = 'rgba(40,22,8,.45)'
-      g.fillRect(0, p * plank, s, 2)
-    }
   }),
   soil: speckle('#4a3324', ['#3a281c', '#5e4330', '#6b4d36', '#2e2018'], 900, [1, 3]),
   sand: speckle('#d6bf8f', ['#c9ae79', '#e3d0a6', '#b89c68'], 1400, [0.6, 1.6]),
@@ -1035,43 +997,99 @@ function orient(obj: THREE.Object3D, travel: THREE.Vector3, outward: THREE.Vecto
 }
 
 // ---------- engine ----------
-/** Alas kerja bergaya blueprint: garis 1 cm halus, 5 cm tegas, jahitan putus-putus di tepi. */
-function blueprintTexture(w: number, d: number, color: string) {
-  const ppc = Math.min(16, 2048 / Math.max(w, d))
+/** Daun hati sedikit melengkung, tingginya sekitar satu satuan (dipakai bersama semua tanaman). */
+const HEART = (() => {
+  const s = new THREE.Shape()
+  s.moveTo(0, 0)
+  s.bezierCurveTo(-0.37, 0.17, -0.59, -0.22, 0, -0.8)
+  s.bezierCurveTo(0.59, -0.22, 0.37, 0.17, 0, 0)
+  const g = new THREE.ShapeGeometry(s, 18)
+  const p = g.getAttribute('position')
+  for (let i = 0; i < p.count; i++) p.setZ(i, 0.32 * Math.abs(p.getX(i)) - 0.4 * p.getY(i) ** 2)
+  g.computeVertexNormals()
+  return g
+})()
+/** Latar viewer realistis: hijau muda bergradasi, sama dengan viewer Bottle planter. */
+const studioBackdrop = () =>
+  backdrop(512, 256, (g, w, h) => {
+    const r = g.createRadialGradient(w * 0.26, h * 0.2, 0, w * 0.26, h * 0.2, w * 0.85)
+    r.addColorStop(0, '#e8edda')
+    r.addColorStop(1, '#c6d3b0')
+    g.fillStyle = r
+    g.fillRect(0, 0, w, h)
+  })
+/** Latar gambar kartu: dinding plester hijau dengan bayangan dedaunan, seperti foto Bottle planter. */
+const wallBackdrop = () =>
+  backdrop(2048, 1024, (g, w, h) => {
+    const base = g.createLinearGradient(0, 0, 0, h)
+    base.addColorStop(0, '#b3ba7c')
+    base.addColorStop(0.62, '#a4ad6c')
+    base.addColorStop(1, '#8f9a5a')
+    g.fillStyle = base
+    g.fillRect(0, 0, w, h)
+    // acak sendiri (bukan rand()) supaya bayangannya sama di kartu dan di viewer
+    let n = 7
+    const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647
+    // digambar pekat di kanvas terpisah lalu ditempel sekali, supaya daun yang bertumpuk tidak makin gelap
+    const layer = document.createElement('canvas')
+    layer.width = w
+    layer.height = h
+    const l = layer.getContext('2d')!
+    l.fillStyle = '#4a5a20'
+    const leaf = (x: number, y: number, size: number, a: number) => {
+      l.save()
+      l.translate(x, y)
+      l.rotate(a)
+      l.beginPath()
+      l.moveTo(0, 0)
+      l.quadraticCurveTo(size * 0.26, size * 0.4, 0, size)
+      l.quadraticCurveTo(-size * 0.26, size * 0.4, 0, 0)
+      l.fill()
+      l.restore()
+    }
+    // pelepah: tangkai melengkung dengan daun berpasangan, jatuh miring seperti bayangan matahari sore
+    const frond = (x: number, y: number, dir: number, len: number, size: number) => {
+      const bend = (rnd() - 0.5) * 0.9
+      for (let i = 2; i < 11; i++) {
+        const t = i / 10,
+          a = dir + bend * t
+        const px = x + Math.cos(a) * len * t,
+          py = y + Math.sin(a) * len * t
+        const k = size * Math.sin(Math.PI * (0.18 + 0.74 * t))
+        leaf(px, py, k, a - Math.PI / 2 + 0.75)
+        leaf(px, py, k, a - Math.PI / 2 - 0.75)
+      }
+    }
+    // dua lapis per setengah lebar: rumpun jauh yang kabur, lalu pelepah dekat yang lebih tegas
+    for (const [blur, alpha, size, many] of [
+      [20, 0.3, 230, 2],
+      [6, 0.34, 170, 3],
+    ]) {
+      l.clearRect(0, 0, w, h)
+      for (let cx = 0; cx <= w; cx += h) {
+        for (let i = 0; i < many; i++) {
+          frond(cx - 150 + rnd() * 60, -80 + i * 270 + rnd() * 80, 0.3 + rnd() * 0.4, 420 + rnd() * 120, size)
+          frond(cx + 90 - rnd() * 60, -120 + i * 250 + rnd() * 80, 2.4 + rnd() * 0.4, 360 + rnd() * 120, size)
+        }
+      }
+      g.filter = 'blur(' + blur + 'px)'
+      g.globalAlpha = alpha
+      g.drawImage(layer, 0, 0)
+    }
+    g.globalAlpha = 1
+    g.filter = 'none'
+    for (let i = 0; i < 26000; i++) {
+      g.fillStyle = rnd() > 0.5 ? 'rgba(255,250,210,.05)' : 'rgba(50,60,20,.05)'
+      g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2)
+    }
+  })
+function backdrop(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
   const c = document.createElement('canvas')
-  c.width = Math.round(w * ppc)
-  c.height = Math.round(d * ppc)
-  const g = c.getContext('2d')!
-  g.fillStyle = color
-  g.fillRect(0, 0, c.width, c.height)
-  const lines = (step: number, alpha: number, lw: number) => {
-    g.strokeStyle = `rgba(255,255,255,${alpha})`
-    g.lineWidth = lw
-    g.beginPath()
-    for (let x = (w / 2) % step; x <= w; x += step) {
-      g.moveTo(x * ppc, 0)
-      g.lineTo(x * ppc, c.height)
-    }
-    for (let y = (d / 2) % step; y <= d; y += step) {
-      g.moveTo(0, y * ppc)
-      g.lineTo(c.width, y * ppc)
-    }
-    g.stroke()
-  }
-  lines(1, 0.13, 1)
-  lines(5, 0.42, 1.6)
-  const m = 1.4 * ppc
-  g.setLineDash([ppc * 0.8, ppc * 0.5])
-  g.strokeStyle = 'rgba(255,255,255,0.6)'
-  g.lineWidth = 2
-  g.strokeRect(m, m, c.width - 2 * m, c.height - 2 * m)
-  g.setLineDash([])
-  g.lineWidth = ppc * 0.7
-  g.strokeStyle = 'rgba(0,0,0,0.18)'
-  g.strokeRect(0, 0, c.width, c.height)
+  c.width = w
+  c.height = h
+  draw(c.getContext('2d')!, w, h)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 8
   return t
 }
 
@@ -1130,42 +1148,37 @@ export function createEngine(canvas: HTMLCanvasElement) {
       axis(V(0, 0.03, -300), V(0, 0.03, 300), '#557d2b')
     }
   }
-  TEX.wood.repeat.set(8, 8)
-  TEX.wood.anisotropy = 8
-  const table = new THREE.Mesh(
-    new THREE.PlaneGeometry(600, 600),
-    new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.62, envMapIntensity: 0.6 }),
-  )
-  table.rotation.x = -Math.PI / 2
-  table.position.y = -0.02
-  table.receiveShadow = true
-  table.visible = false
-  scene.add(table)
-  // alas blueprint di atas meja (mode realistis); ukuran dan warnanya mengikuti resep
-  const mat = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshStandardMaterial({ color: '#9a9a9a', roughness: 0.9, envMapIntensity: 0.25 }),
-  )
-  mat.rotation.x = -Math.PI / 2
-  mat.position.y = 0.005
-  mat.receiveShadow = true
-  mat.visible = false
-  scene.add(mat)
-  function fitMat(id: string, box: THREE.Box3) {
-    const bw = box.max.x - box.min.x,
-      bd = box.max.z - box.min.z
-    const w = Math.max(30, Math.ceil(bw * 1.35 + 12))
-    const d = Math.max(22, Math.ceil(Math.max(w * 0.7, bd * 1.35 + 12)))
-    mat.position.x = (box.min.x + box.max.x) / 2
-    mat.position.z = (box.min.z + box.max.z) / 2
-    const m = mat.material as THREE.MeshStandardMaterial
-    m.map?.dispose()
-    m.map = blueprintTexture(w, d, matFor(id))
-    m.needsUpdate = true
-    mat.scale.set(w, d, 1)
+  // kisi lantai mode realistis (seperti viewer Bottle planter); besarnya mengikuti resep
+  const grid = new THREE.GridHelper(1, 56, 0xf2f7cf, 0xfffeeb)
+  grid.position.y = 0.01
+  grid.visible = false
+  Object.assign(grid.material, { transparent: true, opacity: 0.45, depthWrite: false })
+  scene.add(grid)
+  function fitGrid(box: THREE.Box3) {
+    const size = box.getSize(V()),
+      c = box.getCenter(V())
+    grid.position.set(c.x, 0.01, c.z)
+    grid.scale.setScalar(Math.max(size.x, size.z, size.y * 0.8, 12) * 5)
   }
-  const REAL_BG = new THREE.Color('#d9d1c3')
-  const SKETCH_BG = new THREE.Color(SKETCH_PAPER)
+  /** Latar mode realistis: 'grid' untuk tutorial, 'wall' untuk gambar kartu dan layar pembuka. */
+  let stage: 'grid' | 'wall' = 'grid'
+  let backdrops: Record<'grid' | 'wall', THREE.Texture> | null = null
+  function setStage(v: 'grid' | 'wall') {
+    stage = v
+    if (view !== 'real') return
+    backdrops ??= { grid: studioBackdrop(), wall: wallBackdrop() }
+    scene.background = backdrops[v]
+    grid.visible = v === 'grid'
+    fitBackdrop()
+  }
+  /** Latar dinding mengikuti tinggi kotak dan terpusat, jadi kartu persegi dan viewer lebar tetap sama. */
+  function fitBackdrop() {
+    const t = backdrops?.wall
+    if (!t) return
+    const x = Math.min(1, camera.aspect / 2)
+    t.repeat.set(x, 1)
+    t.offset.set((1 - x) / 2, 0)
+  }
   const CLAY_BG = THEME.background ? new THREE.Color(THEME.background) : null
 
   let root = new THREE.Group()
@@ -1188,13 +1201,18 @@ export function createEngine(canvas: HTMLCanvasElement) {
     return mesh
   }
   function ropeMats(len: number) {
-    const mk = (color: string) => {
+    const mk = (color: string, bump = 0) => {
       const map = TEX.rope.clone()
       map.needsUpdate = true
       map.repeat.set(Math.max(1, len / 0.8), 1)
-      return new THREE.MeshStandardMaterial({ color, map, roughness: 0.85 })
+      return new THREE.MeshStandardMaterial({
+        color,
+        map,
+        roughness: 0.9,
+        ...(bump ? { bumpMap: map, bumpScale: bump } : {}),
+      })
     }
-    return { clay: mk('#d8d1c1'), real: mk(MATERIAL_BY_ID.tali_rafia.warnaAsli) }
+    return { clay: mk('#d8d1c1'), real: mk(JUTE, 1.2) }
   }
   function ropeTube(pts: THREE.Vector3[], closed = false, smooth = false) {
     const curve: THREE.Curve<THREE.Vector3> = smooth
@@ -1383,13 +1401,13 @@ export function createEngine(canvas: HTMLCanvasElement) {
     })
     // mode realistis: plastik/kaca mengkilap bening, kaleng logam disikat, kardus bertekstur serat
     const real = new THREE.MeshPhysicalMaterial({
-      color: mat.warnaAsli,
-      roughness: glassy ? 0.06 : 0.82,
-      metalness: 0,
+      color: mat.id === 'botol_plastik' ? PET : mat.id === 'tutup_botol' ? CAP : mat.warnaAsli,
+      roughness: glassy ? 0.1 : 0.82,
+      metalness: mat.id === 'botol_plastik' ? 0.2 : 0,
       clearcoat: glassy ? 1 : 0,
       clearcoatRoughness: 0.08,
       transparent: glassy,
-      opacity: glassy ? (mat.id === 'toples_kaca' ? 0.34 : 0.32) : 1,
+      opacity: !glassy ? 1 : mat.id === 'botol_plastik' ? 0.46 : 0.3,
       envMapIntensity: glassy ? 1.6 : 0.8,
       sheen: glassy ? 0 : 0.2,
       depthWrite: !glassy,
@@ -1441,6 +1459,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     if (mat.shape === 'rope') {
       clay.color.set('#d8d1c1')
       clay.map = real.map = TEX.rope
+      real.color.set(JUTE)
     }
     const open = !!s0.terbuka
     const mesh = dual(new THREE.Mesh(geomFor(mat, size, t, open)), clay, real)
@@ -1597,6 +1616,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
   function camTo(ids: string[], at: number, bias?: THREE.Vector3) {
     const b = planBox(ids)
     if (b.isEmpty()) return
+    for (const id of ids) {
+      const p = get(id)
+      if (p?.crown && !p.hidden) b.expandByPoint(V(p.plan.x, p.plan.y + topY(p) + p.crown, p.plan.z))
+    }
     const c = b.getCenter(V())
     const r = Math.max(b.getSize(V()).length() / 2, 8)
     const dist =
@@ -1832,6 +1855,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
         { x: rot.x, y: rot.y, z: rot.z, duration: D * 0.6, ease: 'sine.inOut', immediateRender: false },
         tt + D * 0.2,
       )
+      m.p.onMove?.(tt, D)
       m.p.plan.copy(m.to)
       m.p.standing = m.standing
       tt += D + 0.25
@@ -2097,6 +2121,35 @@ export function createEngine(canvas: HTMLCanvasElement) {
         g.add(pivot)
       }
     })
+    return g
+  }
+  /** Sirih gading mode realistis: daun hati bertangkai yang menyembul di atas bibir wadah. */
+  function makePothos(R: number, lift: number) {
+    const g = new THREE.Group()
+    const stem = new THREE.MeshStandardMaterial({ color: '#50751d', roughness: 0.7 })
+    const tones = ['#71a32a', '#9ec538', '#396e13', '#487e0b', '#9dad24'].map(
+      (color) => new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.5 }),
+    )
+    const n = 17
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4,
+        k = Math.sqrt((i + 0.5) / n)
+      const x = Math.sin(a),
+        z = Math.cos(a)
+      const end = V(x * R * k * 1.15, lift + R * (1.75 - 0.95 * k), z * R * k * 1.15)
+      const curve = new THREE.CatmullRomCurve3([
+        V(x * R * k * 0.4, 0, z * R * k * 0.4),
+        V(x * R * k * 0.62, (lift + R * 0.8) * 0.75, z * R * k * 0.62),
+        end,
+      ])
+      const stalk = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, R * 0.022, 6), stem)
+      const leaf = new THREE.Mesh(HEART, tones[i % tones.length])
+      leaf.position.copy(end)
+      leaf.rotation.set(-0.35 - 0.5 * (1 - k), a, (((a * 0.22) % 1.1) - 0.55) * 0.7, 'YXZ')
+      leaf.scale.setScalar(R * (0.62 + 0.1 * (i % 4)))
+      stalk.castShadow = leaf.castShadow = true
+      g.add(stalk, leaf)
+    }
     return g
   }
   function makePencils(R: number, h: number) {
@@ -3216,7 +3269,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
             : UP.clone().cross(N).normalize()
         const B = N.clone().cross(T).normalize()
         const faceW = g.arah === 'y' ? p.size.h : Math.abs(T.x) * p.size.w + Math.abs(T.z) * p.size.d
-        const L = Math.min(g.panjang ?? faceW * 0.8, faceW * 0.9)
+        // lem di bawah benda tidak boleh lebih lebar dari alas bendanya sendiri
+        const under = p === p0 ? faceW : ringR ? ringR * 2 : Math.abs(T.x) * p0.size.w + Math.abs(T.z) * p0.size.d
+        const L = Math.min(g.panjang ?? faceW * 0.8, faceW * 0.9, under * 0.9)
         let pts: THREE.Vector3[] = []
         let closed = false
         if (g.bentuk === 'garis')
@@ -3439,6 +3494,24 @@ export function createEngine(canvas: HTMLCanvasElement) {
       hideRopeCoils(s, t)
       if (!pots.length) return t
       let tt = t + 0.4
+      if ((s.params as any).sumbu) {
+        // sumbu air: masuk lewat lubang alas, lalu ikut wadahnya dan terjulur ke dalam air di bawahnya
+        const p = pots[0]
+        const top = V(0, topY(p) + 11, 0)
+        const tube = ropeTube([top, V(0, -0.6, 0)])
+        p.group.add(tube.mesh)
+        ropeTop = top.clone().add(p.plan)
+        pulseMark(p.group, V(0, 0.2, 0), UP, COL.hole, tt, tt + 2)
+        tl.to(tube.p, { t: 1, duration: 2, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false }, tt + 0.5)
+        ropeTipRider(p.group, tube.curve, tt + 0.5, 2)
+        addTag(k, 'Push the wick through the hole', p.group, V(0, 0.2, 0), 'tie')
+        p.onMove = (at, dur) => {
+          tl.to(tube.mesh.position, { y: -13, duration: dur * 0.6, ease: 'sine.inOut', immediateRender: false }, at)
+          ropeTop = null
+          p.onMove = undefined
+        }
+        return tt + 2.7
+      }
       if ((s.params as any).terpisah && pots.length > 1) {
         // tiap wadah tergantung terbalik di talinya sendiri, panjang tali berbeda, bertemu di satu titik
         const all = planBox(visibleParts().map((p) => p.id))
@@ -3749,7 +3822,21 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const inner = box
             ? Math.min(...box) / 2
             : Math.min(rTop, p.mat.shape === 'lathe' ? radiusAt(p, p.size.h) * 0.94 : rTop)
-          const plant = makePlant(Math.max(1.2, inner * 0.72))
+          const plant = new THREE.Group()
+          const rosette = makePlant(Math.max(1.2, inner * 0.72))
+          plant.add(rosette)
+          // sukulen (terarium) tetap roset; tanaman lain memakai daun sirih gading di mode realistis
+          if (!/succulent/.test(txt)) {
+            // wadah berleher sempit yang belum dipotong: tanaman tetap di dalam
+            const shut = inner < rTop * 0.7
+            const leafy = shut
+              ? makePothos(rTop * 0.6, 0)
+              : makePothos(Math.max(1.4, inner), Math.max(0, topY(p) - y1))
+            if (!shut) p.crown = Math.max(1.4, inner) * 1.8
+            rosette.userData.only = 'clay'
+            leafy.userData.only = 'real'
+            plant.add(leafy)
+          }
           plant.position.y = y1
           p.group.add(plant)
           grow(plant, t0 + 1.1)
@@ -3947,10 +4034,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
       tl.set({}, {}, Math.max(end, start + 1.5) + 0.5)
       labels.push(tl.duration())
     })
-    // alas pas di bawah hasil akhir, benda tepat di tengahnya
     {
       const end = planBox([...parts.values()].filter((p) => !p.isRope && !p.hidden).map((p) => p.id))
-      fitMat(r.id, end.isEmpty() ? startBox : end)
+      fitGrid(end.isEmpty() ? startBox : end)
     }
     camTo(all(), tl.duration())
     // hasil akhir: benda yang dipakai bersama produknya (tisu, ponsel, koin, ...)
@@ -3978,6 +4064,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
     tl.seek(tl.duration())
     tl.seek(0)
     tl.pause()
+    root.traverse((o) => {
+      if (o.userData.only) o.visible = o.userData.only === shading
+    })
     applyLook()
   }
 
@@ -4021,17 +4110,14 @@ export function createEngine(canvas: HTMLCanvasElement) {
   // mode malam di hasil akhir lampu/lilin: ruangan meredup, cahaya lampu menerangi sekitarnya
   const night = { v: 0 }
   let glows: { light: THREE.PointLight; power: number; halo: THREE.Sprite; bulbs: THREE.Material[] }[] = []
-  let bgBase: THREE.Color | null = null
-  const NIGHT = new THREE.Color('#17161f')
   function applyNight() {
     const L = LOOKS[look],
       v = night.v
     sun.intensity = base.sun * L.sun * (1 - 0.92 * v)
     hemiLight.intensity = base.hemi * L.hemi * (1 - 0.82 * v)
-    if (bgBase) scene.background = v > 0 ? bgBase.clone().lerp(NIGHT, v * 0.95) : bgBase
-    if (scene.fog && scene.background) (scene.fog as THREE.Fog).color.copy(scene.background as THREE.Color)
-    ;(scene as any).environmentIntensity = 1 - 0.94 * v
-    if (table) (table.material as THREE.MeshStandardMaterial).color.setScalar(1 - 0.55 * v)
+    scene.backgroundIntensity = 1 - 0.9 * v
+    scene.environmentIntensity = L.env * (1 - 0.94 * v)
+    grid.material.opacity = 0.45 * (1 - 0.8 * v)
     GU.uLift.value = L.lift * (1 - v) - 0.06 * v
     glows.forEach((g) => {
       g.light.intensity = v * g.power
@@ -4074,10 +4160,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
     m.onBeforeCompile = (sh: any) => {
       Object.assign(sh.uniforms, GU)
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uWob;' + WOB)
         .replace(
           '#include <begin_vertex>',
-          `#include <begin_vertex>\ntransformed += uWob * wob(position) + normalize(normal) * ${w.toFixed(3)};`,
+          `#include <begin_vertex>\ntransformed += normalize(normal) * ${w.toFixed(3)};`,
         )
     }
     return m
@@ -4088,10 +4173,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
     GU.uWarm.value = L.warm
     GU.uLift.value = L.lift
     GU.uCon.value = L.con
-    GU.uRough.value = L.rough
-    GU.uWob.value = L.wob
-    GU.uBands.value = L.bands
     GU.uInk.value = L.ink ? 1 : 0
+    renderer.toneMappingExposure = L.exp
     applyNight()
     const mats = (o: any) => [
       ...(Array.isArray(o.material) ? o.material : [o.material]),
@@ -4123,38 +4206,32 @@ export function createEngine(canvas: HTMLCanvasElement) {
       im.opacity = m.transparent ? Math.min(1, m.opacity * 1.4) : 1
     }
   }
-  function setLook(n: LookName) {
-    look = n
-    applyLook()
-    renderer.toneMappingExposure = (shading === 'real' ? 1.08 : 1) * LOOKS[look].exp
-  }
-
   /**
-   * Tampilan model: "clay" abu-abu polos seperti editor 3D, "sketch" berwarna bergaya ilustrasi
-   * (sama dengan gambar kartu galeri), "real" bahan realistis di atas meja kayu.
+   * Tampilan model: "clay" abu-abu polos seperti editor 3D, "real" bahan realistis dengan latar
+   * dan cahaya yang sama dengan Bottle planter.
    */
   let view: View = 'clay'
   function setShading(v: View) {
     view = v
-    const m = v === 'clay' ? 'clay' : 'real'
-    shading = m
-    look = v === 'sketch' ? DEFAULT_LOOK : v === 'clay' ? 'blender' : 'studio'
+    shading = v
+    look = v === 'clay' ? 'blender' : 'studio'
     root.traverse((o: any) => {
-      if (o.userData.mats) o.material = o.userData.mats[m]
+      if (o.userData.mats) o.material = o.userData.mats[v]
+      if (o.userData.only) o.visible = o.userData.only === v
     })
     applyLook()
-    const real = m === 'real',
-      sketch = v === 'sketch'
+    const real = v === 'real'
+    // cahaya dari kiri seperti Bottle planter, jadi bayangannya jatuh ke kanan dan terlihat
+    if (real) sun.position.set(-62, 84, 44)
+    else sun.position.set(40, 90, 60)
+    sun.color.set(real ? '#fff1cf' : THEME.light.sun)
+    const shade = floor.material as THREE.ShadowMaterial
+    shade.color.set(real ? '#1d3009' : THEME.shadow.color)
+    shade.opacity = real ? 0.36 : THEME.shadow.opacity
     clayEnv.forEach((o) => (o.visible = !real))
-    table.visible = real && !sketch
-    mat.visible = table.visible
-    floor.visible = !table.visible
-    // sketch: latar transparan, jadi papan berwarna di belakang kanvas (sama dengan kartu galeri) tetap terlihat
-    scene.background = sketch ? null : real ? REAL_BG : CLAY_BG
-    bgBase = sketch ? null : (scene.background as THREE.Color)
-    scene.fog = real && !sketch ? new THREE.Fog(REAL_BG, 180, 520) : null
-    applyNight()
-    renderer.toneMappingExposure = (real ? 1.08 : 1) * LOOKS[look].exp
+    grid.visible = false
+    if (real) setStage(stage)
+    else scene.background = CLAY_BG
   }
 
   /** Bingkai kamera gambar kartu galeri: dibingkai menurut tinggi, jadi sama di kotak selebar apa pun. */
@@ -4169,25 +4246,34 @@ export function createEngine(canvas: HTMLCanvasElement) {
       box.expandByObject(o)
     })
     if (box.isEmpty()) visibleParts().forEach((p) => box.expandByObject(p.group))
-    // alas ikut masuk bingkai supaya terlihat utuh dan benda berada di tengahnya
-    if (mat.visible) {
-      const c0 = box.getCenter(V())
-      mat.updateMatrixWorld()
-      const m = new THREE.Box3().setFromObject(mat)
-      box.expandByPoint(m.min).expandByPoint(m.max)
-      // tetap berpusat di benda: perluas simetris
-      const hx = Math.max(c0.x - box.min.x, box.max.x - c0.x),
-        hz = Math.max(c0.z - box.min.z, box.max.z - c0.z)
-      box.expandByPoint(V(c0.x - hx, box.min.y, c0.z - hz)).expandByPoint(V(c0.x + hx, box.min.y, c0.z + hz))
-    }
     const c = box.getCenter(V()),
       size = box.getSize(V())
     const r = Math.max(size.length() / 2, 4)
-    const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.08
+    const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * (shading === 'real' ? 0.98 : 1.08)
     // agak dari atas supaya bukaan, tutup dan isi bendanya terlihat
     const dir = V(0.7, 0.8, 1.25).normalize()
     camera.position.copy(c).addScaledVector(dir, dist)
     camera.lookAt(c)
+    // realistis: ukur tampilan bendanya, lalu geser dan dekatkan supaya pas dan terpusat di kotak persegi
+    if (shading === 'real')
+      for (let pass = 0, d = dist; pass < 4; pass++) {
+        camera.updateMatrixWorld()
+        const lo = V(9, 9, 9),
+          hi = V(-9, -9, -9)
+        for (let i = 0; i < 8; i++) {
+          const q = V(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)
+          q.project(camera).setX(q.x * camera.aspect)
+          lo.min(q)
+          hi.max(q)
+        }
+        const half = d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+        const right = V().setFromMatrixColumn(camera.matrixWorld, 0),
+          up = V().setFromMatrixColumn(camera.matrixWorld, 1)
+        c.addScaledVector(right, ((lo.x + hi.x) / 2) * half).addScaledVector(up, ((lo.y + hi.y) / 2) * half)
+        d *= Math.max(hi.x - lo.x, hi.y - lo.y) / 2 / 0.8
+        camera.position.copy(c).addScaledVector(dir, d)
+        camera.lookAt(c)
+      }
     controls.target.copy(c)
   }
 
@@ -4206,6 +4292,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
+      fitBackdrop()
       wake()
     }
     // tween apa pun yang berjalan (timeline langkah, kamera, intro kartu) membuat viewer tetap merender
@@ -4510,7 +4597,6 @@ export function createEngine(canvas: HTMLCanvasElement) {
       renderer.dispose()
     },
     setShading,
-    setLook,
     /** Kamera ke bingkai gambar kartu (dipakai saat transisi dari galeri). */
     hero: heroFrame,
     /** Salin frame saat ini ke kanvas 2D (untuk crossfade saat gaya tampilan berganti). */
@@ -4528,13 +4614,15 @@ export function createEngine(canvas: HTMLCanvasElement) {
       renderer.render(scene, camera)
       return canvas.toDataURL(type, 0.85)
     },
+    setStage,
     /**
-     * Foto produk jadi untuk kartu galeri: mode realistis, latar transparan dengan bayangan lembut,
-     * kamera dibingkai ke model. Kondisi viewer dikembalikan seperti semula setelahnya.
+     * Foto produk jadi untuk kartu galeri, kamera dibingkai ke model.
+     * Kondisi viewer dikembalikan seperti semula setelahnya.
      */
-    portrait(px = 640, v: View = 'sketch', withBg = false) {
+    portrait(px = 640, v: View = 'real') {
       const keep = {
         view,
+        stage,
         pos: camera.position.clone(),
         target: controls.target.clone(),
         aspect: camera.aspect,
@@ -4542,17 +4630,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
       // kartu galeri selalu dengan latar biasa: mode malam lampu hanya untuk tutorial
       const nightV = night.v
       night.v = 0
+      stage = 'wall'
       setShading(v)
-      if (!withBg) {
-        scene.background = null
-        scene.fog = null
-        table.visible = false
-        floor.visible = true
-        clayEnv.forEach((o) => (o.visible = false))
-      }
       renderer.setSize(px / renderer.getPixelRatio(), px / renderer.getPixelRatio(), false)
       camera.aspect = 1
       camera.updateProjectionMatrix()
+      fitBackdrop()
       heroFrame()
       camera.updateMatrixWorld()
       scene.updateMatrixWorld()
@@ -4572,8 +4655,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
       controls.target.copy(keep.target)
       camera.aspect = keep.aspect
       camera.updateProjectionMatrix()
+      fitBackdrop()
       renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
       night.v = nightV
+      stage = keep.stage
       setShading(keep.view)
       return url
     },

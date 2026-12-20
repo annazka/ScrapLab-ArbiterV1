@@ -740,40 +740,6 @@ p .link {
 .lib .uses {
   color: #63705f;
 }
-/* Cutting mat: latar kartu galeri dan viewer mode sketch. Kotak grid diukur dari tinggi kotaknya
-   (8 kotak besar, 5 garis kecil per kotak), jadi kartu yang melebar menjadi viewer garisnya tetap pas. */
-.mat {
-  position: relative;
-  background: var(--mat);
-}
-.mat-grid {
-  position: absolute;
-  inset: 0;
-  container-type: size;
-  pointer-events: none;
-}
-.mat-grid.off::before {
-  opacity: 0;
-}
-.mat-grid::before {
-  transition: opacity 0.7s ease-out;
-  content: '';
-  position: absolute;
-  inset: 0;
-  --big: calc(100cqh / 8);
-  --small: calc(100cqh / 40);
-  background-image:
-    linear-gradient(rgb(255 255 255 / 0.2) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.2) 1px, transparent 1px),
-    linear-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.07) 1px, transparent 1px);
-  background-size:
-    var(--big) var(--big),
-    var(--big) var(--big),
-    var(--small) var(--small),
-    var(--small) var(--small);
-  background-position: center;
-}
 .views {
   display: inline-flex;
   gap: 4px;
@@ -799,12 +765,6 @@ p .link {
 .views button:focus-visible {
   outline: 3px solid var(--orange);
   outline-offset: 2px;
-}
-.mat > img {
-  position: relative;
-}
-.r3-view.mat {
-  background: var(--mat);
 }
 /* gambar kartu di atas viewer sampai model 3D siap; setinggi kotak, di tengah, sama dengan kartunya */
 .r3-poster {

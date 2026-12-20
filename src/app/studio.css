@@ -1187,6 +1187,7 @@ progress::-moz-progress-bar {
 .r3-view {
   min-height: clamp(440px, 56svh, 540px);
 }
+.r3-view.studioView,
 .r3-view.bottleView {
   background: radial-gradient(ellipse at 26% 20%, #e8edda, #c6d3b0);
 }
