@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Hammer, HandHeart, Recycle } from 'lucide-react'
 import { catalog, recipes } from '@/lib/catalog'
 import { money, type Store } from '@/lib/store'
-import { Cta, Heading, Photo } from './ui'
+import { Heading, Photo } from './ui'
 import { weight, Metric } from './account'
 
 const colors = ['#0a5138', '#bfdf55', '#fa7616']
@@ -131,7 +131,6 @@ export default function Impact({ s }: { s: Store }) {
       ) : (
         <div className="empty">
           <h3>No completed projects in this period</h3>
-          <Cta href="discover">Explore projects</Cta>
         </div>
       )}
       <p className="mt-4">

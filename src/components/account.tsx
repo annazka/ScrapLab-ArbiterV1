@@ -18,9 +18,11 @@ import { currentBuild, readBuild } from '@/lib/builds'
 
 export function Auth({
   s,
+  continueGuide,
   signup = false,
   reset = false,
 }: {
+  continueGuide?: string
   signup?: boolean
   s: Store
   reset?: boolean
@@ -46,7 +48,12 @@ export function Auth({
   const register = mode === 'register',
     forgot = mode === 'forgot'
   function switchTo(next: string) {
-    if (next !== 'forgot') history.replaceState(null, '', next === 'register' ? '#signup' : '#signin')
+    if (next !== 'forgot')
+      history.replaceState(
+        null,
+        '',
+        (next === 'register' ? '#signup' : '#signin') + (continueGuide ? '/' + continueGuide : ''),
+      )
     change(next)
     show(false)
     s.setError('')
@@ -137,7 +144,7 @@ export function Auth({
                 ? await auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } })
                 : await auth.signInWithPassword({ email, password })
               if (error) throw error
-              if (data.session) go('overview')
+              if (data.session) go(continueGuide ? 'workshop/' + continueGuide + '/second' : 'overview')
               else s.setNotice('Check your inbox to confirm your email, then sign in.')
             })
           }}
@@ -387,12 +394,7 @@ export function Overview({ s }: { s: Store }) {
           ))}
         </section>
       </div>
-      <div className="between mt-7 mb-4">
-        <h2>Project ideas</h2>
-        <a href="#discover" className="link">
-          View all <ArrowUpRight />
-        </a>
-      </div>
+      <h2 className="mt-7 mb-4">Project ideas</h2>
       <ProjectCards s={s} overview />
     </>
   )
@@ -402,13 +404,10 @@ export function Projects({ s }: { s: Store }) {
   const projects = s.data.projects
   return (
     <>
-      <Heading>My Projects</Heading>
-      <p className="intro">Review your completed builds, list a creation or confirm a handoff.</p>
       {!projects.length ? (
-        <div className="empty">
-          <h2>No completed projects yet</h2>
-          <Cta href="discover">Find a project</Cta>
-        </div>
+        <p className="shelfNote">
+          No completed projects yet. Finish a guide below to track the materials you reused.
+        </p>
       ) : (
         projects.map((p) => (
           <article key={p.id} className="row">
@@ -439,8 +438,7 @@ export function Projects({ s }: { s: Store }) {
           </article>
         ))
       )}
-      <h2 className="my-6">Saved guides</h2>
-      <ProjectCards s={s} saved />
+
       {view && (
         <Modal title="Confirm handoff" close={() => set(undefined)}>
           <form

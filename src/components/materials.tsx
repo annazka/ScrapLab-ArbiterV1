@@ -1,21 +1,10 @@
+import { Ruler, Sun, Scan } from 'lucide-react'
 import { CameraScan } from './camera'
 import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { ArrowRight, Minus, Check, Clock3, Pencil, Plus, Trash2, Weight, X } from 'lucide-react'
-import {
-  canAutoSave,
-  alternatives,
-  conditions,
-  defaults,
-  kinds,
-  rank,
-  recipes,
-  usable,
-  type Key,
-  type Material,
-  type Preferences,
-} from '@/lib/catalog'
-import { go, money, read, uid, type Store } from '@/lib/store'
+import { ArrowRight, Minus, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { canAutoSave, conditions, kinds, recipes, usable, type Key, type Material } from '@/lib/catalog'
+import { go, uid, type Store } from '@/lib/store'
 import { Heading, Cta, Feedback, Modal, Photo, Submit, UploadPhoto } from './ui'
 import type { Detection } from '@/lib/ai'
 import { prepare, scanPhoto, sizePhoto, type Outline, type Sized } from '@/lib/vision'
@@ -398,6 +387,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, s.busy])
 
+  const idle = !photos.length && !items.length && !s.busy
   return (
     <>
       <Heading>Materials</Heading>
@@ -408,8 +398,27 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
           : 'Take a photo or upload one to identify your materials.'}
       </p>
       <MaterialTabs s={s} scanning />
-      <div className="scanLayout">
+      <div className={idle ? 'scanLayout scanStart' : 'scanLayout'}>
+        {idle && (
+          <div className="scanArt" aria-hidden="true">
+            <img src="/cardboard.webp" alt="" />
+            <img src="/bottle.webp" alt="" />
+            <img src="/tin.webp" alt="" />
+            <Scan strokeWidth={0.45} />
+          </div>
+        )}
         <aside className="stack">
+          {idle && (
+            <>
+              <h2>Scan your materials</h2>
+              <p>
+                <Sun /> Use good light and space items apart.
+              </p>
+              <p>
+                <Ruler /> Include a ruler to help estimate size.
+              </p>
+            </>
+          )}
           {s.ai && !items.length && (
             <label className="check">
               <input
@@ -569,7 +578,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
             })
           }}
         >
-          {!items.length ? (
+          {idle ? null : !items.length ? (
             <section className="stack" aria-live="polite">
               <h2>
                 {s.busy
@@ -680,10 +689,17 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     </>
   )
 }
-export function Inventory({ s }: { s: Store }) {
+export function Inventory({
+  s,
+  selected,
+  pick,
+}: {
+  s: Store
+  selected: string[]
+  pick: (ids: string[]) => void
+}) {
   const [edit, set] = useState<Material>(),
-    [remove, ask] = useState<Material>(),
-    [selected, pick] = useState<string[]>([])
+    [remove, ask] = useState<Material>()
   const stock = s.data.materials
   return (
     <>
@@ -707,6 +723,7 @@ export function Inventory({ s }: { s: Store }) {
         </div>
       ) : (
         <>
+          <p className="muted">Select materials to use them in Discover.</p>
           <div className="rows">
             {stock.map((m) => (
               <article className="row" key={m.id}>
@@ -738,9 +755,6 @@ export function Inventory({ s }: { s: Store }) {
               </article>
             ))}
           </div>
-          <Cta href={'discover/' + selected.join(',')}>
-            {selected.length ? 'Find ideas for selection' : 'Discover projects'}
-          </Cta>
         </>
       )}
       {edit && (
@@ -780,166 +794,6 @@ export function Inventory({ s }: { s: Store }) {
           </button>
         </Modal>
       )}
-    </>
-  )
-}
-export function Discover({ s, selection }: { s: Store; selection: string }) {
-  const [prefs, set] = useState<Preferences>(defaults)
-  const [ai, result] = useState<{ id: Key; reason: string }[]>()
-  const stock = s.data.materials.filter(
-    (m) => usable(m) && (!selection || selection.split(',').includes(m.id)),
-  )
-  const ranked = rank(stock, prefs)
-  const matches = ranked.filter((x) => x.match)
-  const list = ai?.length
-    ? [
-        ...ai.map((x) => ranked.find((r) => r.id === x.id)!),
-        ...ranked.filter((r) => !ai.some((x) => x.id === r.id)),
-      ]
-    : ranked
-  function change(update: Partial<Preferences>) {
-    result(undefined)
-    set({ ...prefs, ...update })
-  }
-  return (
-    <>
-      <h1>Discover</h1>
-      <p className="intro">
-        Match ideas to your available supplies. Times, costs, resale values and reused weights are
-        estimates.
-      </p>
-      <div className="split">
-        <aside className="panel stack">
-          <h2>Your preferences</h2>
-          <label>
-            Available tools
-            <input
-              maxLength={200}
-              placeholder="Scissors, ruler…"
-              value={prefs.tools}
-              onChange={(e) => change({ tools: e.target.value })}
-            />
-          </label>
-          {(
-            [
-              ['skill', 'Skill level', ['Beginner', 'Intermediate', 'Advanced']],
-              ['category', 'Category', ['Any', 'Garden', 'Storage']],
-              ['use', 'Intended use', ['Keep', 'Sell', 'Donate']],
-            ] as const
-          ).map(([field, label, options]) => (
-            <label key={field}>
-              {label}
-              <select value={prefs[field]} onChange={(e) => change({ [field]: e.target.value })}>
-                {options.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
-          ))}
-          <div className="fields">
-            <label>
-              Budget ($)
-              <input
-                type="number"
-                min={0}
-                value={prefs.budget}
-                onChange={(e) => change({ budget: Math.max(0, +e.target.value) })}
-              />
-            </label>
-            <label>
-              Time (min)
-              <input
-                type="number"
-                min="1"
-                value={prefs.minutes}
-                onChange={(e) => change({ minutes: +e.target.value })}
-              />
-            </label>
-          </div>
-          {s.ai && stock.length > 0 ? (
-            <button
-              disabled={s.busy}
-              className="btn"
-              onClick={() =>
-                s.run(async () => {
-                  const answer = await s.ask({
-                    task: 'suggest',
-                    stock: stock.map(({ category, dimensions, quantity }) => ({
-                      category,
-                      dimensions,
-                      quantity,
-                    })),
-                    preferences: prefs,
-                  })
-                  const ids = new Set<string>()
-                  const projects = answer.projects.filter(
-                    (x) => matches.some((r) => r.id === x.id) && !ids.has(x.id) && ids.add(x.id),
-                  )
-                  if (s.db) await read(s.db.from('recommendations').insert({ results: projects }))
-                  result(projects)
-                })
-              }
-            >
-              Personalize with Gemini
-            </button>
-          ) : (
-            <span className="muted">Using the workshop catalog and your preferences.</span>
-          )}
-        </aside>
-        <div className="stack">
-          {stock.length > 0 && (!matches.length || ai?.length === 0) && (
-            <p className="safety">
-              No matching 3D build for this selection. Try another material or{' '}
-              <a className="link" href="#market">
-                offer it to a maker
-              </a>
-              .
-            </p>
-          )}
-          {[...new Set(stock.map((m) => m.category))]
-            .filter((c) => alternatives[c])
-            .map((category) => (
-              <article className="panel stack" key={category}>
-                <h3>{category} · Text guide</h3>
-                <p>{alternatives[category]}</p>
-              </article>
-            ))}
-          {list.map((r) => (
-            <article key={r.id} className="idea">
-              <img src={'/' + r.id + '.webp'} alt={r.name} />
-              <div className="stack">
-                <h2>{r.name}</h2>
-                <span className="meta">
-                  {r.level}
-                  <Clock3 />
-                  {r.minutes} min
-                  <Weight />
-                  {r.grams} g
-                </span>
-                <p>{r.description}</p>
-                {ai?.find((x) => x.id === r.id) && (
-                  <p>
-                    <b>Gemini suggestion · </b>
-                    {ai.find((x) => x.id === r.id)?.reason}
-                  </p>
-                )}
-                <p>
-                  <b>{r.match ? 'On hand' : 'Needed'}</b> · {r.material}
-                  <br />
-                  <b>Also needed</b> · {r.extras}
-                  <br />
-                  <b>Tools</b> · {r.tools}
-                </p>
-                <p>
-                  Est. cost {money(r.cost)} · Est. resale {money(r.price)}
-                  {r.minutes > prefs.minutes || r.cost > prefs.budget ? ' · Exceeds your limits' : ''}
-                </p>
-                <Cta href={'workshop/' + r.id}>Start 3D guide</Cta>
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
     </>
   )
 }

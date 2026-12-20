@@ -49,10 +49,12 @@ function Pin({ active, toggle, title }: { active: boolean; toggle: () => void; t
 }
 export function ProjectCards({
   s,
+  preview,
   overview = false,
   saved = false,
 }: {
   s: Store
+  preview?: (id: string) => void
   overview?: boolean
   saved?: boolean
 }) {
@@ -79,7 +81,17 @@ export function ProjectCards({
     <div className="photoGrid">
       {entries.map((i) => (
         <article className="tile" key={i.id}>
-          <a className="cardLink" href={'#workshop/' + i.id}>
+          <a
+            className="cardLink"
+            aria-haspopup={preview ? 'dialog' : undefined}
+            onClick={(e) => {
+              if (preview && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+                e.preventDefault()
+                preview(i.id)
+              }
+            }}
+            href={'#workshop/' + i.id}
+          >
             <div className="frame">
               <img loading="lazy" src={i.image} alt="" />
             </div>

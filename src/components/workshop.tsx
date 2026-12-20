@@ -89,6 +89,7 @@ export function Workshop({
   preview = false,
   bottle = preview,
   route,
+  secondStep = false,
   resume = false,
   close,
 }: {
@@ -97,6 +98,7 @@ export function Workshop({
   rid?: string
   bottle?: boolean
   route?: string
+  secondStep?: boolean
   resume?: boolean
   preview?: boolean
   close?: () => void
@@ -110,6 +112,7 @@ export function Workshop({
   const box = useRef<HTMLDivElement>(null)
   const [durations, setDurations] = useState<number[]>([])
   const [index, setIndex] = useState(() => {
+      if (secondStep) return 1
       if (intro) return total
       const stored = resume && readBuild(s.owner)
       return stored && stored.path === route ? stored.index : 0
@@ -295,7 +298,9 @@ export function Workshop({
   )
   const view = (
     <div
-      className={'r3-view' + (bottle ? ' bottleView' : '') + (shading === 'real' ? ' studioView' : ' clayView')}
+      className={
+        'r3-view' + (bottle ? ' bottleView' : '') + (shading === 'real' ? ' studioView' : ' clayView')
+      }
       ref={box}
       data-hero={intro || undefined}
       data-waiting={(!preview && !started) || undefined}

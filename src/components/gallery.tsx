@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react'
-import { ArrowUpRight, Check, Search } from 'lucide-react'
-import { readBuild } from '@/lib/builds'
-import { Photo } from './ui'
-import { recipes, usable, type Kind } from '@/lib/catalog'
+import { useMemo, useRef, useState } from 'react'
+import { Check, Search } from 'lucide-react'
+import { bottleSteps, readBuild } from '@/lib/builds'
+import { Modal } from './ui'
+import { Projects } from './account'
+import { ProjectCards, useFavorites } from './cards'
+import { fly } from '@/lib/flight'
+import { RECIPE_FOR, recipeById, recipeNeeds } from '@/lib/reform'
+import { usable, type Key, type Kind } from '@/lib/catalog'
 import { RECIPES, mainKind, missingFor, needsOf, SUPPLIES } from '@/lib/reform'
 import { cardImage, cardView, setCardView, VIEWS } from '@/lib/reform/card'
-import { fly } from '@/lib/flight'
+
 import { go, type Store } from '@/lib/store'
 
 /** Jenis sampah yang bisa dihitung di galeri, urut dari yang paling banyak resepnya. */
@@ -40,7 +44,7 @@ const preload = () => {
   void import('./reform-viewer')
 }
 
-export function Gallery({ s }: { s: Store }) {
+export function Gallery({ s, completed = false }: { s: Store; completed?: boolean }) {
   const stock = useMemo(() => {
     const out: Partial<Record<Kind, number>> = {}
     for (const m of s.data.materials.filter(usable))
@@ -48,13 +52,28 @@ export function Gallery({ s }: { s: Store }) {
     return out
   }, [s.data.materials])
   const last = readBuild(s.owner)
-  const recent = s.data.projects.slice(0, last ? 2 : 3)
+  const [tab, select] = useState(completed ? 'Completed' : 'In progress')
+  const { pins } = useFavorites(s)
+  const [review, inspect] = useState('')
+  const poster = useRef<HTMLImageElement>(null)
+  const single = review === 'planter'
+  const plan = review && !single ? recipeById(RECIPE_FOR[review as Key] ?? review) : undefined
+  const required: Partial<Record<Kind, number>> = plan ? needsOf(plan) : { 'Plastic bottle': 1 }
+  const extras = plan
+    ? recipeNeeds(plan).map((n) => n.name)
+    : bottleSteps.slice(1, -1).map((step) => step[2])
+  const shortages = plan
+    ? missingFor(plan, stock)
+    : stock['Plastic bottle']
+      ? []
+      : [{ kind: 'Plastic bottle', n: 1 }]
+
   const have = stock
   const any = WASTE.some((k) => (have[k] ?? 0) > 0)
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<Kind | 'All'>('All')
   const [level, setLevel] = useState('All')
-  const [fits, setFits] = useState(true)
+  const [fits, setFits] = useState(false)
   const [view, pickView] = useState(cardView)
 
   const q = query.trim().toLowerCase()
@@ -77,48 +96,104 @@ export function Gallery({ s }: { s: Store }) {
   function open(e: React.MouseEvent<HTMLAnchorElement>, id: string) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
-    const still = e.currentTarget.querySelector<HTMLElement>('.still')
-    if (!still) return go('workshop/' + id)
-    fly(still, () => go('workshop/' + id))
+    inspect(id)
   }
 
   return (
     <>
-      <div className="between">
-        <h1>My projects</h1>
-        <a className="link" href="#projects">
-          View all <ArrowUpRight />
-        </a>
-      </div>
-      <section className="recentBuilds" aria-label="Recent projects">
-        {last && (
-          <a href={'#workshop/' + last.path + '/resume'}>
-            <img src={last.photo} alt="" />
-            <div>
-              <strong>{last.name}</strong>
-              <p>
-                Resume · Step {Math.min(last.index + 1, last.total)} of {last.total}
-              </p>
-            </div>
-          </a>
-        )}
-        {recent.map((p) => (
-          <a key={p.id} href="#projects">
-            <Photo src={p.photo || '/' + p.template_id + '.webp'} s={s} alt="" />
-            <div>
-              <strong>{recipes[p.template_id].name}</strong>
-              <p>Completed · {p.weight} g</p>
-            </div>
-          </a>
+      <h1>My projects</h1>
+      <div className="tabs projectTabs" role="group" aria-label="My projects">
+        {['In progress', 'Completed', 'Saved guides'].map((label, i) => (
+          <button key={label} aria-pressed={tab === label} onClick={() => select(label)}>
+            {label} <span>{[Number(!!last), s.data.projects.length, pins.length][i]}</span>
+          </button>
         ))}
-        {!last && !recent.length && <p>Start a guide below to save your progress here.</p>}
+      </div>
+      <section className="projectShelf" aria-label={tab}>
+        {tab === 'In progress' ? (
+          <div className="recentBuilds">
+            {last ? (
+              <a href={'#workshop/' + last.path + '/resume'}>
+                <img src={last.photo} alt="" />
+                <div>
+                  <strong>{last.name}</strong>
+                  <p>
+                    Resume · Step {Math.min(last.index + 1, last.total)} of {last.total}
+                  </p>
+                  <progress value={Math.min(last.index + 1, last.total)} max={last.total} />
+                </div>
+              </a>
+            ) : (
+              <div className="shelfNote">
+                <strong>Choose your first build</strong>
+                <p>Open a guide below to save your place here.</p>
+              </div>
+            )}
+          </div>
+        ) : tab === 'Completed' ? (
+          <Projects s={s} />
+        ) : (
+          <ProjectCards s={s} saved preview={inspect} />
+        )}
       </section>
+      {review && (
+        <Modal title={plan?.nama ?? 'Bottle planter'} close={() => inspect('')}>
+          <div className="checkStock">
+            <img ref={poster} src={plan ? cardImage(plan.id, view) : '/studio/planter.webp'} alt="" />
+            <h3>Materials in your inventory</h3>
+            {Object.entries(required)
+              .filter(([k]) => !SUPPLIES.includes(k as Kind))
+              .map(([k, n]) => {
+                const gap = shortages.find((x) => x.kind === k)?.n ?? 0
+                const available =
+                  (stock[k as Kind] ?? 0) + (k === 'Bottle cap' ? (stock['Plastic bottle'] ?? 0) : 0)
+                return (
+                  <div key={k} className="stockLine">
+                    <div>
+                      <strong>{k}</strong>
+                      <p>
+                        Need {n} · Have {available}
+                      </p>
+                    </div>
+                    <strong>{gap ? 'Missing ' + gap : '✓ Ready'}</strong>
+                  </div>
+                )
+              })}
+            {required['Bottle cap'] && <small>Each bottle includes one cap.</small>}
+            {!!extras.length && (
+              <>
+                <h3>Tools and supplies to prepare</h3>
+                <p>{extras.join(' · ')}</p>
+              </>
+            )}
+            <div className="flex flex-wrap gap-3">
+              {!!shortages.length && (
+                <a href="#scanner" className="btn">
+                  Scan materials
+                </a>
+              )}
+              <a
+                className={shortages.length ? 'btn secondary' : 'btn'}
+                href={'#workshop/' + review}
+                onClick={(e) => {
+                  if (!plan || !poster.current || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0)
+                    return
+                  e.preventDefault()
+                  fly(poster.current, () => go('workshop/' + review))
+                }}
+              >
+                {shortages.length ? 'Preview guide' : 'Start 3D guide'}
+              </a>
+            </div>
+          </div>
+        </Modal>
+      )}
       <h2>3D Workshop</h2>
       <p className="intro">
         {any && fits ? (
-          'These guides match the types and quantities of materials you have.'
+          'Showing guides you have enough materials for.'
         ) : any ? (
-          'Showing all guides, including projects that need more materials.'
+          'Color means you have the materials. Open a gray guide to see what’s missing.'
         ) : (
           <>
             No matching materials yet.{' '}
@@ -186,10 +261,13 @@ export function Gallery({ s }: { s: Store }) {
       ) : (
         <ul className="lib">
           {showBottle && (
-            <li>
-              <a href="#workshop/planter">
+            <li data-ready={bottleReady} style={{ order: bottleReady ? 0 : 1 }}>
+              <a href="#workshop/planter" aria-haspopup="dialog" onClick={(e) => open(e, 'planter')}>
                 <div className="still">
-                  <img src={view === 'clay' ? '/studio/planter-clay.webp' : '/studio/planter.webp'} alt="" />
+                  <img
+                    src={view === 'clay' ? '/studio/planter-clay.webp' : '/studio/planter.webp'}
+                    alt=""
+                  />
                 </div>
                 <h2>Bottle planter</h2>
                 <p className="meta">25 min · Beginner</p>
@@ -206,8 +284,9 @@ export function Gallery({ s }: { s: Store }) {
           {list.map(({ r, kind: k, missing }) => {
             const needs = Object.entries(needsOf(r)).filter(([x]) => !SUPPLIES.includes(x as Kind))
             return (
-              <li key={r.id}>
+              <li key={r.id} data-ready={!missing.length} style={{ order: missing.length ? 1 : 0 }}>
                 <a
+                  aria-haspopup="dialog"
                   data-card={r.id}
                   href={'#workshop/' + r.id}
                   onClick={(e) => open(e, r.id)}

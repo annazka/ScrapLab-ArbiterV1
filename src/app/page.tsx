@@ -23,8 +23,9 @@ import { useStore } from '@/lib/store'
 import { ids } from '@/lib/catalog'
 import { Home } from '@/components/home'
 import { Logo, Feedback } from '@/components/ui'
-import { Auth, Overview, Settings, Projects, SignOut } from '@/components/account'
-import { Discover, Inventory, Scanner } from '@/components/materials'
+import { Auth, Overview, Settings, SignOut } from '@/components/account'
+import { Discover } from '@/components/discover'
+import { Inventory, Scanner } from '@/components/materials'
 import { Workshop } from '@/components/workshop'
 import { Gallery } from '@/components/gallery'
 import { RECIPE_FOR, projectFor, recipeById } from '@/lib/reform'
@@ -47,20 +48,20 @@ export default function Page() {
   const [path, set] = useState('home'),
     [open, toggle] = useState(false)
   const [page, param = ''] = path.split('/')
+  const [selected, pick] = useState<string[]>([])
   const [compact, collapse] = useState(false)
   const [popup, setPopup] = useState('')
   const active =
     (
       {
         scanner: 'materials',
-        discover: 'workshop',
         projects: 'workshop',
         requests: 'market',
         signin: 'overview',
       } as Record<string, string>
     )[page] || page
   const primary = links.filter(([key]) =>
-    ['overview', 'materials', 'workshop', 'market', 'impact'].includes(key),
+    ['overview', 'materials', 'discover', 'workshop', 'market', 'impact'].includes(key),
   )
   const mobilePrimary = links.filter(([key]) =>
     ['overview', 'materials', 'workshop', 'market'].includes(key),
@@ -72,6 +73,7 @@ export default function Page() {
     function route() {
       const hash = location.hash.slice(1) || 'home'
       set(hash)
+      pick([])
       setPopup('')
       toggle(false)
       setError('')
@@ -107,6 +109,7 @@ export default function Page() {
     return (
       <Auth
         key={page}
+        continueGuide={['signin', 'signup'].includes(page) ? id : undefined}
         signup={page !== 'signin' && page !== 'reset'}
         s={s}
         reset={page === 'reset' && !!s.session}
@@ -134,7 +137,11 @@ export default function Page() {
         <nav className="desktopNav" aria-label="Workspace" onClick={() => toggle(false)}>
           {primary.map(([key, label, Icon]) => (
             <a
-              href={'#' + key}
+              href={
+                key === 'discover' && page === 'materials' && selected.length
+                  ? '#discover/' + selected.join(',')
+                  : '#' + key
+              }
               key={key}
               title={label}
               aria-label={label}
@@ -258,13 +265,14 @@ export default function Page() {
           ) : page === 'scanner' ? (
             <Scanner s={s} back={id} />
           ) : page === 'materials' ? (
-            <Inventory s={s} />
+            <Inventory s={s} selected={selected} pick={pick} />
           ) : page === 'discover' ? (
-            <Discover s={s} selection={param} />
+            <Discover key={s.owner + param} s={s} selection={param} />
           ) : page === 'workshop' ? (
             rid ? (
               <Workshop
                 route={param}
+                secondStep={!!id && path.split('/')[2] === 'second'}
                 resume={path.split('/')[2] === 'resume'}
                 bottle={param === 'planter'}
                 key={rid}
@@ -282,7 +290,7 @@ export default function Page() {
           ) : page === 'settings' ? (
             <Settings s={s} />
           ) : page === 'projects' ? (
-            <Projects s={s} />
+            <Gallery key="projects" s={s} completed />
           ) : page === 'impact' ? (
             <Impact s={s} />
           ) : (

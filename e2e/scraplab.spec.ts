@@ -22,6 +22,14 @@ async function account(page: Page) {
   await page.route('https://example.supabase.co/**', (r) => {
     const req = r.request(),
       path = new URL(req.url()).pathname
+    if (path.endsWith('/auth/v1/user'))
+      return r.fulfill({
+        json: {
+          id: '12345678-0000-0000-0000-000000000001',
+          email: 'maker@example.org',
+          user_metadata: req.postDataJSON()?.data,
+        },
+      })
     if (path.includes('/storage/')) return r.fulfill({ json: { signedURL: '/test' } })
     if (path.endsWith('/materials')) {
       if (req.method() === 'POST') for (const item of req.postDataJSON()) materials.set(item.id, item)
@@ -91,10 +99,23 @@ for (const r of catalog)
     await page.getByLabel('Category').selectOption(r.kind)
     await page.getByLabel('Weight per item').fill('200')
     await page.getByText('Save materials').click()
-    await page.getByText('Discover projects').click()
-    const first = page.locator('.idea').first()
-    await expect(first.locator('h2')).toHaveText(r.name)
-    await first.getByText('Start 3D guide').click()
+    await page.getByLabel('Select My ' + r.kind).check()
+    if (r.id === 'organizer') await page.getByRole('button', { name: 'Workspace navigation' }).click()
+    const discover = page
+      .getByRole('navigation', { name: 'Workspace' })
+      .getByRole('link', { name: 'Discover' })
+    await expect(discover).toHaveAttribute('href', /^#discover\/.+/)
+    await discover.click()
+    await expect(page.locator('.rail a[aria-label=Discover]')).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('.stage0 button[aria-pressed=true]')).toContainText('My ' + r.kind)
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await page.getByText('Find my projects').click()
+    const guide = page.locator('.matches a[href="#workshop/' + r.id + '"]')
+    await guide.evaluate((el) => {
+      const group = el.closest('details')
+      if (group) group.open = true
+    })
+    await guide.click()
     await expect(page.locator('canvas.canvas').first()).toBeVisible({ timeout: 20000 })
     await page.getByLabel('Playback speed').selectOption('2')
     await page.getByRole('button', { name: 'Zoom in' }).click()
@@ -293,6 +314,8 @@ test('workshop gallery filters by search and material, then opens a project', as
   await expect(page.getByText('3-tier hanging planter')).toHaveCount(0)
   await page.getByLabel('Material', { exact: true }).selectOption('All')
   await page.getByRole('heading', { name: 'Bird feeder', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('Missing')
+  await page.getByText('Preview guide').click()
   await expect(page).toHaveURL(/#workshop\/tempat_makan_burung$/)
   await expect(page.locator('.r3-view canvas.canvas')).toBeVisible({ timeout: 20000 })
   // gambar kartu memudar setelah model 3D siap; tutorial menunggu tap di layar 3D
@@ -422,6 +445,16 @@ test('Workshop shows personal projects first and matches available quantities', 
   await page.getByText('open Workshop').click()
   await expect(page.locator('h1')).toHaveText('My projects')
   await expect(page.locator('.lib')).toContainText('Bottle planter')
+  await expect(
+    page.locator('.lib [data-ready=true]').filter({ hasText: 'Bottle planter' }),
+  ).toContainText('Bottle planter')
+  await expect(
+    page.locator('.lib li[data-ready=false]').filter({ hasText: '3-tier hanging planter' }),
+  ).toHaveCount(1)
+  await page.locator('.lib').getByText('Bottle planter', { exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('Need 1 · Have 1')
+  await page.keyboard.press('Escape')
+  await page.getByLabel('Only what I can make').check()
   await expect(page.locator('.lib')).not.toContainText('3-tier hanging planter')
   await page.getByLabel('Only what I can make').uncheck()
   await expect(page.locator('.lib')).toContainText('3-tier hanging planter')
@@ -557,4 +590,117 @@ test('live camera captures a frame and releases the stream, upload stays availab
   await expect(page.locator('body')).toHaveAttribute('data-released', 'yes')
   await expect(page.locator('.photo-strip img')).toHaveAttribute('src', /^data:image\/jpeg/)
   await expect(page.getByText('Upload photo')).toBeVisible()
+})
+
+test('landing guides lock at step two and continue after email login', async ({ page }) => {
+  await page.route('**/api/config', (r) =>
+    r.fulfill({ json: { url: 'https://example.supabase.co', key: 'sb_publishable_test', ai: false } }),
+  )
+  await page.route('https://example.supabase.co/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path.endsWith('/platform_impact'))
+      return r.fulfill({ json: { total: 12, weight: 1500, transferred: 0, kept: 9 } })
+    if (path.endsWith('/token'))
+      return r.fulfill({
+        json: {
+          access_token: 'test',
+          refresh_token: 'test',
+          expires_in: 3600,
+          token_type: 'bearer',
+          user: { id: '12345678-0000-0000-0000-000000000001', email: 'tester@example.org' },
+        },
+      })
+    return r.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await expect(page.locator('#our-impact dd')).toHaveText(['1.5 kg', '12', '9', '0'])
+  const dialog = page.getByRole('dialog')
+  for (const name of ['Desk organizer', 'Pencil cup', 'Bottle planter']) {
+    await page.locator('#explore').getByText(name, { exact: true }).click()
+    await expect(dialog).toContainText('Step 1 of')
+    await dialog.getByText('Next step').click()
+    await expect(dialog.locator('[inert]')).toHaveCSS('filter', /blur/)
+    await expect(dialog.getByText('Sign in to continue')).toBeVisible()
+    if (name !== 'Bottle planter') await page.keyboard.press('Escape')
+  }
+  await dialog.getByRole('link', { name: 'Sign in', exact: true }).click()
+  await page.getByPlaceholder('you@example.com').fill('tester@example.org')
+  await page.getByPlaceholder('Password').fill('test-password')
+  await page.locator('form .hot').click()
+  await expect(page.getByText('Step 2 of 6')).toBeVisible()
+})
+test('members can read the next step in the landing dialog', async ({ page }) => {
+  await account(page)
+  await page.goto('/#home')
+  await expect(page.locator('.mast .login')).toHaveText('Overview')
+  await page.locator('#explore').getByText('Bottle planter').click()
+  await page.getByText('Next step').click()
+  await expect(page.getByRole('dialog')).toContainText('Cut a window')
+  await expect(page.locator('.guideGate')).toHaveCount(0)
+})
+
+test('illustrated preferences rerank projects and reset on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await account(page)
+  await page.goto('/#discover')
+  await page.getByText('Continue anyway').click()
+  const tools = page.getByRole('group', { name: 'Available tools' })
+  await tools.getByText('Select all').click()
+  await expect(tools.getByRole('button', { name: 'Scissors' })).toHaveAttribute('aria-pressed', 'true')
+  const next = () => page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await next()
+  await page.getByText('Beginner', { exact: true }).click()
+  await next()
+  await page.getByText('Garden', { exact: true }).click()
+  await next()
+  await expect(page.locator('.matches')).toHaveCount(0)
+  await page.getByText('30 min', { exact: true }).click()
+  await page.getByText('Find my projects').click()
+  await expect(page.locator('.matches article').first()).toContainText('Garden')
+  await page.locator('.answers button').nth(3).click()
+  await page.getByText('Storage', { exact: true }).click()
+  await page.getByText('Update matches').click()
+  await expect(page.locator('.matches article').first()).toContainText('Storage')
+  await page.goto('/#workshop')
+  await page.getByRole('button', { name: /Saved guides/ }).click()
+  await expect(page.locator('.projectShelf')).toContainText('heart')
+  await page.getByRole('button', { name: /Completed/ }).click()
+  await expect(page.locator('.projectShelf')).toContainText('No completed projects')
+  await expect(page.locator('.lib li[data-ready=true]')).toHaveCount(0)
+})
+
+test('Discover calls AI only after time selection and rejects off-catalog suggestions', async ({
+  page,
+}) => {
+  await account(page)
+  await page.route('**/api/config', (r) =>
+    r.fulfill({ json: { url: 'https://example.supabase.co', key: 'sb_publishable_test', ai: true } }),
+  )
+  let calls = 0
+  await page.route('**/api/ai', (r) => {
+    calls++
+    return calls === 1
+      ? r.fulfill({
+          json: {
+            projects: [
+              { id: 'lampu_toples', reason: 'Reuse a jar.' },
+              { id: 'unknown', reason: 'Invalid guide.' },
+            ],
+          },
+        })
+      : r.fulfill({ status: 503, json: { error: 'Offline' } })
+  })
+  await page.goto('/#discover')
+  await page.getByText('Continue anyway').click()
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  expect(calls).toBe(0)
+  await page.getByText('Find my projects').click()
+  await expect(page.locator('.matches').first()).toContainText('Reuse a jar.')
+  await expect(page.getByText(/Invalid guide/)).toHaveCount(0)
+  await page.locator('.answers button').last().click()
+  await page.getByText('15 min', { exact: true }).click()
+  await page.getByText('Update matches').click()
+  await expect(page.getByText(/Gemini is unavailable/)).toBeVisible()
+  await expect(page.locator('.matches').first().locator('article')).toHaveCount(3)
+  expect(calls).toBe(2)
 })
