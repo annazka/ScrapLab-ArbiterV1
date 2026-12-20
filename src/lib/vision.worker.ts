@@ -182,7 +182,11 @@ async function scan(img: ImageBitmap): Promise<Scan> {
   }))
   if (items.length < 2) {
     const only = items[0]
-    const found = classify([...whole, ...(only?.views ?? [])], labels) ?? only ?? classify(whole, labels)
+    const own = only?.views ?? []
+    const even = classify([...whole, ...own], labels)
+    // hiasan di sekitar benda (tali, isi) bisa menggeser jenisnya: kalau bendanya sendiri jelas lain, ikuti bendanya
+    const lean = own.length ? classify([...whole, ...own, ...own], labels) : null
+    const found = (lean && lean.kind !== even?.kind ? lean : even) ?? only ?? classify(whole, labels)
     if (!found) return { items: [], missed }
     const { kind, name } = found
     // potongan yang jenisnya lain dari fotonya biasanya hanya label atau tutupnya
