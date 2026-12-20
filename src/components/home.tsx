@@ -65,8 +65,8 @@ export function Home({ s }: { s: Store }) {
             <a className="login" href={s.session ? '#overview' : '#signin'}>
               {s.session ? 'Overview' : 'Sign in'}
             </a>
-            <a className="btn" href={start}>
-              Get started <ArrowUpRight />
+            <a className="btn" href={s.session ? '#scanner' : '#signup'}>
+              {s.session ? 'Scan waste' : 'Sign up'} <ArrowUpRight />
             </a>
             <button
               className="icon menu"
@@ -234,7 +234,7 @@ export function Home({ s }: { s: Store }) {
         <Logo />
         <div>
           <b>How it works</b>
-          <a href={start}>Get started</a>
+          <a href={s.session ? '#scanner' : '#signup'}>Get started</a>
           <a href="#workshop">3D Workshop</a>
           <a href="#materials">Materials</a>
         </div>

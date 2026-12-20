@@ -425,3 +425,79 @@ test('Gemini saves a clean batch once and holds a mixed batch for review', async
   await expect(page.getByLabel('Include Can')).not.toBeChecked()
   expect(writes).toHaveLength(1)
 })
+
+for (const mode of ['signup', 'signin']) {
+  test(mode + ' opens a Supabase email session', async ({ page }) => {
+    const endpoint = mode === 'signup' ? 'signup' : 'token'
+    let submitted = false
+    await page.route('**/api/config', (r) =>
+      r.fulfill({ json: { url: 'https://example.supabase.co', key: 'sb_publishable_test', ai: false } }),
+    )
+    await page.route('https://example.supabase.co/**', (r) => {
+      if (
+        r
+          .request()
+          .url()
+          .includes('/auth/v1/' + endpoint)
+      ) {
+        submitted = r.request().postDataJSON().email === 'tester@example.org'
+        return r.fulfill({
+          json: {
+            access_token: 'test',
+            refresh_token: 'test',
+            expires_in: 3600,
+            token_type: 'bearer',
+            user: { id: '12345678-0000-0000-0000-000000000001', email: 'tester@example.org' },
+          },
+        })
+      }
+      return r.fulfill({ json: [] })
+    })
+    await page.goto('/')
+    await page
+      .locator('.mast .actions')
+      .getByText(mode === 'signup' ? 'Sign up' : 'Sign in')
+      .click()
+    await page.getByPlaceholder('you@example.com').fill('tester@example.org')
+    await page.getByPlaceholder('Password').fill('test-password')
+    await page.locator('form .hot').click()
+    await expect(page.locator('.stats')).toBeVisible()
+    expect(submitted).toBe(true)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: /tester/i })).toBeVisible()
+  })
+}
+
+test('live camera captures a frame and releases the stream, upload stays available', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 320
+    canvas.height = 240
+    const ctx = canvas.getContext('2d')!
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        getUserMedia: async () => {
+          const stream = canvas.captureStream(10)
+          const timer = setInterval(() => {
+            if (!stream.active) {
+              clearInterval(timer)
+              document.body.dataset.released = 'yes'
+              return
+            }
+            ctx.fillRect(0, 0, 320, 240)
+          }, 80)
+          return stream
+        },
+      },
+    })
+  })
+  await page.goto('/#scanner')
+  await page.getByText('Open camera').click()
+  await page.getByText('Capture and scan').click()
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await expect(page.locator('body')).toHaveAttribute('data-released', 'yes')
+  await expect(page.locator('.photo-strip img')).toHaveAttribute('src', /^data:image\/jpeg/)
+  await expect(page.getByText('Upload photo')).toBeVisible()
+})

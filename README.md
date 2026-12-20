@@ -23,6 +23,12 @@ Open the address printed by Next.js. Select **Start creating**. Guest mode works
 
 The sample photo in **Scan results** can prefill names and counts. You supply the weights before saving. Example listings display suggested prices in Indonesian rupiah and cannot receive inquiries. User listings, handoffs and financial totals continue to use USD. Guide and example hearts are stored locally by workspace. Real listing saves use the current guest or Supabase account.
 
+## Accounts and camera
+
+Open `/#signup` to create an account or `/#signin` to sign in with email and password. Google appears only when enabled in Supabase. Both pages also offer guest access.
+
+Open `/#scanner` over HTTPS or localhost. Select **Open camera**, allow camera access, then select **Capture and scan**. The camera closes after capture, when the dialog closes or when the tab is hidden. **Upload photo** accepts an existing image without camera permission. Both options use the same scanner. With Gemini enabled, sign in for automatic sorting and clear **Save clean items automatically** to review every result first.
+
 ## Connect Supabase
 
 Use a fresh Supabase project or review the schema for conflicts before applying it to an existing one.

@@ -130,7 +130,17 @@ export function Photo({
     </span>
   )
 }
-export function UploadPhoto({ s, src, set }: { s: Store; src: string; set: (v: string) => void }) {
+export function UploadPhoto({
+  s,
+  src,
+  set,
+  uploadOnly = false,
+}: {
+  uploadOnly?: boolean
+  s: Store
+  src: string
+  set: (v: string) => void
+}) {
   async function upload(file?: File) {
     if (!file) return
     await s.run(async () => {
@@ -152,7 +162,7 @@ export function UploadPhoto({ s, src, set }: { s: Store; src: string; set: (v: s
     <div className="upload">
       {src && <Photo s={s} src={src} alt="Selected upload" />}
       <div className="flex flex-wrap gap-2">
-        {[false, true].map((camera) => (
+        {(uploadOnly ? [false] : [false, true]).map((camera) => (
           <label className={'btn secondary ' + (camera ? 'camera' : '')} key={String(camera)}>
             {camera ? <Camera /> : <Upload />}
             {camera ? 'Take photo' : src ? 'Change photo' : 'Upload photo'}

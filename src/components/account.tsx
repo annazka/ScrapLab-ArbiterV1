@@ -16,13 +16,37 @@ import {
 import { ProjectCards } from './cards'
 import { currentBuild, readBuild } from '@/lib/builds'
 
-export function Auth({ s, reset = false }: { s: Store; reset?: boolean }) {
-  const [mode, change] = useState(reset ? 'reset' : 'signin')
+export function Auth({
+  s,
+  signup = false,
+  reset = false,
+}: {
+  signup?: boolean
+  s: Store
+  reset?: boolean
+}) {
+  const [mode, change] = useState(reset ? 'reset' : signup ? 'register' : 'signin')
+  const [google, setGoogle] = useState(false)
+  useEffect(() => {
+    if (!s.db) return
+    const ctrl = new AbortController()
+    const signal = ctrl.signal
+    void fetch('/api/config', { signal })
+      .then((r) => r.json())
+      .then(({ url, key }) =>
+        fetch(new URL('/auth/v1/settings', url), { headers: { apikey: key }, signal }),
+      )
+      .then((r) => r.json())
+      .then((settings) => setGoogle(settings.external?.google === true))
+      .catch(() => {})
+    return () => ctrl.abort()
+  }, [s.db])
   const [visible, show] = useState(false),
     [remember, keep] = useState(true)
   const register = mode === 'register',
     forgot = mode === 'forgot'
   function switchTo(next: string) {
+    if (next !== 'forgot') history.replaceState(null, '', next === 'register' ? '#signup' : '#signin')
     change(next)
     show(false)
     s.setError('')
@@ -93,7 +117,7 @@ export function Auth({ s, reset = false }: { s: Store; reset?: boolean }) {
             const auth = s.db?.auth
             if (!auth) return
             void s.run(async () => {
-              const email = String(fields.get('email')),
+              const email = String(fields.get('email')).trim(),
                 password = String(fields.get('password'))
               const redirectTo = location.origin + '/'
               if (forgot) {
@@ -118,7 +142,7 @@ export function Auth({ s, reset = false }: { s: Store; reset?: boolean }) {
             })
           }}
         >
-          {!forgot && !reset && (
+          {google && !forgot && !reset && (
             <>
               <button
                 type="button"
@@ -126,12 +150,6 @@ export function Auth({ s, reset = false }: { s: Store; reset?: boolean }) {
                 className="btn secondary"
                 onClick={() =>
                   s.run(async () => {
-                    const { url, key } = await (await fetch('/api/config')).json()
-                    const settings = await fetch(new URL('/auth/v1/settings', url), {
-                      headers: { apikey: key },
-                    })
-                    if (!settings.ok || !(await settings.json()).external?.google)
-                      throw Error('Google sign-in is unavailable. Please use your email and password.')
                     localStorage.setItem('scraplab-remember', String(remember))
                     const { error } = await s.db!.auth.signInWithOAuth({
                       provider: 'google',
@@ -183,7 +201,7 @@ export function Auth({ s, reset = false }: { s: Store; reset?: boolean }) {
                 <input
                   name="password"
                   type={visible ? 'text' : 'password'}
-                  minLength={8}
+                  minLength={register || reset ? 8 : 1}
                   placeholder="Password"
                   required
                   autoComplete={register || reset ? 'new-password' : 'current-password'}

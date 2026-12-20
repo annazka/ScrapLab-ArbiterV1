@@ -1,3 +1,4 @@
+import { publicConfig } from '@/lib/public-config'
 import { createClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { catalog, recipes } from '@/lib/catalog'
@@ -5,8 +6,7 @@ import { buildPlan, payload, responses } from '@/lib/ai'
 const fail = (error: string, status: number) => Response.json({ error }, { status })
 export async function POST(req: Request) {
   const key = process.env.GEMINI_API_KEY,
-    url = process.env.SUPABASE_URL,
-    pub = process.env.SUPABASE_PUBLISHABLE_KEY
+    { url, key: pub } = publicConfig()
   if (!key || !url || !pub)
     return fail('AI is unavailable. You can still use manual entry and workshop guides.', 503)
   const token = req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1]

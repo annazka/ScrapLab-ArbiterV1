@@ -92,15 +92,16 @@ export default function Page() {
     document.addEventListener('keydown', close)
     return () => document.removeEventListener('keydown', close)
   }, [])
-  if (!links.some((x) => x[0] === page) && !['signin', 'reset'].includes(page)) return <Home s={s} />
+  if (!links.some((x) => x[0] === page) && !['signin', 'signup', 'reset'].includes(page))
+    return <Home s={s} />
   if (!s.ready)
     return (
       <div className="empty" role="status">
         Opening workspace…
       </div>
     )
-  if ((page === 'signin' && !s.session) || page === 'reset')
-    return <Auth s={s} reset={page === 'reset'} />
+  if ((['signin', 'signup'].includes(page) && !s.session) || page === 'reset')
+    return <Auth key={page} signup={page === 'signup'} s={s} reset={page === 'reset'} />
   return (
     <div className={'studio' + (open ? ' drawerOpen' : '') + (compact ? ' compact' : '')}>
       {(open || popup) && (
