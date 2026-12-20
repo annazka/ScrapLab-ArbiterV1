@@ -4088,6 +4088,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
       .multiplyScalar(1 / f)
       .add(controls.target)
   }
+  /** Putar kamera mengelilingi titik fokus. */
+  function orbit(a = Math.PI / 4) {
+    camera.position.sub(controls.target).applyAxisAngle(UP, a).add(controls.target)
+  }
   /** Kembalikan kamera ke sudut pandang langkah yang sedang aktif. */
   function resetView() {
     const t = tl.time()
@@ -4235,7 +4239,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
   }
 
   /** Bingkai kamera gambar kartu galeri: dibingkai menurut tinggi, jadi sama di kotak selebar apa pun. */
-  function heroFrame() {
+  function heroFrame(step = false) {
     // bingkai hanya bagian yang benar-benar terlihat (potongan yang dibuang sudah transparan)
     const box = new THREE.Box3()
     root.updateMatrixWorld(true)
@@ -4243,7 +4247,20 @@ export function createEngine(canvas: HTMLCanvasElement) {
       if (!o.isMesh && !o.isLine) return
       const ms = Array.isArray(o.material) ? o.material : [o.material]
       if (ms.every((m: any) => m.visible === false || (m.transparent && m.opacity < 0.05))) return
-      box.expandByObject(o)
+      if (!step) {
+        box.expandByObject(o)
+        return
+      }
+      const p = [...parts.values()].find((q) => q.mesh === o)
+      // gulungan tali yang menunggu di samping boleh keluar bingkai supaya bendanya cukup besar
+      if (p?.isRope) return
+      // bagian di atas garis potong mendatar tidak terlihat lagi, jadi tidak ikut dibingkai
+      const b = new THREE.Box3().setFromObject(o)
+      if (p?.cut.on) {
+        tmp.set(p.cut.n, p.cut.c).applyMatrix4(p.group.matrixWorld)
+        if (tmp.normal.y < -0.99) b.max.y = Math.min(b.max.y, tmp.constant)
+      }
+      if (b.max.y > b.min.y) box.union(b)
     })
     if (box.isEmpty()) visibleParts().forEach((p) => box.expandByObject(p.group))
     const c = box.getCenter(V()),
@@ -4255,7 +4272,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     camera.position.copy(c).addScaledVector(dir, dist)
     camera.lookAt(c)
     // realistis: ukur tampilan bendanya, lalu geser dan dekatkan supaya pas dan terpusat di kotak persegi
-    if (shading === 'real')
+    if (shading === 'real' || step)
       for (let pass = 0, d = dist; pass < 4; pass++) {
         camera.updateMatrixWorld()
         const lo = V(9, 9, 9),
@@ -4270,7 +4287,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const right = V().setFromMatrixColumn(camera.matrixWorld, 0),
           up = V().setFromMatrixColumn(camera.matrixWorld, 1)
         c.addScaledVector(right, ((lo.x + hi.x) / 2) * half).addScaledVector(up, ((lo.y + hi.y) / 2) * half)
-        d *= Math.max(hi.x - lo.x, hi.y - lo.y) / 2 / 0.8
+        // gambar langkah boleh memakai lebar penuh; kartu galeri selalu menurut kotak persegi
+        d *= Math.max((hi.x - lo.x) / (step ? camera.aspect : 1), hi.y - lo.y) / 2 / (step ? 0.76 : 0.8)
         camera.position.copy(c).addScaledVector(dir, d)
         camera.lookAt(c)
       }
@@ -4583,6 +4601,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     goStep,
     seek,
     zoom,
+    orbit,
     resetView,
     /** durasi animasi tiap langkah (detik), termasuk langkah "hasil akhir" */
     get durations() {
@@ -4598,7 +4617,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     },
     setShading,
     /** Kamera ke bingkai gambar kartu (dipakai saat transisi dari galeri). */
-    hero: heroFrame,
+    hero: () => heroFrame(),
     /** Salin frame saat ini ke kanvas 2D (untuk crossfade saat gaya tampilan berganti). */
     freezeTo(out: HTMLCanvasElement) {
       controls.update()
@@ -4617,9 +4636,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
     setStage,
     /**
      * Foto produk jadi untuk kartu galeri, kamera dibingkai ke model.
+     * Dengan `stepH`, hasilnya gambar kecil langkah yang sedang aktif (px × stepH).
      * Kondisi viewer dikembalikan seperti semula setelahnya.
      */
-    portrait(px = 640, v: View = 'real') {
+    portrait(px = 640, v: View = 'real', stepH = 0) {
       const keep = {
         view,
         stage,
@@ -4630,13 +4650,14 @@ export function createEngine(canvas: HTMLCanvasElement) {
       // kartu galeri selalu dengan latar biasa: mode malam lampu hanya untuk tutorial
       const nightV = night.v
       night.v = 0
-      stage = 'wall'
+      stage = stepH ? 'grid' : 'wall'
       setShading(v)
-      renderer.setSize(px / renderer.getPixelRatio(), px / renderer.getPixelRatio(), false)
-      camera.aspect = 1
+      const high = stepH || px
+      renderer.setSize(px / renderer.getPixelRatio(), high / renderer.getPixelRatio(), false)
+      camera.aspect = px / high
       camera.updateProjectionMatrix()
       fitBackdrop()
-      heroFrame()
+      heroFrame(!!stepH)
       camera.updateMatrixWorld()
       scene.updateMatrixWorld()
       parts.forEach((p) => {

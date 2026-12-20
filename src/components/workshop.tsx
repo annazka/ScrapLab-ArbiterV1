@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -36,7 +36,7 @@ import { recipes, usable, type Key, type Outcome } from '@/lib/catalog'
 import { RECIPE_FOR, bahanList, mainKind, recipeById, sizesFor, stepInfo, type Need } from '@/lib/reform'
 import { flyBack, landed, pending, release, settle } from '@/lib/flight'
 import type { View } from '@/lib/reform/engine'
-import { cardImage, cardView, VIEWS } from '@/lib/reform/card'
+import { cardImage, cardView, stepImage, VIEWS } from '@/lib/reform/card'
 import { go, uid, type Store } from '@/lib/store'
 import { Cta, Feedback, Modal, Submit, UploadPhoto } from './ui'
 import { readBuild, buildKey, bottleSteps } from '@/lib/builds'
@@ -117,7 +117,7 @@ export function Workshop({
     [progress, setProgress] = useState(intro ? 1 : 0),
     [playing, setPlaying] = useState(!intro),
     [speed, setSpeed] = useState(preview ? 1.5 : 1),
-    [shading, setShading] = useState<View>(cardView)
+    [shading, setShading] = useState<View>(() => (preview ? 'real' : cardView()))
   const [finish, setFinish] = useState(false)
   const items = s.data.materials.filter((m) => m.category === kind && usable(m))
   const [selected, select] = useState(''),
@@ -225,6 +225,23 @@ export function Workshop({
   )
   const timer = useRef(0)
   const tap = useRef<[number, number] | null>(null)
+  // panel petunjuk harus muat tanpa scroll: kalau langkahnya panjang, fotonya dilepas lalu teksnya mengecil
+  const panel = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (!el) return
+    const fit = () => {
+      const guide = el.querySelector<HTMLElement>('.guide')
+      for (let n = 0; n <= 5; n++) {
+        el.dataset.fit = String(n)
+        if (!guide || guide.scrollHeight <= guide.clientHeight + 1) return
+      }
+    }
+    fit()
+    const watch = new ResizeObserver(fit)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [index, started, m, items.length])
   function dismiss() {
     if (poster !== 'on') return
     setPoster('fade')
@@ -278,7 +295,7 @@ export function Workshop({
   )
   const view = (
     <div
-      className={'r3-view' + (bottle ? ' bottleView' : '') + (shading === 'real' ? ' studioView' : '')}
+      className={'r3-view' + (bottle ? ' bottleView' : '') + (shading === 'real' ? ' studioView' : ' clayView')}
       ref={box}
       data-hero={intro || undefined}
       data-waiting={(!preview && !started) || undefined}
@@ -304,6 +321,7 @@ export function Workshop({
             index={index}
             progress={progress}
             dimensions={m?.dimensions || ''}
+            shading={shading}
             onReady={setDurations}
           />
         ) : (
@@ -353,7 +371,7 @@ export function Workshop({
           </a>
         )
       )}
-      {!bottle && (
+      {!preview && (
         <div className="r3-shade" role="group" aria-label="Model appearance">
           {VIEWS.map(([k, label]) => (
             <button
@@ -429,7 +447,7 @@ export function Workshop({
       {sized && m && <p className="mb-4">Model sized to your {m.dimensions}</p>}
       <div className="workshop">
         {view}
-        <aside className={'outlineBox instructions' + (intro ? ' rise' : '')}>
+        <aside ref={panel} className={'outlineBox instructions' + (intro ? ' rise' : '')}>
           <img src={previewPhoto} alt="" />
           {started ? (
             <div aria-live="polite" className="guide" key={index}>
@@ -529,7 +547,7 @@ export function Workshop({
           </div>
         </aside>
       </div>
-      <nav aria-label="Steps" className={'stepStrip' + (bottle ? ' withShots' : '')}>
+      <nav aria-label="Steps" className="stepStrip">
         {labels.map((label, i) => (
           <button
             key={i}
@@ -538,7 +556,14 @@ export function Workshop({
             aria-label={`Step ${i + 1}: ${label}`}
             onClick={() => jump(i)}
           >
-            {bottle ? <img src={'/studio/step-' + (i + 1) + '.webp'} alt="" /> : <span>{label}</span>}
+            <img
+              src={
+                !bottle
+                  ? stepImage(plan.id, i + 1, shading)
+                  : '/studio/step-' + (i + 1) + (shading === 'clay' ? '-clay' : '') + '.webp'
+              }
+              alt=""
+            />
             <b>{i + 1}</b>
           </button>
         ))}

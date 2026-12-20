@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef } from 'react'
+import { Maximize, Minus, Orbit, Plus, RotateCw } from 'lucide-react'
 import { createEngine, type Tag, type View } from '@/lib/reform/engine'
 import { RECIPES } from '@/lib/reform/recipes'
 import type { Recipe, Ukuran } from '@/lib/reform/types'
@@ -156,14 +157,28 @@ export default function ReformViewer({ recipe, sizes, index, progress, shading, 
         User perspective · 1 unit = 1 cm
       </p>
       <div className="r3-zoom">
+        <button type="button" aria-label="Rotate model" onClick={() => eng.current?.orbit()}>
+          <Orbit />
+        </button>
         <button type="button" aria-label="Zoom in" onClick={() => eng.current?.zoom(1.25)}>
-          +
+          <Plus />
         </button>
         <button type="button" aria-label="Zoom out" onClick={() => eng.current?.zoom(0.8)}>
-          −
+          <Minus />
         </button>
         <button type="button" aria-label="Reset camera" onClick={() => eng.current?.resetView()}>
-          ⟲
+          <RotateCw />
+        </button>
+        <button
+          type="button"
+          aria-label="Toggle fullscreen"
+          onClick={() =>
+            document.fullscreenElement
+              ? document.exitFullscreen()
+              : canvas.current?.parentElement?.requestFullscreen?.()
+          }
+        >
+          <Maximize />
         </button>
       </div>
     </>

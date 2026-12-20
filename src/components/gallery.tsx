@@ -147,7 +147,7 @@ export function Gallery({ s }: { s: Store }) {
             <li>
               <a href="#workshop/planter">
                 <div className="still">
-                  <img src="/studio/planter.webp" alt="" />
+                  <img src={view === 'clay' ? '/studio/planter-clay.webp' : '/studio/planter.webp'} alt="" />
                 </div>
                 <h2>Bottle planter</h2>
                 <p className="meta">25 min · Beginner</p>
