@@ -1,3 +1,4 @@
+import { CameraScan } from './camera'
 import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { ArrowRight, Minus, Check, Clock3, Pencil, Plus, Trash2, Weight, X } from 'lucide-react'
@@ -307,6 +308,11 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     set((all) => [...all, ...made])
   }
 
+  function receivePhoto(photo: string) {
+    if (!photo) return
+    setPhotos((all) => [...all, photo])
+    setPending(photo)
+  }
   async function saveBatch(batch: Material[]) {
     await s.materials(batch)
     go(
@@ -420,6 +426,21 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
       <MaterialTabs s={s} scanning />
       <div className="scanLayout">
         <aside className="stack">
+          {s.ai && !items.length && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={automatic}
+                disabled={s.busy}
+                onChange={(e) => setAutomatic(e.target.checked)}
+              />{' '}
+              Save clean items automatically
+            </label>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {!s.busy && <CameraScan onPhoto={receivePhoto} />}
+            <UploadPhoto s={s} src="" set={receivePhoto} uploadOnly />
+          </div>
           {(example || (currentPhoto && (marked || !morph || !preview))) && (
             <div className="scanPhoto">
               <img
@@ -552,26 +573,6 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               </div>
             </section>
           )}
-          {s.ai && !items.length && (
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={automatic}
-                disabled={s.busy}
-                onChange={(e) => setAutomatic(e.target.checked)}
-              />{' '}
-              Save clean items automatically
-            </label>
-          )}
-          <UploadPhoto
-            s={s}
-            src=""
-            set={(v) => {
-              if (!v) return
-              setPhotos((all) => [...all, v])
-              setPending(v)
-            }}
-          />
           {!s.ai && (
             <p className="muted">
               Photos are read on your device. Several items in one photo become separate 3D models.
