@@ -154,10 +154,10 @@ export default function Page() {
         </nav>
         <nav
           className="mobileDrawerNav"
-          aria-label="All workspace pages"
+          aria-label="Primary workspace pages"
           onClick={() => toggle(false)}
         >
-          {links.map(([key, label, Icon]) => (
+          {primary.map(([key, label, Icon]) => (
             <a
               href={'#' + key}
               key={key}
