@@ -400,6 +400,7 @@ test('tutorials fit one screen, show a picture per step and offer Clay for the b
 })
 
 test('tutorial controls never cover each other at any screen size', async ({ page }) => {
+  await account(page)
   for (const [width, height] of [
     [1920, 1080],
     [1366, 768],
