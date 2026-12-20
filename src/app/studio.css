@@ -1750,3 +1750,233 @@ progress::-moz-progress-bar {
 .recentBuilds a:hover strong {
   text-decoration: underline;
 }
+
+.scanStart {
+  grid-template-columns: 44% 1fr;
+  gap: 0;
+  background: #eef1df;
+  border-radius: 22px;
+  overflow: hidden;
+}
+.scanArt {
+  grid-row: span 2;
+  align-self: stretch;
+  position: relative;
+  background: radial-gradient(ellipse at 50% 40%, #f6f5df, #ceddb3);
+  min-height: 360px;
+}
+.scanArt img {
+  position: absolute;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.scanArt img:first-child {
+  width: 46%;
+  top: 15%;
+  right: 13%;
+  height: 35%;
+}
+.scanArt img:nth-child(2) {
+  width: 54%;
+  left: 6%;
+  top: 21%;
+  height: 56%;
+  transform: rotate(-22deg);
+}
+.scanArt img:nth-child(3) {
+  width: 33%;
+  right: 14%;
+  bottom: 12%;
+  height: 37%;
+}
+.scanArt svg {
+  position: absolute;
+  inset: 4%;
+  width: 92%;
+  height: 92%;
+  color: var(--green);
+}
+.scanStart > aside {
+  padding: clamp(24px, 4vw, 54px) 8% 0;
+  gap: 14px;
+}
+.scanStart aside p svg {
+  display: inline;
+  margin-right: 7px;
+  color: #51743e;
+}
+.scanStart aside .flex {
+  margin-top: 10px;
+}
+.scanStart .scanResults {
+  padding: 16px 8% 36px;
+  margin: 0;
+}
+.projectShelf {
+  margin-bottom: 30px;
+}
+.projectShelf .recentBuilds,
+.shelfNote {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.shelfNote {
+  padding: 18px 22px;
+  border-radius: 14px;
+  background:
+    linear-gradient(95deg, #e6eed2 64%, transparent 82%),
+    url('/studio/banner.webp') right 48% / 40% auto no-repeat #e6eed2;
+  padding-right: 36%;
+  min-height: 94px;
+}
+.shelfNote strong {
+  font-size: 1.2rem;
+}
+.projectTabs span {
+  margin-left: 4px;
+  color: #51715a;
+}
+.lib li[data-ready='false'] .still {
+  filter: grayscale(1);
+  opacity: 0.68;
+}
+.lib li[data-ready='true'] .still {
+  box-shadow: inset 0 0 0 2px #87a34f;
+}
+.lib li[data-ready='true'] .fit {
+  color: #236529;
+}
+.checkStock {
+  display: grid;
+  gap: 14px;
+}
+.checkStock img {
+  width: 100%;
+  height: clamp(110px, 22vh, 220px);
+  object-fit: contain;
+  background: var(--sage);
+  border-radius: 14px;
+}
+.stockLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.stockLine p {
+  font-size: 0.9rem;
+}
+.discoverLayout > aside {
+  position: static;
+  padding: clamp(14px, 1.6vw, 24px);
+}
+.pickGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+}
+.pickGrid legend {
+  font-weight: 700;
+  margin-bottom: 8px;
+  font-size: 0.94rem;
+}
+.pickGrid button {
+  background: #fffdf6;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 9px 0;
+  font-size: clamp(11px, 1vw, 13px);
+  letter-spacing: -0.03em;
+  font-weight: 650;
+  min-height: 64px;
+}
+.pickGrid button svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.65;
+}
+.pickGrid button:hover {
+  border-color: var(--green);
+}
+.pickGrid button[aria-pressed='true'] {
+  background: #e5f0ba;
+  box-shadow: inset 0 0 0 1px #366548;
+  border-color: #366548;
+}
+.pickGrid button .picked {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+}
+@media (min-width: 901px) {
+  .split.discoverLayout {
+    grid-template-columns: minmax(310px, 1fr) minmax(0, 2fr);
+  }
+}
+@media (max-width: 900px) {
+  .scanStart {
+    grid-template-columns: 1fr;
+  }
+  .scanArt {
+    min-height: 0;
+    height: clamp(164px, 26svh, 244px);
+  }
+  .scanStart > aside {
+    padding: 22px 5% 0;
+    gap: 10px;
+  }
+  .scanStart .scanResults {
+    padding: 12px 5% 22px;
+  }
+  .scanStart aside .btn {
+    flex: 1;
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+  .split.discoverLayout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 540px) {
+  .projectTabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .tabs.projectTabs button {
+    font-size: 13px;
+    padding-inline: 2px;
+    min-height: 44px;
+  }
+  .shelfNote {
+    font-size: 14px;
+    padding-left: 14px;
+    background-size:
+      auto,
+      auto 145%;
+    background-position:
+      center,
+      right 35%;
+  }
+  .shelfNote strong {
+    font-size: 1rem;
+  }
+}
+
+.pickGrid button svg.toolArt {
+  width: 36px;
+  height: 36px;
+  stroke-width: 1.35;
+}

@@ -409,13 +409,10 @@ export function Projects({ s }: { s: Store }) {
   const projects = s.data.projects
   return (
     <>
-      <Heading>My Projects</Heading>
-      <p className="intro">Review your completed builds, list a creation or confirm a handoff.</p>
       {!projects.length ? (
-        <div className="empty">
-          <h2>No completed projects yet</h2>
-          <Cta href="discover">Find a project</Cta>
-        </div>
+        <p className="shelfNote">
+          No completed projects yet. Finish a guide below to track the materials you reused.
+        </p>
       ) : (
         projects.map((p) => (
           <article key={p.id} className="row">
@@ -446,8 +443,7 @@ export function Projects({ s }: { s: Store }) {
           </article>
         ))
       )}
-      <h2 className="my-6">Saved guides</h2>
-      <ProjectCards s={s} saved />
+
       {view && (
         <Modal title="Confirm handoff" close={() => set(undefined)}>
           <form

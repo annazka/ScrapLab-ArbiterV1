@@ -1,3 +1,17 @@
+import {
+  Ruler,
+  Sprout,
+  Boxes,
+  LayoutGrid,
+  Heart,
+  Store as Shop,
+  Gift,
+  SignalLow,
+  SignalMedium,
+  SignalHigh,
+  Sun,
+  Scan,
+} from 'lucide-react'
 import { CameraScan } from './camera'
 import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
@@ -398,6 +412,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, s.busy])
 
+  const idle = !photos.length && !items.length && !s.busy
   return (
     <>
       <Heading>Materials</Heading>
@@ -408,8 +423,27 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
           : 'Take a photo or upload one to identify your materials.'}
       </p>
       <MaterialTabs s={s} scanning />
-      <div className="scanLayout">
+      <div className={idle ? 'scanLayout scanStart' : 'scanLayout'}>
+        {idle && (
+          <div className="scanArt" aria-hidden="true">
+            <img src="/cardboard.webp" alt="" />
+            <img src="/bottle.webp" alt="" />
+            <img src="/tin.webp" alt="" />
+            <Scan strokeWidth={0.45} />
+          </div>
+        )}
         <aside className="stack">
+          {idle && (
+            <>
+              <h2>Scan your materials</h2>
+              <p>
+                <Sun /> Use good light and space items apart.
+              </p>
+              <p>
+                <Ruler /> Include a ruler to help estimate size.
+              </p>
+            </>
+          )}
           {s.ai && !items.length && (
             <label className="check">
               <input
@@ -569,7 +603,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
             })
           }}
         >
-          {!items.length ? (
+          {idle ? null : !items.length ? (
             <section className="stack" aria-live="polite">
               <h2>
                 {s.busy
@@ -783,6 +817,94 @@ export function Inventory({ s }: { s: Store }) {
     </>
   )
 }
+const toolArt = {
+  Scissors: (
+    <>
+      <path fill="#bfcecf" d="M14 32L33 4Q36 11 23 25L21 32M26 32L7 4Q4 11 17 25L19 32" />
+      <circle cx="20" cy="22" r="2" fill="#fff" />
+      <g stroke="#e75516" fill="none" strokeWidth="4">
+        <ellipse cx="13" cy="32" rx="6" ry="6" />
+        <ellipse cx="27" cy="32" rx="6" ry="6" />
+      </g>
+    </>
+  ),
+  Ruler: (
+    <g transform="rotate(38 20 20)">
+      <rect x="13" y="1" width="14" height="38" rx="2" fill="#fac264" />
+      <path d="M13 6h7m-7 4h4m-4 4h7m-7 4h4m-4 4h7m-7 4h4m-4 4h7" />
+      <circle cx="20" cy="35" r="1.4" fill="white" />
+    </g>
+  ),
+  Pencil: (
+    <g transform="rotate(40 20 20)">
+      <rect x="16" y="1" width="8" height="6" rx="2" fill="#ff9365" />
+      <path fill="#ffd159" d="M16 6h8v24h-8z" />
+      <path d="M20 8v22M16 8h8" />
+      <path d="M16 30h8l-4 9z" fill="#ffdfbb" />
+      <path d="M19 36h2l-1 3z" />
+    </g>
+  ),
+  Marker: (
+    <g transform="rotate(38 20 20)">
+      <rect x="15" y="3" width="10" height="29" rx="2" fill="#385852" />
+      <path fill="#ff7838" d="M15 3h10v7H15zM15 27h10v5H15z" />
+      <path d="M17 32h6l-1 4-4 2z" />
+      <path stroke="white" d="M18 13v10" />
+    </g>
+  ),
+  'Hole punch': (
+    <>
+      <rect x="4" y="28" width="32" height="7" rx="2" fill="#749593" />
+      <path fill="#b0c7c8" d="M8 29V13h7v16zm15-12h5v10h-5z" />
+      <path fill="#ee7138" d="M5 17Q4 11 10 10l22-5q4 1 4 7L12 20q-6 1-7-3z" />
+      <circle cx="10" cy="15" r="2" fill="#fff" />
+    </>
+  ),
+  Cloth: (
+    <>
+      <path fill="#75af9d" d="M2 25l22-11 14 8v5L17 37 2 29z" />
+      <path fill="#afdbc2" d="M2 20l21-12 15 9v5L17 32 2 24z" />
+      <path fill="none" d="M2 20l15 8 21-11M10 16l15 8M14 14l15 8" />
+    </>
+  ),
+  Paintbrush: (
+    <g transform="rotate(38 20 20)">
+      <path fill="#d38742" d="M12 2h16l-2 13H14z" />
+      <path d="M17 2v6m6-6v9" />
+      <path fill="#f37231" d="M14 15h12v5c-10 2 3 18-6 18s4-16-6-18z" />
+      <path fill="#c2cccc" d="M14 14h12v6H14z" />
+    </g>
+  ),
+}
+const choices = [
+  [
+    'skill',
+    'Skill level',
+    [
+      ['Beginner', SignalLow],
+      ['Intermediate', SignalMedium],
+      ['Advanced', SignalHigh],
+    ],
+  ],
+  [
+    'category',
+    'Category',
+    [
+      ['Any', LayoutGrid],
+      ['Garden', Sprout],
+      ['Storage', Boxes],
+    ],
+  ],
+  [
+    'use',
+    'Intended use',
+    [
+      ['Keep', Heart],
+      ['Sell', Shop],
+      ['Donate', Gift],
+    ],
+  ],
+] as const
 export function Discover({ s, selection }: { s: Store; selection: string }) {
   const [prefs, set] = useState<Preferences>(defaults)
   const [ai, result] = useState<{ id: Key; reason: string }[]>()
@@ -808,33 +930,61 @@ export function Discover({ s, selection }: { s: Store; selection: string }) {
         Match ideas to your available supplies. Times, costs, resale values and reused weights are
         estimates.
       </p>
-      <div className="split">
+      <div className="split discoverLayout">
         <aside className="panel stack">
-          <h2>Your preferences</h2>
-          <label>
-            Available tools
-            <input
-              maxLength={200}
-              placeholder="Scissors, ruler…"
-              value={prefs.tools}
-              onChange={(e) => change({ tools: e.target.value })}
-            />
-          </label>
-          {(
-            [
-              ['skill', 'Skill level', ['Beginner', 'Intermediate', 'Advanced']],
-              ['category', 'Category', ['Any', 'Garden', 'Storage']],
-              ['use', 'Intended use', ['Keep', 'Sell', 'Donate']],
-            ] as const
-          ).map(([field, label, options]) => (
-            <label key={field}>
-              {label}
-              <select value={prefs[field]} onChange={(e) => change({ [field]: e.target.value })}>
-                {options.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
+          <div className="between">
+            <h2>Your preferences</h2>
+            <button type="button" className="link" onClick={() => change(defaults)}>
+              Reset
+            </button>
+          </div>
+          <fieldset className="pickGrid">
+            <legend>Available tools</legend>
+            {Object.entries(toolArt).map(([title, art]) => {
+              const picked = prefs.tools.split(', ').filter(Boolean)
+              const on = picked.includes(title)
+              return (
+                <button
+                  type="button"
+                  key={title}
+                  aria-pressed={on}
+                  onClick={() =>
+                    change({
+                      tools: (on ? picked.filter((t) => t !== title) : [...picked, title]).join(', '),
+                    })
+                  }
+                >
+                  <svg
+                    className="toolArt"
+                    aria-hidden="true"
+                    viewBox="0 0 40 40"
+                    stroke="currentColor"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                  >
+                    {art}
+                  </svg>
+                  {title}
+                  {on && <Check className="picked" />}
+                </button>
+              )
+            })}
+          </fieldset>
+          {choices.map(([field, label, options]) => (
+            <fieldset className="pickGrid" key={field}>
+              <legend>{label}</legend>
+              {options.map(([title, Icon]) => (
+                <button
+                  type="button"
+                  key={title}
+                  aria-pressed={prefs[field] === title}
+                  onClick={() => change({ [field]: title })}
+                >
+                  <Icon />
+                  {title}
+                </button>
+              ))}
+            </fieldset>
           ))}
           <div className="fields">
             <label>

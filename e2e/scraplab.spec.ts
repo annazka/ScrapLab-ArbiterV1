@@ -293,6 +293,8 @@ test('workshop gallery filters by search and material, then opens a project', as
   await expect(page.getByText('3-tier hanging planter')).toHaveCount(0)
   await page.getByLabel('Material', { exact: true }).selectOption('All')
   await page.getByRole('heading', { name: 'Bird feeder', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('Missing')
+  await page.getByText('Preview guide').click()
   await expect(page).toHaveURL(/#workshop\/tempat_makan_burung$/)
   await expect(page.locator('.r3-view canvas.canvas')).toBeVisible({ timeout: 20000 })
   // gambar kartu memudar setelah model 3D siap; tutorial menunggu tap di layar 3D
@@ -422,6 +424,16 @@ test('Workshop shows personal projects first and matches available quantities', 
   await page.getByText('open Workshop').click()
   await expect(page.locator('h1')).toHaveText('My projects')
   await expect(page.locator('.lib')).toContainText('Bottle planter')
+  await expect(
+    page.locator('.lib [data-ready=true]').filter({ hasText: 'Bottle planter' }),
+  ).toContainText('Bottle planter')
+  await expect(
+    page.locator('.lib li[data-ready=false]').filter({ hasText: '3-tier hanging planter' }),
+  ).toHaveCount(1)
+  await page.locator('.lib').getByText('Bottle planter', { exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('Need 1 · Have 1')
+  await page.keyboard.press('Escape')
+  await page.getByLabel('Only what I can make').check()
   await expect(page.locator('.lib')).not.toContainText('3-tier hanging planter')
   await page.getByLabel('Only what I can make').uncheck()
   await expect(page.locator('.lib')).toContainText('3-tier hanging planter')
@@ -604,4 +616,26 @@ test('members can read the next step in the landing dialog', async ({ page }) =>
   await page.getByText('Next step').click()
   await expect(page.getByRole('dialog')).toContainText('Cut a window')
   await expect(page.locator('.guideGate')).toHaveCount(0)
+})
+
+test('illustrated preferences rerank projects and reset on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await account(page)
+  await page.goto('/#discover')
+  const tools = page.getByRole('group', { name: 'Available tools' })
+  const cloth = tools.getByRole('button', { name: 'Cloth' })
+  await cloth.click()
+  await tools.getByRole('button', { name: 'Paintbrush' }).click()
+  await expect(cloth).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.idea h2').first()).toHaveText('Pencil holder')
+  await page.getByRole('button', { name: 'Garden' }).click()
+  await expect(page.locator('.idea h2').first()).toHaveText('Hanging planter')
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect(cloth).toHaveAttribute('aria-pressed', 'false')
+  await page.goto('/#workshop')
+  await page.getByRole('button', { name: /Saved guides/ }).click()
+  await expect(page.locator('.projectShelf')).toContainText('heart')
+  await page.getByRole('button', { name: /Completed/ }).click()
+  await expect(page.locator('.projectShelf')).toContainText('No completed projects')
+  await expect(page.locator('.lib li[data-ready=true]')).toHaveCount(0)
 })

@@ -23,7 +23,7 @@ import { useStore } from '@/lib/store'
 import { ids } from '@/lib/catalog'
 import { Home } from '@/components/home'
 import { Logo, Feedback } from '@/components/ui'
-import { Auth, Overview, Settings, Projects, SignOut } from '@/components/account'
+import { Auth, Overview, Settings, SignOut } from '@/components/account'
 import { Discover, Inventory, Scanner } from '@/components/materials'
 import { Workshop } from '@/components/workshop'
 import { Gallery } from '@/components/gallery'
@@ -265,7 +265,7 @@ export default function Page() {
           ) : page === 'settings' ? (
             <Settings s={s} />
           ) : page === 'projects' ? (
-            <Projects s={s} />
+            <Gallery key="projects" s={s} completed />
           ) : page === 'impact' ? (
             <Impact s={s} />
           ) : (
