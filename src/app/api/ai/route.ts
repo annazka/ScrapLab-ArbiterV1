@@ -49,7 +49,7 @@ export async function POST(req: Request) {
       { text: instructions[q.task] + ' Data: ' + JSON.stringify({ input: q, context }) },
     ]
     if (image) parts.push({ inlineData: { mimeType: 'image/jpeg', data: image.split(',')[1] } })
-    const model = encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-2.5-flash')
+    const model = encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite')
     const schema = z.toJSONSchema(responses[q.task], { target: 'draft-7' })
     delete schema.$schema
     const response = await fetch(

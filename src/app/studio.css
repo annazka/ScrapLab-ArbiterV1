@@ -1325,6 +1325,32 @@ progress::-moz-progress-bar {
 .guide small {
   display: block;
 }
+.guide .guideSteps {
+  counter-reset: guide;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.guide .guideSteps li {
+  counter-increment: guide;
+  align-items: flex-start;
+  gap: 0.6em;
+  margin: 0.5em 0;
+  line-height: 1.33;
+}
+.guide .guideSteps li::before {
+  content: counter(guide);
+  flex: none;
+  width: 1.55em;
+  height: 1.55em;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sage);
+  color: var(--green);
+  font-size: 0.82em;
+  font-weight: 700;
+}
 .stepButtons {
   margin-top: auto;
   display: flex;

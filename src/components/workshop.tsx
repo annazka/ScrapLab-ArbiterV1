@@ -450,9 +450,15 @@ export function Workshop({
               </b>
               <progress value={Math.min(index + 1, total)} max={total} />
               <h2>{last ? 'How to use it' : info.title}</h2>
-              {info.how.map((t, i) => (
-                <p key={i}>{t}</p>
-              ))}
+              {info.how.length > 1 ? (
+                <ol className="guideSteps">
+                  {info.how.map((t, i) => (
+                    <li key={i}>{t}</li>
+                  ))}
+                </ol>
+              ) : (
+                info.how.map((t, i) => <p key={i}>{t}</p>)
+              )}
               {info.tips && (
                 <p className="note">
                   <Lightbulb />
