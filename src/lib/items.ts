@@ -344,7 +344,7 @@ export async function separate(
   const good = (p: Judged) =>
     p.kind !== 'Other' &&
     p.hand < 0.4 &&
-    p.area > cells * 0.012 &&
+    (p.area > cells * 0.012 || (p.area > cells * 0.01 && !atRim(p.mask, grid))) &&
     p.sure > (TRIM.includes(p.kind) ? 0.7 : 0.45)
   const sharp = solid.filter((p) => good(p) && p.score > 0.8)
   // benda bening yang digenggam: potongan rapinya hanya label atau satu bagian, potongan utuhnya kurang tegas
