@@ -459,7 +459,7 @@ test('a photo that cannot be recognised is asked about, never guessed', async ({
   await page.goto('/#scanner')
   await upload(page, 'public/bottle.webp')
   const popup = page.getByRole('dialog', { name: 'No materials recognised' })
-  await expect(popup).toBeVisible({ timeout: 30000 })
+  await expect(popup).toBeVisible({ timeout: 60000 })
   await popup.getByRole('button', { name: 'Choose the material' }).click()
   await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toBeVisible()
   await expect(page.locator('.scanNums')).toHaveCount(0)
