@@ -1724,3 +1724,34 @@ progress::-moz-progress-bar {
     aspect-ratio: auto;
   }
 }
+.recentBuilds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 18px;
+  margin: 18px 0 28px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.recentBuilds a {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  max-width: 420px;
+}
+.recentBuilds img,
+.recentBuilds .photo {
+  width: 96px;
+  height: 74px;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--sage);
+}
+.recentBuilds strong {
+  font-size: 1.1rem;
+}
+.recentBuilds p {
+  color: #456556;
+}
+.recentBuilds a:hover strong {
+  text-decoration: underline;
+}

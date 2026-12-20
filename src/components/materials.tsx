@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { ArrowRight, Minus, Check, Clock3, Pencil, Plus, Trash2, Weight, X } from 'lucide-react'
 import {
+  canAutoSave,
   alternatives,
   conditions,
   defaults,
@@ -250,6 +251,7 @@ const sample = [
 export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const kind = back && recipes[back].kind
   const [photos, setPhotos] = useState<string[]>([])
+  const [automatic, setAutomatic] = useState(true)
   const [pending, setPending] = useState('')
   const [items, set] = useState<Material[]>([])
   const [detections, detect] = useState<Record<string, Detection>>({})
@@ -284,7 +286,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   // foto yang isinya belum diketahui (AI mati, gagal, atau tidak menemukan apa-apa): tanya, jangan menebak
   const unknown = pending || s.busy ? undefined : photos.find((p) => !items.some((m) => m.photo === p))
   const currentPhoto = unknown || cur?.photo || photos.at(-1)
-  const example = !photos.length && !items.length
+  const example = !s.ai && !photos.length && !items.length
   const markers = example
     ? sample.map((point, i) => ({ point, i }))
     : items.map((m, i) => ({
@@ -305,7 +307,15 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     set((all) => [...all, ...made])
   }
 
-  /** Foto → Gemini mencari tiap benda → satu kartu material per benda, lengkap dengan perkiraan ukuran. */
+  async function saveBatch(batch: Material[]) {
+    await s.materials(batch)
+    go(
+      back && batch.some((x) => x.category === recipes[back].kind && usable(x))
+        ? 'workshop/' + back
+        : 'materials',
+    )
+  }
+
   async function scan(photo: string) {
     const answer = s.ai ? await s.ask({ task: 'scan' }, photo).catch(() => null) : null
     if (!answer) return guess(photo)
@@ -330,6 +340,17 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
       notes[n.id] = item
       return n
     })
+    if (automatic && !items.length && canAutoSave(made)) {
+      try {
+        await saveBatch(made)
+        return
+      } catch (error) {
+        detect((d) => ({ ...d, ...notes }))
+        add(made)
+        throw error
+      }
+    }
+    exclude((old) => [...old, ...made.filter((m) => m.condition === 'Unsafe').map((m) => m.id)])
     detect((d) => ({ ...d, ...notes }))
     add(made)
   }
@@ -390,7 +411,12 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   return (
     <>
       <Heading>Materials</Heading>
-      <p className="subtitle">Review your scan before adding items.</p>
+      <p className="subtitle">
+        {' '}
+        {s.ai
+          ? 'Take one photo of your materials. AI sorts them by type, counts them and estimates their weight and size.'
+          : 'Review your scan before adding items.'}
+      </p>
       <MaterialTabs s={s} scanning />
       <div className="scanLayout">
         <aside className="stack">
@@ -526,6 +552,17 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               </div>
             </section>
           )}
+          {s.ai && !items.length && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={automatic}
+                disabled={s.busy}
+                onChange={(e) => setAutomatic(e.target.checked)}
+              />{' '}
+              Save clean items automatically
+            </label>
+          )}
           <UploadPhoto
             s={s}
             src=""
@@ -557,16 +594,27 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
             void s.run(async () => {
               if (!included.length || included.some((m) => !m.name.trim()))
                 throw Error('Enter a name for each material.')
-              await s.materials(included)
-              go(
-                back && included.some((x) => x.category === recipes[back].kind && usable(x))
-                  ? 'workshop/' + back
-                  : 'materials',
-              )
+              await saveBatch(included)
             })
           }}
         >
-          {example ? (
+          {s.ai && !items.length ? (
+            <section className="stack" aria-live="polite">
+              <h2>
+                {s.busy
+                  ? 'Sorting materials…'
+                  : photos.length
+                    ? 'Try another photo'
+                    : 'Scan your materials'}
+              </h2>
+              <p>Spread items apart in good light. Include a ruler for a better size estimate.</p>
+              <p className="muted">
+                {automatic
+                  ? 'If any item needs review, you can check the entire scan before saving.'
+                  : 'Review each item before saving.'}
+              </p>
+            </section>
+          ) : example ? (
             <section>
               <h2>Example scan</h2>
               {examples.map((item, i) => (
@@ -660,7 +708,12 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               </section>
             )
           })}
-          <button className="link underline self-start" type="button" onClick={() => add([fresh(kind)])}>
+          <button
+            className="link underline self-start"
+            disabled={s.busy}
+            type="button"
+            onClick={() => add([fresh(kind)])}
+          >
             <Plus />
             {items.length ? 'Add missed item' : 'Add without a photo'}
           </button>
@@ -694,7 +747,11 @@ export function Inventory({ s }: { s: Store }) {
         <Cta href="scanner">Add materials</Cta>
       </div>
       <p className="intro">
-        Choose available items to use together when finding projects. Each build uses one primary item.
+        Check AI estimates here or{' '}
+        <a className="link" href="#workshop">
+          open Workshop
+        </a>{' '}
+        to see what you can make.
       </p>
       <MaterialTabs s={s} />
       {!stock.length ? (

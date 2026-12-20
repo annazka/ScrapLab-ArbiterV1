@@ -277,6 +277,8 @@ test('the single bottle guide resumes on this device and keeps the original guid
   await page.getByRole('navigation', { name: 'Workspace' }).getByText('Overview').click()
   await page.getByText('Resume tutorial').click()
   await expect(page.getByText('Step 3 of 6')).toBeVisible()
+  await page.goto('/#workshop')
+  await expect(page.locator('.recentBuilds')).toContainText('Resume · Step 3 of 6')
   await page.goto('/#workshop/pot_gantung_botol')
   await expect(page.getByRole('heading', { name: '3-tier hanging planter' })).toBeVisible()
 })
@@ -353,4 +355,73 @@ test('tying a knot is shown movement by movement with its own caption', async ({
   await expect(caption.locator('.blue')).toHaveText('blue')
   await expect(caption.locator('.orange')).toHaveText('orange')
   await expect(page.locator('.guide')).toContainText('Fold each end into a loop')
+})
+test('Workshop shows personal projects first and matches available quantities', async ({ page }) => {
+  await page.goto('/#scanner')
+  await page.getByText('Add without a photo').click()
+  await page.getByLabel('Material name').fill('PET bottle')
+  await page.getByLabel('Category').selectOption('Plastic bottle')
+  await page.getByLabel('Weight per item').fill('30')
+  await page.getByText('Save materials').click()
+  await page.getByText('open Workshop').click()
+  await expect(page.locator('h1')).toHaveText('My projects')
+  await expect(page.locator('.lib')).toContainText('Bottle planter')
+  await expect(page.locator('.lib')).not.toContainText('3-tier hanging planter')
+  await page.getByLabel('Only what I can make').uncheck()
+  await expect(page.locator('.lib')).toContainText('3-tier hanging planter')
+})
+
+test('Gemini saves a clean batch once and holds a mixed batch for review', async ({ page }) => {
+  const writes: unknown[][] = []
+  let uploads = 0
+  await page.route('**/api/config', (r) =>
+    r.fulfill({ json: { url: 'https://example.supabase.co', key: 'sb_publishable_test', ai: true } }),
+  )
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'sb-example-auth-token',
+      JSON.stringify({
+        access_token: 'test',
+        refresh_token: 'test',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: '12345678-0000-0000-0000-000000000001' },
+      }),
+    ),
+  )
+  await page.route('https://example.supabase.co/**', (r) => {
+    const req = r.request()
+    if (req.method() === 'POST' && req.url().includes('/rest/v1/materials'))
+      writes.push(req.postDataJSON())
+    if (req.method() === 'POST' && req.url().includes('/storage/v1/object/scrap-photos')) uploads++
+    return r.fulfill({ json: req.url().includes('/storage/') ? { signedURL: '/test' } : [] })
+  })
+  const item = {
+    name: 'Bottle',
+    condition: 'Clean',
+    reusable: true,
+    weight: 30,
+    quantity: 1,
+    category: 'Plastic bottle',
+    size: { length: 6, width: 6, height: 20, confidence: 'medium', basis: 'Label' },
+    hazards: 'None',
+    applications: 'Planter',
+  }
+  await page.route('**/api/ai', (r) =>
+    r.fulfill({
+      json: { items: [item, { ...item, name: 'Can', category: 'Tin can', reusable: !writes.length }] },
+    }),
+  )
+  async function scan() {
+    await page.goto('/#scanner')
+    await expect(page.getByText('Save clean items automatically')).toBeVisible()
+    await page.locator('input[type=file]').first().setInputFiles('public/studio/sample.webp')
+  }
+  await scan()
+  await page.waitForURL('**/#materials')
+  expect(writes[0]).toHaveLength(2)
+  expect(uploads).toBe(1)
+  await scan()
+  await expect(page.getByText(/Do not reuse/)).toBeVisible()
+  await expect(page.getByLabel('Include Can')).not.toBeChecked()
+  expect(writes).toHaveLength(1)
 })

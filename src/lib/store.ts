@@ -267,6 +267,10 @@ export function useStore() {
       await save({ ...data, name }, (c) => read(c.from('profiles').upsert({ id: owner, name })))
     },
     async materials(items: Material[]) {
+      const uploads = new Map<string, Promise<string>>()
+      for (const item of items) {
+        if (!uploads.has(item.photo)) uploads.set(item.photo, photo(item.photo))
+      }
       const records = await Promise.all(
         items.map(async (item) => ({
           id: item.id,
@@ -277,7 +281,7 @@ export function useStore() {
           dimensions: item.dimensions,
           available: item.available,
           condition: item.condition,
-          photo: await photo(item.photo),
+          photo: await uploads.get(item.photo)!,
         })),
       )
       await save(
