@@ -128,6 +128,7 @@ export const SIMPUL_INFO = {
   gantungan: [
     CROSS,
     LOCK,
-    'Take a long end over the top, tuck it under the rope at the back, wrap it round itself twice and pull.',
+    'Take a long end over the top and tuck it under the rope at the back.',
+    'Wrap that end around both ropes twice, push it up through the two wraps and pull tight.',
   ],
 }

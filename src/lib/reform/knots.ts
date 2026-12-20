@@ -112,7 +112,7 @@ export function createStrand(r: number) {
 }
 
 /** Tali dilipat dua mengikuti garis c sampai jarak p: jalur pergi, ujung lingkaran, lalu jalur pulang. */
-function fold(c: P[], s: number[], p: number, ear: number, width: number, base: number, until: number) {
+function fold(c: P[], s: number[], p: number, ear: number, width: number, until: number) {
   const N = 110
   const z = v(0, 0, 1)
   const total = s[s.length - 1]
@@ -126,9 +126,7 @@ function fold(c: P[], s: number[], p: number, ear: number, width: number, base: 
     const left = Math.max(0, p - d)
     const open = left < ear ? Math.sin(Math.PI * (left / ear) ** 0.7) : 0
     const w = 0.21 * Math.min(1, Math.sqrt(left / 0.3)) + width * open
-    // di pangkal, jalur pergi menempel pada tali aslinya dan jalur pulang di sebelahnya
-    const shift = base * 0.21 * (1 - THREE.MathUtils.smoothstep(d, 0, 1.8))
-    return q.addScaledVector(n, k * w - shift)
+    return q.addScaledVector(n, k * w)
   }
   const go = Array.from({ length: N }, (_, i) => side((p * i) / (N - 1), 1))
   const back = Array.from({ length: N }, (_, i) => side(p - ((p - until) * (i + 1)) / N, -1))
@@ -255,7 +253,7 @@ export function tiePath(q: TieState, shape: TieShape, m: 1 | -1) {
   const N = bow ? 109 : 149
   let show: number
   if (bow) {
-    const f = fold(line, ls, reach, ear, 0.75 * q.open * Math.min(1, folded * 1.5), 0, 0.5)
+    const f = fold(line, ls, reach, ear, 0.75 * q.open * Math.min(1, folded * 1.5), 0.5)
     const from = f.back[f.back.length - 1]
     const tip = v(m * 0.55, y1 - shape.tail, z1 + 0.35)
     path.push(
@@ -282,19 +280,18 @@ export function tiePath(q: TieState, shape: TieShape, m: 1 | -1) {
   return { path, show }
 }
 
-/** Simpul di ujung tali: dilipat dua jadi lingkaran gantung (`double`), atau simpul tunggal penahan. */
-export const loopState = () => ({ rise: 0, fold: 0, bend: 0, go: 0, open: 1, tight: 0 })
-export type LoopState = ReturnType<typeof loopState>
+/** Simpul tunggal penahan di ujung tali. */
+export const stopState = () => ({ rise: 0, bend: 0, go: 0, tight: 0 })
+export type StopState = ReturnType<typeof stopState>
 /** Nilai `go` saat ujungnya baru saja menyilang di depan. */
-export const LOOP_CROSS = 0.42
-export function loopPath(q: LoopState, double: boolean) {
+export const STOP_CROSS = 0.42
+export function stopPath(q: StopState) {
   const t = ease(q.tight)
-  const sc = mix(double ? 0.74 : 0.6, double ? 0.3 : 0.2, t),
-    za = mix(0.75, double ? 0.4 : 0.22, t)
+  const sc = mix(0.6, 0.2, t),
+    za = mix(0.75, 0.22, t)
   const y = 2.3 * sc + 0.1
-  const ear = double ? 4.6 : mix(1.6, 1.1, t)
-  // lingkaran gantung: lipatannya dipegang bersama 1,6 cm tali di bawah simpul
-  const base = double ? 1.6 : 0.2
+  const ear = mix(1.6, 1.1, t)
+  const base = 0.2
   const pts = [v(0, -base, 0), v(0, 0.1 - base * 0.5, 0)]
   const c = 0.35
   // saat kencang, simpulnya duduk di tengah tali
@@ -312,7 +309,7 @@ export function loopPath(q: LoopState, double: boolean) {
   }
   const top = y + 2.4 * sc
   pts.push(v(0, top, za * 0.4), v(0, top + ear * 0.5, 0), v(0, top + ear, 0))
-  const line = resample(new THREE.CatmullRomCurve3(pts, false, 'centripetal').getPoints(320), 240)
+  const line = resample(smooth(pts), 240)
   const len = lengths(line)
   const total = len[len.length - 1]
   const b = ease(q.bend)
@@ -322,33 +319,114 @@ export function loopPath(q: LoopState, double: boolean) {
       p.z += Math.sin(Math.PI * b) * 1.1 * Math.min(1, len[i] / 5)
     })
   const ls = lengths(line)
-  const rest = double ? base + ear : 2.2
-  const reach = mix(mix(base, rest, q.rise), total, q.go) * (ls[ls.length - 1] / total)
-  if (!double) return { path: resample(line, 200, reach), show: 199 }
-  const f = fold(line, ls, reach, ear, 0.95 * q.open * Math.min(1, q.fold * 1.5), 1, 0)
-  return { path: [...f.go, ...f.back], show: f.go.length - 1 + q.fold * f.back.length }
+  const reach = mix(mix(base, 2.2, q.rise), total, q.go) * (ls[ls.length - 1] / total)
+  return { path: resample(line, 200, reach), show: 199 }
 }
 
-/** Ujung panjang masuk ke bawah lilitan di belakang, lalu melilit dirinya sendiri dua kali. */
-export function hitchPath(tight: number): P[] {
+const smooth = (pts: P[], n = 360) => new THREE.CatmullRomCurve3(pts, false, 'centripetal').getPoints(n)
+
+/**
+ * Simpul jerat dari satu utas: ujungnya turun di samping talinya sendiri, melilit keduanya dua kali,
+ * lalu masuk ke dalam lilitan. `stand` = tali sebelum simpul, sampai tepat di sisi lilitan yang jauh.
+ * Lilitan mulai di tinggi y0 dan bergerak ke arah `dir`; cz = jarak porosnya ke depan.
+ */
+function noose(tight: number, y0: number, dir: 1 | -1, cz: number) {
   const t = ease(tight)
-  const r = mix(0.95, 0.41, t),
-    y0 = mix(1.3, 0.75, t),
-    rise = mix(1.5, 0.95, t),
-    z = mix(0.75, 0.45, t)
-  const pts = [
-    v(0, 3.4, z * 0.8),
-    v(0, 2.2, z),
-    v(0, 1, z),
-    v(0, 0.3, 0.12),
-    v(0.02, -0.25, 0.02),
-    v(0.25, mix(-0.9, -0.5, t), 0.4),
-    v(r * 0.9, 0.1, z + r * 0.5),
+  const R = mix(1.2, 0.62, t),
+    H = NOOSE_TURNS * mix(0.8, 0.42, t),
+    s = mix(0.36, 0.22, t)
+  const at = (x: number, d: number, z: number) => v(x, y0 + dir * d, cz + z)
+  const coil = [
+    // berbalik di ujung bawah lilitan
+    at(-s - 0.04, -mix(0.55, 0.3, t), -0.16),
+    at(-mix(0.85, 0.45, t), -mix(0.72, 0.42, t), -0.3),
   ]
-  for (let i = 0; i <= 24; i++) {
-    const g = (i / 24) * Math.PI * 4
-    pts.push(v(Math.cos(g) * r, y0 + (i / 24) * rise, z + Math.sin(g) * r))
+  const N = 48
+  for (let i = 0; i <= N; i++) {
+    const g = Math.PI * 1.08 - (i / N) * (NOOSE_TURNS * Math.PI * 2 + Math.PI * 0.08)
+    coil.push(at(Math.cos(g) * R, (i / N) * H, Math.sin(g) * R))
   }
-  pts.push(v(r + 0.35, y0 + rise - 0.2, z - 0.1), v(r + 0.6, y0 + rise - mix(0.4, 1.1, t), z))
-  return new THREE.CatmullRomCurve3(pts, false, 'centripetal').getPoints(180)
+  const tuck = [
+    at(R * 0.45, H + mix(0.4, 0.2, t), R * 0.72),
+    at(0.2, H + mix(0.6, 0.34, t), mix(0.42, 0.32, t)),
+    at(0.02, H * 0.75, mix(0.34, 0.25, t)),
+    at(0.02, 0, mix(0.34, 0.25, t)),
+    at(0, -mix(0.9, 0.7, t), 0.42),
+    at(-0.12, -mix(1.7, 1.3, t), 0.75),
+  ]
+  return { H, s, back: -0.14, coil, tuck, at }
+}
+const NOOSE_TURNS = 2.25
+
+/** Angka gerakan jerat: bend = melengkung lalu turun di samping tali, wrap = melilit, tuck = masuk lilitan. */
+export const nooseState = () => ({ bend: 0, wrap: 0, tuck: 0, tight: 0 })
+export type NooseState = ReturnType<typeof nooseState>
+
+/** Gabungkan bagian-bagian jalur jadi satu kurva mulus dan hitung sampai mana ujungnya sudah berjalan. */
+function walk(stand: P[], k: ReturnType<typeof noose>, q: NooseState) {
+  const ctrl = [...stand, ...k.coil, ...k.tuck]
+  const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal')
+  const path = curve.getPoints((ctrl.length - 1) * 6)
+  const a = stand.length * 6,
+    b = a + (k.coil.length - 1) * 6,
+    c = path.length - 1
+  // bagian tali lebih renggang daripada lilitan: jalankan menurut jarak, bukan menurut nomor titik
+  const s = lengths(path)
+  const d = q.tuck > 0 ? mix(s[b], s[c], q.tuck) : q.wrap > 0 ? mix(s[a], s[b], q.wrap) : s[a] * q.bend
+  let i = 0
+  while (i < c - 1 && s[i + 1] < d) i++
+  return { path, show: Math.max(0.02, i + (d - s[i]) / (s[i + 1] - s[i] || 1)) }
+}
+
+/** Lingkaran gantung di ujung tali: talinya naik, melengkung, lalu diikat ke dirinya sendiri. */
+export function loopPath(q: NooseState) {
+  const y0 = mix(1.6, 1.1, ease(q.tight))
+  const k = noose(q.tight, y0, 1, 0)
+  const top = y0 + k.H
+  const { s, back } = k
+  return walk(
+    [
+      v(0, 0, 0),
+      v(0, 0.3, 0),
+      v(s, y0 - 0.1, back),
+      v(s, y0 + k.H * 0.5, back),
+      v(s, top + 0.2, back),
+      v(1.25, top + 1.9, 0),
+      v(0.95, top + 3.3, 0),
+      v(0, top + 3.9, 0),
+      v(-0.95, top + 3.3, 0),
+      v(-1.25, top + 1.9, 0),
+      v(-s, top + 0.2, back),
+      v(-s, y0 + k.H * 0.5, back),
+      v(-s, y0, back),
+    ],
+    k,
+    q,
+  )
+}
+
+/** Tali gantungan di belakang: masuk ke bawah lilitan, naik lagi, lalu diikat ke dirinya sendiri. */
+export function hitchPath(q: NooseState, from: P[]) {
+  const z = 0.75
+  const y1 = mix(3.5, 2.3, ease(q.tight))
+  const k = noose(q.tight, y1, -1, z)
+  const low = y1 - k.H
+  const { s, back } = k
+  return walk(
+    [
+      ...from,
+      v(s, y1 + 0.4, z + back),
+      v(s, y1 - k.H * 0.5, z + back),
+      v(s, low - 0.1, z + back),
+      v(0.12, 0.35, 0.16),
+      v(0.02, -0.25, 0.02),
+      v(-0.16, mix(-0.75, -0.5, ease(q.tight)), 0.36),
+      v(-s - 0.1, 0.1, z * 0.9),
+      v(-s, low - 0.1, z + back),
+      v(-s, y1 - k.H * 0.5, z + back),
+      v(-s, y1, z + back),
+    ],
+    k,
+    q,
+  )
 }

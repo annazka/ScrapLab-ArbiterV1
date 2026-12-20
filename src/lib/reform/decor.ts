@@ -97,7 +97,9 @@ export function withDecor(r: Recipe): Recipe {
     params,
     tunggu: 900,
   }
-  const at = r.steps.findIndex((s) => LATER.includes(s.aksi))
+  let at = r.steps.findIndex((s) => LATER.includes(s.aksi))
+  // garis lem untuk menahan lilitan tali dibuat sesudah menghias, tepat sebelum talinya dililit
+  if (at > 0 && r.steps[at].aksi === 'ikat' && r.steps[at - 1].aksi === 'lem' && !r.steps[at - 1].pasang) at--
   const steps = r.steps.slice()
   steps.splice(at < 0 ? steps.length : at, 0, step)
   return { ...r, steps, alat: r.alat.includes('kuas') ? r.alat : [...r.alat, 'kuas'] }

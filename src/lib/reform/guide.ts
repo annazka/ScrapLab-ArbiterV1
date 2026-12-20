@@ -311,6 +311,7 @@ function placeLine(r: Recipe, s: Step): string | null {
   const bagian = (s.pasang.bagian ?? s.target).filter((id) => !ke.includes(id))
   const whatTxt = group(r, bagian).replace(/^all /, 'the ')
   const keTxt = group(r, ke).replace(/^all /, 'the ')
+  if (s.pasang.posisi === 'rapat' && (s.params as any).jarak) return `Set out ${whatTxt} with a gap between them.`
   return s.pasang.posisi === 'rapat'
     ? `Push ${whatTxt} together so they touch, side by side.`
     : `Place ${whatTxt} ${POSISI[s.pasang.posisi]} ${keTxt}.`
@@ -362,8 +363,8 @@ function tieSteps(r: Recipe, s: Step): string[] {
       )
       SIMPUL_INFO[t.simpul].forEach((line) => knots.add(line))
     } else {
-      out.push(`Fold the last ${t.sisaTali ?? 15} cm of the rope back to make a loop.`)
-      knots.add('Cross the loop over the rope, take it behind, push it out through the hole and pull tight.')
+      out.push(`Bend the last ${t.sisaTali ?? 15} cm of the rope over and down to make a loop.`)
+      knots.add('Wrap the end around both ropes twice, push it down through the two wraps and pull tight.')
     }
   }
   out.push(...knots)
@@ -547,6 +548,9 @@ export function howTo(r: Recipe, s: Step): string[] {
         'Wrap a little tape round the rope end so it is stiff and slides through easily.',
         `Thread the rope through ${p.lewat}.`,
         'Pull it through until everything hangs level and the rope lengths on each side match.',
+        ...(!p.sumbu && s.target.length === 2
+          ? ['Tie a knot in each rope end on the inside, then pull it back against the hole so it cannot slip out.']
+          : []),
       ]
     case 'gabung':
       return [

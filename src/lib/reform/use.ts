@@ -520,6 +520,7 @@ export const USE: Record<string, Use> = {
       'Put one tin at each end of a row of books on a shelf.',
       'Push them in until the books stand up straight.',
     ],
+    prop: 'buku',
   },
   pot_gantung_toples: {
     teks: [
