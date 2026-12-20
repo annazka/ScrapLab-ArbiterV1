@@ -6,29 +6,25 @@ export const UNIQUE_RECIPES: Recipe[] = [
   {
     id: 'hotel_serangga',
     nama: 'Bug hotel',
-    deskripsi: 'A biscuit tin packed with paper rolls, hung in the garden as a shelter for bees and ladybirds.',
+    deskripsi:
+      'A biscuit tin packed with paper rolls, hung in the garden as a shelter for bees and ladybirds.',
     kesulitan: 2,
     menit: 35,
     parts: [
       { id: 'kaleng', bahan: 'kaleng', ukuran: 'biskuit' },
-      ...[1, 2, 3].map((i) => ({ id: 'tabung_' + i, bahan: 'tabung_kertas' as const, ukuran: 'tisu' })),
+      ...[1, 2, 3, 4, 5, 6, 7].map((i) => ({
+        id: 'tabung_' + i,
+        bahan: 'tabung_kertas' as const,
+        ukuran: 'tisu',
+      })),
       { id: 'tali', bahan: 'tali_rafia', ukuran: '1m' },
     ],
-    alat: ['paku_palu', 'lem_tembak', 'kuas'],
+    alat: ['lem_tembak', 'kuas'],
     sumber: 'tim',
     terverifikasi: true,
     steps: [
       {
         id: 's1',
-        judul: 'Punch the hanging holes',
-        aksi: 'lubangi',
-        alat: ['paku_palu'],
-        target: ['kaleng'],
-        params: { jumlah: 2, diameter: 0.4, anchor: 'dekat_bibir' },
-        peringatan: 'Use a nail and hammer over a block of wood, with an adult present.',
-      },
-      {
-        id: 's2',
         judul: 'Paint the tin',
         aksi: 'cat',
         target: ['kaleng'],
@@ -37,14 +33,23 @@ export const UNIQUE_RECIPES: Recipe[] = [
         tips: 'Bee stripes are a nice touch, but any outdoor paint works.',
       },
       {
-        id: 's3',
+        id: 's2',
         judul: 'Glue in the paper rolls',
         aksi: 'lem',
         alat: ['lem_tembak'],
-        target: ['tabung_1', 'tabung_2', 'tabung_3', 'kaleng'],
+        target: [...[1, 2, 3, 4, 5, 6, 7].map((i) => 'tabung_' + i), 'kaleng'],
         params: {},
-        lem: [1, 2, 3].map((i) => ({ on: 'tabung_' + i, anchor: 'alas', bentuk: 'titik' as const, jumlahTitik: 2 })),
-        pasang: { bagian: ['tabung_1', 'tabung_2', 'tabung_3'], ke: 'kaleng', posisi: 'dalam' },
+        lem: [1, 2, 3, 4, 5, 6, 7].map((i) => ({
+          on: 'tabung_' + i,
+          anchor: 'alas',
+          bentuk: 'titik' as const,
+          jumlahTitik: 2,
+        })),
+        pasang: {
+          bagian: [1, 2, 3, 4, 5, 6, 7].map((i) => 'tabung_' + i),
+          ke: 'kaleng',
+          posisi: 'dalam',
+        },
         tunggu: 30,
         cara: [
           'Trim the rolls so they are a little shorter than the tin is deep.',
@@ -53,14 +58,21 @@ export const UNIQUE_RECIPES: Recipe[] = [
         ],
       },
       {
-        id: 's4',
-        judul: 'Add the hanging rope',
+        id: 's3',
+        judul: 'Tie a rope around each end',
         aksi: 'ulir',
         target: ['tali', 'kaleng'],
-        params: { lewat: 'the 2 holes near the rim' },
+        params: { gaya: 'barel', lewat: 'under the tin' },
+        cara: [
+          'Cut the rope in two and lay the tin on its side, rolls facing you.',
+          'Wrap one rope around the back of the tin and one around the front.',
+          'Tie each one on top with a square knot and leave one long end.',
+          'Take both long ends up to the same point.',
+        ],
+        tips: 'A dot of hot glue under each rope stops it sliding off.',
       },
       {
-        id: 's5',
+        id: 's4',
         judul: 'Tie the loop',
         aksi: 'ikat',
         target: ['tali'],
@@ -128,7 +140,8 @@ export const UNIQUE_RECIPES: Recipe[] = [
   {
     id: 'drum_kaleng',
     nama: 'Tin drum',
-    deskripsi: 'A biscuit tin with a shoulder strap, painted like a marching drum. Play it with two pencils.',
+    deskripsi:
+      'A biscuit tin with a shoulder strap, painted like a marching drum. Play it with two pencils.',
     kesulitan: 1,
     menit: 20,
     parts: [
@@ -158,23 +171,15 @@ export const UNIQUE_RECIPES: Recipe[] = [
         aksi: 'lubangi',
         alat: ['paku_palu'],
         target: ['kaleng'],
-        params: { jumlah: 2, diameter: 0.4, anchor: 'dekat_bibir' },
+        params: { jumlah: 2, diameter: 0.4, anchor: 'dekat_bibir', arah: 0 },
         peringatan: 'Use a nail and hammer over a block of wood, with an adult present.',
       },
       {
         id: 's3',
-        judul: 'Thread the strap',
+        judul: 'Tie on the shoulder strap',
         aksi: 'ulir',
         target: ['tali', 'kaleng'],
-        params: { lewat: 'the 2 strap holes on opposite sides' },
-      },
-      {
-        id: 's4',
-        judul: 'Knot the strap',
-        aksi: 'ikat',
-        target: ['tali', 'kaleng'],
-        params: {},
-        ikat: [{ on: ['tali', 'kaleng'], anchor: 'dekat_bibir', lilitan: 1, simpul: 'mati', sisaTali: 5 }],
+        params: { lewat: 'the 2 strap holes on opposite sides', turun: true },
         tips: 'Make the strap long enough to hang across your body at hip height.',
       },
     ],
@@ -182,11 +187,12 @@ export const UNIQUE_RECIPES: Recipe[] = [
   {
     id: 'tempat_minum_burung',
     nama: 'Hanging bird bath',
-    deskripsi: 'A shallow biscuit tin hung from three ropes, so birds can drink and bathe out of reach of cats.',
+    deskripsi:
+      'A wide, shallow tin hung from three ropes, so birds can drink and bathe out of reach of cats.',
     kesulitan: 2,
     menit: 30,
     parts: [
-      { id: 'kaleng', bahan: 'kaleng', ukuran: 'biskuit' },
+      { id: 'kaleng', bahan: 'kaleng', ukuran: 'dangkal' },
       { id: 'tali', bahan: 'tali_rafia', ukuran: '3m' },
     ],
     alat: ['paku_palu', 'kuas'],
@@ -243,11 +249,16 @@ export const UNIQUE_RECIPES: Recipe[] = [
   {
     id: 'lempar_cincin_botol',
     nama: 'Bottle ring toss',
-    deskripsi: 'Five sand-weighted bottles and cardboard rings. Throw the rings over the necks to score.',
+    deskripsi:
+      'Five sand-weighted bottles and cardboard rings. Throw the rings over the necks to score.',
     kesulitan: 1,
     menit: 30,
     parts: [
-      ...[1, 2, 3, 4, 5].map((i) => ({ id: 'botol_' + i, bahan: 'botol_plastik' as const, ukuran: '600ml' })),
+      ...[1, 2, 3, 4, 5].map((i) => ({
+        id: 'botol_' + i,
+        bahan: 'botol_plastik' as const,
+        ukuran: '600ml',
+      })),
       { id: 'cincin_1', bahan: 'lembar_kardus', ukuran: 'a4' },
       { id: 'cincin_2', bahan: 'lembar_kardus', ukuran: 'a4' },
       { id: 'cincin_3', bahan: 'lembar_kardus', ukuran: 'a4' },
@@ -297,7 +308,16 @@ export const UNIQUE_RECIPES: Recipe[] = [
         id: 's5',
         judul: 'Set up the game',
         aksi: 'gabung',
-        target: ['botol_1', 'botol_2', 'botol_3', 'botol_4', 'botol_5', 'cincin_1', 'cincin_2', 'cincin_3'],
+        target: [
+          'botol_1',
+          'botol_2',
+          'botol_3',
+          'botol_4',
+          'botol_5',
+          'cincin_1',
+          'cincin_2',
+          'cincin_3',
+        ],
         params: { jarak: 9, susun: 'silang' },
         pasang: { posisi: 'rapat' },
         cara: [
@@ -344,14 +364,17 @@ export const UNIQUE_RECIPES: Recipe[] = [
         target: ['kaleng_1', 'kaleng_2'],
         params: { jarak: 14 },
         pasang: { posisi: 'rapat' },
-        cara: ['Put one tin at each end of a row of books and push them in until the books stand up straight.'],
+        cara: [
+          'Put one tin at each end of a row of books and push them in until the books stand up straight.',
+        ],
       },
     ],
   },
   {
     id: 'pot_gantung_toples',
     nama: 'Rope-collar jar planter',
-    deskripsi: 'A glass jar with a layer of stones and a twine collar, for a trailing plant on a windowsill.',
+    deskripsi:
+      'A glass jar with a layer of stones and a twine collar, for a trailing plant on a windowsill.',
     kesulitan: 2,
     menit: 25,
     parts: [
@@ -457,7 +480,8 @@ export const UNIQUE_RECIPES: Recipe[] = [
   {
     id: 'rak_dinding_kaleng',
     nama: 'Triple tin caddy',
-    deskripsi: 'Three biscuit tins glued side by side into one wide caddy for craft supplies, snacks or small plants.',
+    deskripsi:
+      'Three biscuit tins glued side by side into one wide caddy for craft supplies, snacks or small plants.',
     kesulitan: 2,
     menit: 30,
     parts: [
@@ -512,7 +536,8 @@ export const UNIQUE_RECIPES: Recipe[] = [
   {
     id: 'baki_surat_kardus',
     nama: 'Stacking letter tray',
-    deskripsi: 'Two shoe boxes stacked: a front slot for letters below, an open sloped tray for papers on top.',
+    deskripsi:
+      'Two shoe boxes stacked: a front slot for letters below, an open sloped tray for papers on top.',
     kesulitan: 2,
     menit: 40,
     parts: [

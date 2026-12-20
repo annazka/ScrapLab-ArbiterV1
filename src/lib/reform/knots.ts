@@ -285,6 +285,8 @@ export const stopState = () => ({ rise: 0, bend: 0, go: 0, tight: 0 })
 export type StopState = ReturnType<typeof stopState>
 /** Nilai `go` saat ujungnya baru saja menyilang di depan. */
 export const STOP_CROSS = 0.42
+/** Panjang simpul penahan yang sudah kencang, dari pangkal sampai ujungnya. */
+export const STOP_LENGTH = 2.1
 export function stopPath(q: StopState) {
   const t = ease(q.tight)
   const sc = mix(0.6, 0.2, t),
@@ -329,8 +331,9 @@ const smooth = (pts: P[], n = 360) => new THREE.CatmullRomCurve3(pts, false, 'ce
  * Simpul jerat dari satu utas: ujungnya turun di samping talinya sendiri, melilit keduanya dua kali,
  * lalu masuk ke dalam lilitan. `stand` = tali sebelum simpul, sampai tepat di sisi lilitan yang jauh.
  * Lilitan mulai di tinggi y0 dan bergerak ke arah `dir`; cz = jarak porosnya ke depan.
+ * w = lebar tambahan kalau yang dililit beberapa tali berjajar.
  */
-function noose(tight: number, y0: number, dir: 1 | -1, cz: number) {
+function noose(tight: number, y0: number, dir: 1 | -1, cz: number, w = 0) {
   const t = ease(tight)
   const R = mix(1.2, 0.62, t),
     H = NOOSE_TURNS * mix(0.8, 0.42, t),
@@ -338,13 +341,13 @@ function noose(tight: number, y0: number, dir: 1 | -1, cz: number) {
   const at = (x: number, d: number, z: number) => v(x, y0 + dir * d, cz + z)
   const coil = [
     // berbalik di ujung bawah lilitan
-    at(-s - 0.04, -mix(0.55, 0.3, t), -0.16),
-    at(-mix(0.85, 0.45, t), -mix(0.72, 0.42, t), -0.3),
+    at(-s - 0.04 - w, -mix(0.55, 0.3, t), -0.16),
+    at(-mix(0.85, 0.45, t) - w, -mix(0.72, 0.42, t), -0.3),
   ]
   const N = 48
   for (let i = 0; i <= N; i++) {
     const g = Math.PI * 1.08 - (i / N) * (NOOSE_TURNS * Math.PI * 2 + Math.PI * 0.08)
-    coil.push(at(Math.cos(g) * R, (i / N) * H, Math.sin(g) * R))
+    coil.push(at(Math.cos(g) * (R + w), (i / N) * H, Math.sin(g) * (R + w * 0.2)))
   }
   const tuck = [
     at(R * 0.45, H + mix(0.4, 0.2, t), R * 0.72),
@@ -404,6 +407,48 @@ export function loopPath(q: NooseState) {
     q,
   )
 }
+
+/**
+ * Lingkaran gantung dari `n` tali sekaligus: semua ujungnya dijajarkan, dilipat bersama jadi lingkaran,
+ * lalu tali terluar (nomor n - 1) melilit semuanya dua kali. `r` = nomor tali, dari kiri ke kanan.
+ */
+export function bundlePath(q: NooseState, n: number, r: number) {
+  const t = ease(q.tight)
+  const y0 = mix(1.9, 1.5, t)
+  const g = mix(0.4, 0.32, t)
+  const k = noose(q.tight, y0, 1, 0, g * (n - 1))
+  const top = y0 + k.H
+  const x = k.s + g * r,
+    z = k.back + (r % 2 ? 0.14 : -0.12),
+    out = 0.43 * r
+  const start = bundleEnd(n, r)
+  const stand = [
+    start,
+    start.clone().add(v(0, 0.3, 0)),
+    v(x, y0 - 0.1, z),
+    v(x, y0 + k.H * 0.5, z),
+    v(x, top + 0.2, z),
+    v(1.25 + out, top + 1.9, 0),
+    v(0.95 + out * 0.75, top + 3.3 + out * 0.5, 0),
+    v(0, top + 3.9 + out, 0),
+    v(-0.95 - out * 0.75, top + 3.3 + out * 0.5, 0),
+    v(-1.25 - out, top + 1.9, 0),
+    v(-x, top + 0.2, z),
+    v(-x, y0 + k.H * 0.5, z),
+    v(-x, y0, z),
+  ]
+  if (r === n - 1) return walk(stand, k, q)
+  // tali lain hanya ikut dilipat; ujungnya tersisa sedikit di bawah lilitan
+  stand.push(v(-x - 0.05, y0 - 0.6, z), v(-x - 0.3, y0 - 1.2 - 0.25 * r, 0.1))
+  const path = new THREE.CatmullRomCurve3(stand, false, 'centripetal').getPoints(150)
+  const s = lengths(path)
+  const d = s[150] * q.bend
+  let i = 0
+  while (i < 149 && s[i + 1] < d) i++
+  return { path, show: Math.max(0.02, i + (d - s[i]) / (s[i + 1] - s[i] || 1)) }
+}
+/** Letak tali nomor `r` tepat di bawah simpul: berjajar, tidak menumpuk di satu titik. */
+export const bundleEnd = (n: number, r: number) => v((r - (n - 1) / 2) * 0.42, 0, 0)
 
 /** Tali gantungan di belakang: masuk ke bawah lilitan, naik lagi, lalu diikat ke dirinya sendiri. */
 export function hitchPath(q: NooseState, from: P[]) {

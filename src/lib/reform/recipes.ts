@@ -34,31 +34,28 @@ const BASE_RECIPES: Recipe[] = [
       },
       {
         id: 's2',
-        judul: 'Punch the rope holes',
+        judul: 'Punch two holes near the rim',
         aksi: 'lubangi',
         target: ['botol_A', 'botol_B', 'botol_C'],
-        params: { jumlah: 3, diameter: 0.5, anchor: 'badan_atas' },
+        params: { jumlah: 2, diameter: 0.5, anchor: 'badan_atas', arah: 0 },
         peringatan: 'Hot nail: hold it with pliers, never with your fingers.',
       },
       {
         id: 's3',
-        judul: 'Thread the rope',
-        aksi: 'ulir',
-        target: ['tali', 'botol_A', 'botol_B', 'botol_C'],
-        params: { lewat: 'the 3 holes in each bottle' },
+        judul: 'Punch two holes in the base',
+        aksi: 'lubangi',
+        target: ['botol_A', 'botol_B', 'botol_C'],
+        params: { jumlah: 2, diameter: 0.5, anchor: 'dasar', tepi: 0.7 },
+        peringatan: 'Hot nail: hold it with pliers, never with your fingers.',
+        tips: 'Line them up with the two rim holes. They also let extra water drain out.',
       },
       {
         id: 's4',
-        judul: 'Tie each tier',
-        aksi: 'ikat',
-        target: ['tali'],
-        params: {},
-        ikat: [
-          { on: ['tali', 'botol_A'], anchor: 'dasar', lilitan: 1, simpul: 'mati' },
-          { on: ['tali', 'botol_B'], anchor: 'dasar', lilitan: 1, simpul: 'mati' },
-          { on: ['tali', 'botol_C'], anchor: 'dasar', lilitan: 1, simpul: 'mati' },
-        ],
-        tips: 'The knot under each bottle stops it from sliding down.',
+        judul: 'Thread and knot each pot',
+        aksi: 'ulir',
+        target: ['tali', 'botol_A', 'botol_B', 'botol_C'],
+        params: { lewat: 'the rim hole, down inside the pot and out through the base hole' },
+        tips: 'The knot under each pot carries its weight, so pull it very tight.',
       },
       {
         id: 's5',
@@ -198,7 +195,7 @@ const BASE_RECIPES: Recipe[] = [
   {
     id: 'pengganjal_pintu',
     nama: 'Door stopper',
-    deskripsi: 'A bottle filled with sand until heavy, with a rope handle.',
+    deskripsi: 'A bottle filled with sand until heavy, with a rope loop to carry it.',
     kesulitan: 1,
     menit: 15,
     parts: [
@@ -232,7 +229,7 @@ const BASE_RECIPES: Recipe[] = [
         aksi: 'ikat',
         target: ['tali', 'botol'],
         params: {},
-        ikat: [{ on: ['botol'], anchor: 'leher', lilitan: 3, simpul: 'gantungan' }],
+        ikat: [{ on: ['botol'], anchor: 'leher', lilitan: 3, simpul: 'gantungan', samping: true }],
       },
     ],
   },
@@ -447,7 +444,7 @@ const BASE_RECIPES: Recipe[] = [
         aksi: 'ikat',
         target: ['tali', 'toples'],
         params: {},
-        ikat: [{ on: ['toples'], anchor: 'badan', lilitan: 14, simpul: 'mati' }],
+        ikat: [{ on: ['toples'], anchor: 'badan', lilitan: 24, simpul: 'mati' }],
         tips: 'Push each turn tight against the last so no glass shows.',
       },
       {
@@ -926,4 +923,9 @@ const BASE_RECIPES: Recipe[] = [
   },
 ]
 
-export const RECIPES: Recipe[] = [...BASE_RECIPES, ...EXTRA_RECIPES, ...MORE_RECIPES, ...UNIQUE_RECIPES].map(withDecor)
+export const RECIPES: Recipe[] = [
+  ...BASE_RECIPES,
+  ...EXTRA_RECIPES,
+  ...MORE_RECIPES,
+  ...UNIQUE_RECIPES,
+].map(withDecor)

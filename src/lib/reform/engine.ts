@@ -2,11 +2,14 @@
 // Satuan 1 unit = 1 cm. Semua state digerakkan lewat satu timeline GSAP supaya bisa maju/mundur.
 import * as THREE from 'three'
 import {
+  bundleEnd,
+  bundlePath,
   createStrand,
   hitchPath,
   loopPath,
   nooseState,
   STOP_CROSS,
+  STOP_LENGTH,
   stopPath,
   stopState,
   tiePath,
@@ -600,6 +603,20 @@ function polyCurve(pts: THREE.Vector3[], closed = false) {
   const all = closed ? [...pts, pts[0]] : pts
   for (let i = 0; i < all.length - 1; i++) cp.add(new THREE.LineCurve3(all[i], all[i + 1]))
   return cp
+}
+/** Garis patah yang sudutnya dibulatkan, supaya talinya membelok dan tidak menekuk tajam. */
+function bent(pts: THREE.Vector3[], r: number) {
+  const out = [pts[0]]
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i]
+    const cut = (q: THREE.Vector3) => {
+      const d = q.distanceTo(p)
+      return p.clone().lerp(q, Math.min(0.45, r / (d || 1)))
+    }
+    out.push(...new THREE.QuadraticBezierCurve3(cut(pts[i - 1]), p, cut(pts[i + 1])).getPoints(6))
+  }
+  out.push(pts[pts.length - 1])
+  return out
 }
 function circlePts(c: THREE.Vector3, r: number, n = 64, rz = r) {
   return Array.from({ length: n }, (_, i) => {
@@ -1281,6 +1298,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
   let tags: Tag[] = []
   let shading: 'clay' | 'real' = 'clay'
   let ropeTop: THREE.Vector3 | null = null
+  /** berapa tali yang bertemu di titik gantung */
+  let ropeCount = 1
   const camDir = V(0.85, 0.7, 1.35).normalize()
   const get = (id: string) => parts.get(id)
   const visibleParts = () => [...parts.values()].filter((p) => !p.hidden)
@@ -1956,7 +1975,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     list.forEach(([text, d, run], i) => {
       run(t, d * rate)
       const next = t + (d + 0.35) * rate
-      if (!short) note(`${i + 1}/${list.length} ${text}`, t, next)
+      if (short === undefined) note(`${i + 1}/${list.length} ${text}`, t, next)
       t = next
     })
     if (short) note(short, at, t)
@@ -2098,6 +2117,45 @@ export function createEngine(canvas: HTMLCanvasElement) {
     ['Push the end down through the two wraps', 1.8, (t, d) => tween(q, { tuck: 1 }, t, d)],
     ['Pull the end to tighten the knot', 1.2, (t, d) => tween(q, { tight: 1 }, t, d)],
   ]
+  /** Beberapa tali yang bertemu di satu titik: semuanya dilipat jadi lingkaran, tali biru yang mengikatnya. */
+  function tieBundle(
+    k: number,
+    pos: THREE.Vector3,
+    n: number,
+    at: number,
+    rate: number,
+    short?: string,
+  ) {
+    const g = knotFrame(pos, V(0, 0, 1))
+    const state = nooseState()
+    const ropes = Array.from({ length: n }, (_, r) =>
+      liveRope(g, () => bundlePath(state, n, r), END_A, 10),
+    )
+    const blue = ropes[n - 1].color
+    const q = watched(state, () => ropes.forEach((r) => r.draw()))
+    g.visible = false
+    tl.set(g, { visible: true }, at)
+    tween(blue, { value: 1 }, at, 0.3)
+    const all = n === 2 ? 'both ropes' : `all ${n} ropes`
+    const done = phases(
+      k,
+      [
+        [
+          `Hold ${all} together and bend them over into a loop`,
+          2.8,
+          (t, d) => tween(q, { bend: 1 }, t, d),
+        ],
+        [`Wrap the blue end around ${all} twice`, 3.2, (t, d) => tween(q, { wrap: 1 }, t, d)],
+        ['Push the blue end down through the two wraps', 1.9, (t, d) => tween(q, { tuck: 1 }, t, d)],
+        ['Pull the blue end and the loop to tighten', 1.3, (t, d) => tween(q, { tight: 1 }, t, d)],
+      ],
+      at,
+      rate,
+      short,
+    )
+    tween(blue, { value: 0 }, done, 0.4)
+    return done + 0.4
+  }
   const stopMoves = (q: ReturnType<typeof stopState>): Phase[] => [
     ['Leave a few centimetres of rope free', 0.9, (t, d) => tween(q, { rise: 1 }, t, d)],
     ['Cross the end over the rope', 2, (t, d) => tween(q, { bend: 1, go: STOP_CROSS }, t, d)],
@@ -2188,6 +2246,296 @@ export function createEngine(canvas: HTMLCanvasElement) {
     wide(done + 0.1, 0.9)
     ropeTop = top
     return done + 1
+  }
+  /** Gantungan yang menjuntai di samping leher botol. */
+  function sideLoop(k: number, b: THREE.Box3, knot: THREE.Vector3, at: number, rate: number) {
+    const dir = V(-0.8, -0.5, 0.5).normalize()
+    const from = knot.clone().addScaledVector(dir, 1.4)
+    camAt(from.clone().addScaledVector(dir, 2.4), 5.4, V(0.15, 0.2, 1), at)
+    const { done } = tieEnd(k, from, dir, nooseState(), loopPath, loopMoves, 3, at + 0.7, rate)
+    ropeTop = V(b.getCenter(V()).x, b.max.y + 1, knot.z)
+    return done
+  }
+  /** Kaleng direbahkan; dua tali melingkarinya, masing-masing disimpul di atas, lalu bertemu di satu titik. */
+  function barrel(k: number, pots: Part[], t: number) {
+    const tin = pots[0]
+    const r = tin.size.w / 2
+    const base = tin.plan.clone()
+    const pivot = V(base.x, r, base.z - tin.size.h / 2)
+    const all = visibleParts()
+    const from = all.map((p) => p.plan.clone().sub(base))
+    const tip = {
+      _a: 0,
+      get a() {
+        return this._a
+      },
+      set a(a: number) {
+        this._a = a
+        const c = Math.cos(a),
+          s = Math.sin(a),
+          o = base.clone().lerp(pivot, a / (Math.PI / 2))
+        // naik sedikit di tengah gerakan supaya pinggirnya tidak menembus lantai
+        o.y = Math.max(o.y, r * s)
+        all.forEach((p, i) => {
+          const f = from[i]
+          p.group.position.set(o.x + f.x, o.y + f.y * c - f.z * s, o.z + f.y * s + f.z * c)
+          p.group.rotation.x = a
+        })
+      },
+    }
+    addTag(k, 'Lay the tin on its side, rolls facing you', root, V(), 'tie', {
+      from: t,
+      to: t + 2,
+      caption: true,
+    })
+    tl.fromTo(
+      tip,
+      { a: 0 },
+      { a: Math.PI / 2, duration: 1.6, ease: 'sine.inOut', immediateRender: false },
+      t,
+    )
+    all.forEach((p, i) => {
+      const f = from[i]
+      p.plan.set(pivot.x + f.x, pivot.y - f.z, pivot.z + f.y)
+      p.standing = 'z'
+    })
+    let tt = t + 2
+    const R = r + ROPE_R + 0.03
+    const apex = V(pivot.x, r * 2 + 11, pivot.z + tin.size.h / 2)
+    ropeTop = apex
+    ropeCount = 2
+    ;[0.14, 0.86].forEach((f, i) => {
+      const z = pivot.z + tin.size.h * f
+      const ring = Array.from({ length: 73 }, (_, n) => {
+        const a = Math.PI / 2 + (n / 72) * Math.PI * 2
+        return V(pivot.x + Math.cos(a) * R, r + Math.sin(a) * R, z)
+      })
+      const cut = reachOf(ring)
+      const tube = ropeTube(ring.slice(cut, ring.length - cut))
+      root.add(tube.mesh)
+      const dur = i ? 1 : 2
+      addTag(
+        k,
+        i ? 'Wrap the second rope around the front' : 'Wrap one rope around the back of the tin',
+        root,
+        V(),
+        'tie',
+        {
+          from: tt,
+          to: tt + dur + 0.3,
+          caption: true,
+        },
+      )
+      tl.to(
+        tube.p,
+        { t: 1, duration: dur, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false },
+        tt,
+      )
+      tt += dur + 0.3
+      const top = V(pivot.x, r + R, z)
+      if (!i) camAt(top.clone().add(V(0, 0.6, 0)), 4.8, V(0.1, 1, 0.75), tt - 0.5)
+      const tied = tieTwo(
+        k,
+        ring,
+        V(0, 1, 0),
+        { bow: false, sisa: 0 },
+        tt + 0.3,
+        i ? 0.32 : 1,
+        i ? 'Tie the same knot on top' : undefined,
+        V(0, 0, -1),
+      )
+      tt = tied.done
+      if (!i)
+        camTo(
+          all.map((p) => p.id),
+          tt,
+          undefined,
+          apex,
+        )
+      // sisa tali yang panjang naik ke titik gantung
+      const up = ropeTube([
+        top.clone().add(V(0, 0.15, 0)),
+        top
+          .clone()
+          .add(V(0, 1.4, 0))
+          .lerp(apex, 0.04),
+        apex.clone().add(bundleEnd(2, i)),
+      ])
+      root.add(up.mesh)
+      addTag(k, 'Take one long end up to the hanging point', root, V(), 'tie', {
+        from: tt,
+        to: tt + 1.7,
+        caption: true,
+      })
+      tl.to(
+        up.p,
+        { t: 1, duration: 1.4, ease: 'power1.inOut', onUpdate: up.apply, immediateRender: false },
+        tt + 0.2,
+      )
+      tt += 1.8
+    })
+    addTag(k, 'One rope at each end', root, apex, 'tie', { from: tt })
+    return tt + 0.3
+  }
+  /**
+   * Wadah bertingkat: tiap tali masuk lewat lubang di bibir, turun di dalam wadah, keluar lewat lubang dasar,
+   * lalu disimpul tepat di bawahnya. Sisa talinya turun ke wadah berikutnya.
+   */
+  function threadTiers(
+    k: number,
+    pots: Part[],
+    ropeHoles: (p: Part) => Hole[],
+    strands: number,
+    knotAt: (j: number) => THREE.Vector3,
+    at: number,
+  ) {
+    let t = at
+    const from = Array.from({ length: strands }, (_, j) => knotAt(j))
+    const two = strands > 1
+    pots.forEach((p, i) => {
+      const first = !i
+      const rim = ropeHoles(p)
+      const floors = p.holes.filter((h) => h.floor && h.dia <= 1.2)
+      const side = rim.some((h) => Math.abs(h.n.y) < 0.5)
+      const b = planBox([p.id])
+      const c = b.getCenter(V())
+      const ways = from.map((start, j) => {
+        const h = rim[j] ?? rim[0]
+        const w = h.pos.clone().add(p.plan)
+        if (!side) return { pts: [start, w, V(w.x, p.plan.y - 0.35, w.z)], into: 1 }
+        const near = [...floors].sort((x, y) => x.pos.distanceTo(h.pos) - y.pos.distanceTo(h.pos))[0]
+        const f = (near?.pos ?? h.pos.clone().multiplyScalar(0.7).setY(0)).clone().add(p.plan)
+        const inner = w.clone().addScaledVector(h.n, -0.55)
+        return {
+          pts: [
+            start,
+            w
+              .clone()
+              .addScaledVector(h.n, 0.75)
+              .add(V(0, 0.75, 0)),
+            w,
+            inner.clone().add(V(0, -0.5, 0)),
+            V(f.x, f.y + 1.2, f.z),
+            V(f.x, p.plan.y - 0.35, f.z),
+          ],
+          into: 2,
+        }
+      })
+      const tubes = ways.map((w) => {
+        const tube = ropeTube(bent(w.pts, 0.7))
+        root.add(tube.mesh)
+        return tube
+      })
+      const part = ways.map((w) => {
+        const d = w.pts.slice(1).map((q, n) => q.distanceTo(w.pts[n]))
+        const sum = (l: number[]) => l.reduce((s, x) => s + x, 0)
+        return sum(d.slice(0, w.into)) / sum(d)
+      })
+      const grow = (to: (j: number) => number, when: number, dur: number) =>
+        tubes.forEach((tube, j) =>
+          tl.to(
+            tube.p,
+            {
+              t: to(j),
+              duration: dur,
+              ease: 'power1.inOut',
+              onUpdate: tube.apply,
+              immediateRender: false,
+            },
+            when,
+          ),
+        )
+      if (first) {
+        const r = Math.max(5, b.getSize(V()).length() * 0.56)
+        // dari atas supaya lubang di bibir dan bagian dalam wadahnya terlihat
+        camAt(c.clone().add(V(0, side ? 2 : 0.5, 0)), r, V(0.35, side ? 0.75 : 0.35, 1), t, 1)
+        for (const h of rim) pulseMark(root, h.pos.clone().add(p.plan), h.n, COL.hole, t + 0.4, t + 2.4)
+        caption(
+          k,
+          side
+            ? `Push ${two ? 'each rope' : 'the rope'} in through the hole near the rim`
+            : 'Push the rope down through the hole',
+          t,
+          t + 2.6,
+        )
+        grow((j) => (side ? part[j] : 1), t + 0.8, 1.7)
+        t += 2.6
+        if (side) {
+          for (const h of floors) pulseMark(root, h.pos.clone().add(p.plan), UP, COL.hole, t, t + 2.4)
+          caption(k, 'Take it down inside the pot and out through the hole in the base', t, t + 2.8)
+          camAt(c.clone().add(V(0, -0.6, 0)), r, V(0.3, 0.5, 1), t + 0.3, 1.6)
+          grow(() => 1, t + 0.2, 2)
+          t += 2.8
+        }
+      } else {
+        if (i === 1)
+          camTo(
+            pots.map((q) => q.id),
+            t,
+            undefined,
+            ropeTop ?? undefined,
+          )
+        caption(
+          k,
+          side
+            ? 'Do the same for the next pot: in at the rim, out at the base'
+            : 'Add the next one the same way',
+          t,
+          t + 1.5,
+        )
+        grow(() => 1, t + 0.1, 1.3)
+        t += 1.5
+      }
+      let done = t
+      from.forEach((_, j) => {
+        const pts = ways[j].pts
+        const pos = pts[pts.length - 1].clone()
+        const slow = first && !j
+        if (slow) camAt(pos.clone().add(V(0, -1.1, 0)), 3.5, V(0.18, 0.12, 1), t, 0.9)
+        const knot = tieEnd(
+          k,
+          pos,
+          V(0, -1, 0),
+          stopState(),
+          stopPath,
+          stopMoves,
+          1.6,
+          slow ? t + 0.7 : t,
+          slow ? 0.85 : 0.3,
+          slow
+            ? undefined
+            : first
+              ? 'Tie the same knot on the other rope'
+              : j
+                ? ''
+                : `Knot ${two ? 'both ropes' : 'the rope'} right underneath`,
+        )
+        done = Math.max(done, knot.done)
+        // di wadah pertama simpulnya dibuat satu per satu, sisanya bersamaan
+        if (first) t = knot.done
+        // simpul ini sedikit memakan tali: lanjutannya mulai dari ujungnya
+        from[j] = pos.add(V(0, -STOP_LENGTH, 0))
+      })
+      t = done
+      if (first) {
+        caption(k, `The knot${two ? 's' : ''} underneath hold${two ? '' : 's'} it in place`, t, t + 1.6)
+        camAt(
+          c.clone().add(V(0, -1, 0)),
+          Math.max(5.5, b.getSize(V()).length() * 0.62),
+          V(0.3, 0.12, 1),
+          t,
+          1,
+        )
+        t += 1.6
+      }
+    })
+    camTo(
+      pots.map((q) => q.id),
+      t,
+      undefined,
+      ropeTop ?? undefined,
+    )
+    return t + 1
   }
   const caption = (k: number, text: string, from: number, to: number) =>
     addTag(k, text, root, V(), 'tie', { from: from - 0.01, to: to - 0.01, caption: true })
@@ -2645,8 +2993,18 @@ export function createEngine(canvas: HTMLCanvasElement) {
       })
       const total = others.reduce((a, g) => a + g.size.w, 0) + (others.length - 1) * gap
       let x = host.plan.x - total / 2
-      for (const g of others) {
-        moves.push({ p: g, to: V(x + g.size.w / 2, floorY, host.plan.z), standing: '' })
+      for (const [i, g] of others.entries()) {
+        // tujuh tabung: satu di tengah, enam rapat di sekelilingnya
+        const a = (i * Math.PI) / 3
+        const to =
+          others.length === 7
+            ? V(
+                host.plan.x + (i ? Math.cos(a) * (g.size.w + 0.06) : 0),
+                floorY,
+                host.plan.z + (i ? Math.sin(a) * (g.size.w + 0.06) : 0),
+              )
+            : V(x + g.size.w / 2, floorY, host.plan.z)
+        moves.push({ p: g, to, standing: '' })
         x += g.size.w + gap
       }
     } else if (/sisi_|depan|belakang/.test(posisi) && host) {
@@ -3907,13 +4265,15 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const floorHoles = !(round(p) && Math.abs(n.y) < 0.5) && n.y < -0.5
           if (round(p) && Math.abs(n.y) < 0.5) {
             const y = pr.tinggi ?? Math.min(a.pos.y, p.size.h - 1.5)
-            const a0 = Math.atan2(n.z, n.x)
+            const a0 = pr.arah ?? Math.atan2(n.z, n.x)
             for (let j = 0; j < jumlah; j++)
               made.push(holeOnRound(p, a0 + (j * Math.PI * 2) / jumlah, y, dia))
           } else if (n.y < -0.5) {
             // lubang di dasar: dibuat dari dalam (dari atas)
             const floorY = p.mat.shape === 'box' ? (p.mat.id === 'kardus_box' ? p.t : 0) + 0.02 : 0.02
-            const R = round(p) ? radiusAt(p, 0.5) * 0.4 : Math.min(p.size.w, p.size.d) * 0.22
+            const R = round(p)
+              ? radiusAt(p, 0.5) * (pr.tepi ?? 0.4)
+              : Math.min(p.size.w, p.size.d) * 0.22
             for (let j = 0; j < jumlah; j++) {
               const q = (j / jumlah) * Math.PI * 2
               const c = jumlah === 1 ? V(0, floorY, 0) : V(Math.cos(q) * R, floorY, Math.sin(q) * R)
@@ -4244,8 +4604,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const short = again ? 'Tie the same knot here' : undefined
         if (!solids.length) {
           const top = ropeTop ?? V(0, 20, 0)
-          camAt(top.clone().add(V(0, 3.3, 0)), 4.9, V(0.12, 0.12, 1), tt)
-          tt = tieEnd(k, top, UP, nooseState(), loopPath, loopMoves, 10, tt + 0.8, rate, short).done
+          const many = ropeCount > 1
+          camAt(top.clone().add(V(0, many ? 3.6 : 3.3, 0)), many ? 5.6 : 4.9, V(0.12, 0.12, 1), tt)
+          tt = many
+            ? tieBundle(k, top, ropeCount, tt + 0.8, rate, short)
+            : tieEnd(k, top, UP, nooseState(), loopPath, loopMoves, 10, tt + 0.8, rate, short).done
           addTag(k, 'Hanging loop', root, top.clone().add(V(0, 5, 0)), 'tie', { from: tt })
           camTo(shown([...parts.keys()]), tt, undefined, top.clone().add(V(0, 6, 0)))
           tt += 1.4
@@ -4303,7 +4666,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
           short,
         )
         tt = tied.done
-        if (hang) tt = addHandle(k, pts, b, out, tied.pos, tt, rate)
+        if (hang && tp.samping) tt = sideLoop(k, b, tied.pos, tt, rate)
+        else if (hang) tt = addHandle(k, pts, b, out, tied.pos, tt, rate)
         if (!again) {
           addTag(k, tp.simpul === 'pita' ? 'Bow' : 'Square knot', root, tied.pos.clone(), 'tie', {
             from: tt,
@@ -4351,8 +4715,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
         }
         return tt + 2.7
       }
-      const gaya = (s.params as any).gaya as 'rumbai' | 'jilid' | 'garland' | undefined
-      if (gaya) return { rumbai: tassel, jilid: binding, garland: garland }[gaya](k, pots, tt)
+      const gaya = (s.params as any).gaya as 'rumbai' | 'jilid' | 'garland' | 'barel' | undefined
+      if (gaya)
+        return { rumbai: tassel, jilid: binding, garland: garland, barel: barrel }[gaya](k, pots, tt)
       if ((s.params as any).terpisah && pots.length > 1) {
         // tiap wadah tergantung terbalik di talinya sendiri, panjang tali berbeda, bertemu di satu titik
         const all = planBox(visibleParts().map((p) => p.id))
@@ -4380,6 +4745,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
         tt += 1.2
         const apex = V(cx, Math.max(...tops.map((v) => v.y)) + 12, z)
         ropeTop = apex
+        ropeCount = pots.length
         let end = tt
         tops.forEach((top, i) => {
           pulseMark(root, top, UP, COL.hole, end, end + 1)
@@ -4389,7 +4755,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const rope = liveRope(
             root,
             () => {
-              const path = [apex.clone(), top.clone(), top.clone().add(V(0, -state.low, 0))]
+              const path = [
+                apex.clone().add(bundleEnd(pots.length, i)),
+                top.clone(),
+                top.clone().add(V(0, -state.low, 0)),
+              ]
               return { path, show: Math.max(0.01, state.down * 2) }
             },
             END_A,
@@ -4444,8 +4814,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const all = planBox(visibleParts().map((p) => p.id))
         const sx = pots.reduce((a, p) => a + p.plan.x, 0) / pots.length
         const sz = all.max.z + Math.max(...pots.map((p) => p.size.w)) + 6
-        const gap = 7
-        let y = 2
+        // cukup longgar untuk simpul di bawah tiap wadah, dan simpul di bawah wadah terakhir
+        const gap = Math.max(4.4, Math.min(9, pots[0].size.h * 0.75))
+        let y = 3.4
         const moves: Move[] = []
         for (let i = pots.length - 1; i >= 0; i--) {
           moves.push({ p: pots[i], to: V(sx, y, sz), standing: '' })
@@ -4454,8 +4825,13 @@ export function createEngine(canvas: HTMLCanvasElement) {
         tt = doMoves(moves, tt)
       }
       const top = pots[0]
-      const apex = V(top.plan.x, top.plan.y + topY(top) + 11, top.plan.z)
+      // selempang drum menjuntai di depan, bukan melengkung di atas
+      const drop = !!(s.params as any).turun
+      const apex = drop
+        ? V(top.plan.x, top.plan.y + 0.3, top.plan.z + top.size.d / 2 + 4)
+        : V(top.plan.x, top.plan.y + topY(top) + 11, top.plan.z)
       ropeTop = apex
+      ropeCount = 1
       const ropeHoles = (p: Part) => {
         const small = p.holes.filter((h) => !h.floor && h.dia <= 1.2)
         const last = Math.max(...small.map((h) => h.step))
@@ -4467,6 +4843,15 @@ export function createEngine(canvas: HTMLCanvasElement) {
       const loopNext =
         next?.aksi === 'ikat' && next.ikat?.every((q) => q.on.every((id) => get(id)?.isRope))
       const arch = strands === 2 && pots.length === 1 && !loopNext
+      if (loopNext) ropeCount = strands
+      // tali paling kiri masuk simpul di sisi kiri juga, jadi tidak ada yang bersilangan
+      const rank = Array.from({ length: strands }, (_, j) => j).sort((a, b) => {
+        const x = (j: number) => ropeHoles(top)[j]?.pos.x ?? 0
+        return x(a) - x(b)
+      })
+      const knotAt = (j: number) =>
+        loopNext ? apex.clone().add(bundleEnd(strands, rank.indexOf(j))) : apex.clone()
+      if (pots.length > 1) return threadTiers(k, pots, ropeHoles, strands, knotAt, tt)
       let end = tt
       for (let j = 0; j < strands; j++) {
         const pts: THREE.Vector3[] = []
@@ -4492,7 +4877,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
             else pts.push(V(w.x, p.plan.y + 0.5, w.z))
           }
           pts.push(w)
-          if (i === 0 && side) pts.push(V(w.x, p.plan.y + topY(p) + 1.2, w.z))
+          if (i === 0 && side && !drop) pts.push(V(w.x, p.plan.y + topY(p) + 1.2, w.z))
         }
         if (arch) {
           const foot = pts[pts.length - 1].clone()
@@ -4504,11 +4889,15 @@ export function createEngine(canvas: HTMLCanvasElement) {
               c
                 .clone()
                 .addScaledVector(arm, Math.cos(a))
-                .add(V(0, (apex.y - foot.y) * Math.sin(a), 0)),
+                .add(
+                  drop
+                    ? V(0, (apex.y - foot.y) * Math.sin(a) ** 1.5, (apex.z - c.z) * Math.sin(a))
+                    : V(0, (apex.y - foot.y) * Math.sin(a), 0),
+                ),
             )
           }
         }
-        pts.push(apex)
+        pts.push(knotAt(j))
         // tumbuh dari atas: tali turun lalu masuk ke lubang, ujungnya berakhir di dalam
         pts.reverse()
         const tube = ropeTube(pts)
@@ -4542,7 +4931,30 @@ export function createEngine(canvas: HTMLCanvasElement) {
         }
       if (first) addTag(k, 'Thread the rope through the holes', root, apex, 'tie')
       if (pots.length > 1 || first) return end + 0.2
-      return end + 0.2 + stopKnots(k, pots[0], ropeHoles(pots[0]), end + 0.2)
+      end += 0.2 + stopKnots(k, pots[0], ropeHoles(pots[0]), end + 0.2)
+      if (!drop) return end
+      // tutup kaleng jadi kulit drumnya
+      const lid = new THREE.Mesh(
+        new THREE.CylinderGeometry(top.size.w / 2 + 0.12, top.size.w / 2 + 0.12, 0.9, 64),
+      )
+      dual(
+        lid,
+        top.clay,
+        new THREE.MeshStandardMaterial({ map: TEX.tin, metalness: 0.9, roughness: 0.36 }),
+      )
+      const y = topY(top) - 0.2
+      lid.position.y = y + 9
+      lid.visible = false
+      lid.castShadow = true
+      top.group.add(lid)
+      tl.set(lid, { visible: true }, end + 0.6)
+      tween(lid.position, { y }, end + 0.6, 1.2)
+      addTag(k, 'Press the lid back on: it is the drum skin', root, V(), 'tie', {
+        from: end + 0.4,
+        to: end + 2.6,
+        caption: true,
+      })
+      return end + 2.6
     },
 
     gabung(s, k, t) {

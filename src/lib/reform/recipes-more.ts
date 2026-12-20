@@ -77,7 +77,8 @@ export const MORE_RECIPES: Recipe[] = [
   {
     id: 'pot_bibit_tabung',
     nama: 'Paper roll seed starters',
-    deskripsi: 'Three toilet rolls packed into a low box tray and filled with soil. Plant the rolls straight into the ground later.',
+    deskripsi:
+      'Three toilet rolls packed into a low box tray and filled with soil. Plant the rolls straight into the ground later.',
     kesulitan: 1,
     menit: 20,
     parts: [
@@ -243,7 +244,11 @@ export const MORE_RECIPES: Recipe[] = [
         aksi: 'gabung',
         target: ['kertas_1', 'kertas_2', 'kertas_3', 'sampul_2', 'sampul_1'],
         params: {},
-        pasang: { bagian: ['kertas_1', 'kertas_2', 'kertas_3', 'sampul_2'], ke: 'sampul_1', posisi: 'tumpuk' },
+        pasang: {
+          bagian: ['kertas_1', 'kertas_2', 'kertas_3', 'sampul_2'],
+          ke: 'sampul_1',
+          posisi: 'tumpuk',
+        },
         cara: [
           'Lay one cover down, stack the pages on it, then put the second cover on top.',
           'Tap the stack on the table so the left edges line up, and hold it with two clips.',
@@ -507,7 +512,7 @@ export const MORE_RECIPES: Recipe[] = [
   {
     id: 'rak_bumbu_kaleng',
     nama: 'Tin spice rack',
-    deskripsi: 'Three tins glued side by side onto a cardboard back board, hung on the wall with rope.',
+    deskripsi: 'Three tins glued side by side onto a cardboard base and tied with a rope bow.',
     kesulitan: 2,
     menit: 30,
     parts: [
@@ -531,12 +536,12 @@ export const MORE_RECIPES: Recipe[] = [
       },
       {
         id: 's2',
-        judul: 'Cut the board',
+        judul: 'Cut the base',
         aksi: 'potong',
         alat: ['gunting'],
         target: ['alas'],
         params: { ukuran: { w: 25, d: 10 } },
-        tips: 'Use two layers of cardboard glued together for a stiffer board.',
+        tips: 'Use two layers of cardboard glued together for a stiffer base.',
       },
       {
         id: 's3',
@@ -562,11 +567,11 @@ export const MORE_RECIPES: Recipe[] = [
             on: ['kaleng_1', 'kaleng_2', 'kaleng_3'],
             anchor: 'badan',
             lilitan: 2,
-            simpul: 'gantungan',
-            sisaTali: 15,
+            simpul: 'pita',
+            sisaTali: 8,
           },
         ],
-        tips: 'The loop left at the top hangs the rack on a nail.',
+        tips: 'Keep the rope low so the labels stay readable.',
       },
     ],
   },
@@ -676,7 +681,8 @@ export const MORE_RECIPES: Recipe[] = [
   {
     id: 'tempat_remot_kardus',
     nama: 'Remote control caddy',
-    deskripsi: 'A small box cut on a slope with two dividers, so remotes stand up where you can see them.',
+    deskripsi:
+      'A small box cut on a slope with two dividers, so remotes stand up where you can see them.',
     kesulitan: 2,
     menit: 25,
     parts: [
@@ -830,7 +836,8 @@ export const MORE_RECIPES: Recipe[] = [
   {
     id: 'bowling_botol',
     nama: 'Bottle bowling set',
-    deskripsi: 'Six small bottles weighted with sand and painted as pins. Roll a ball to knock them down.',
+    deskripsi:
+      'Six small bottles weighted with sand and painted as pins. Roll a ball to knock them down.',
     kesulitan: 1,
     menit: 30,
     parts: [1, 2, 3, 4, 5, 6].map((i) => ({
