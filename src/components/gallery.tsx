@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Search } from 'lucide-react'
-import { usable, type Kind } from '@/lib/catalog'
+import { readBuild } from '@/lib/builds'
+import { Photo } from './ui'
+import { recipes, usable, type Kind } from '@/lib/catalog'
 import { RECIPES, mainKind, missingFor, needsOf, SUPPLIES } from '@/lib/reform'
 import { cardImage, cardView, setCardView, VIEWS } from '@/lib/reform/card'
 import { fly } from '@/lib/flight'
@@ -45,6 +47,8 @@ export function Gallery({ s }: { s: Store }) {
       out[m.category] = (out[m.category] ?? 0) + m.quantity
     return out
   }, [s.data.materials])
+  const last = readBuild(s.owner)
+  const recent = s.data.projects.slice(0, last ? 2 : 3)
   const have = stock
   const any = WASTE.some((k) => (have[k] ?? 0) > 0)
   const [query, setQuery] = useState('')
@@ -81,12 +85,50 @@ export function Gallery({ s }: { s: Store }) {
   return (
     <>
       <div className="between">
-        <h1>3D Workshop</h1>
+        <h1>My projects</h1>
         <a className="link" href="#projects">
-          My projects <ArrowUpRight />
+          View all <ArrowUpRight />
         </a>
       </div>
-      <p className="intro">Pick a project to see it built step by step.</p>
+      <section className="recentBuilds" aria-label="Recent projects">
+        {last && (
+          <a href={'#workshop/' + last.path + '/resume'}>
+            <img src={last.photo} alt="" />
+            <div>
+              <strong>{last.name}</strong>
+              <p>
+                Resume · Step {Math.min(last.index + 1, last.total)} of {last.total}
+              </p>
+            </div>
+          </a>
+        )}
+        {recent.map((p) => (
+          <a key={p.id} href="#projects">
+            <Photo src={p.photo || '/' + p.template_id + '.webp'} s={s} alt="" />
+            <div>
+              <strong>{recipes[p.template_id].name}</strong>
+              <p>Completed · {p.weight} g</p>
+            </div>
+          </a>
+        ))}
+        {!last && !recent.length && <p>Start a guide below to save your progress here.</p>}
+      </section>
+      <h2>3D Workshop</h2>
+      <p className="intro">
+        {any && fits ? (
+          'These guides match the types and quantities of materials you have.'
+        ) : any ? (
+          'Showing all guides, including projects that need more materials.'
+        ) : (
+          <>
+            No matching materials yet.{' '}
+            <a href="#scanner" className="link">
+              Scan materials
+            </a>{' '}
+            or browse all guides below.
+          </>
+        )}
+      </p>
       <div className="tools">
         <label className="search">
           <Search />

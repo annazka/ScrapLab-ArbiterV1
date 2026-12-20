@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   catalog,
+  canAutoSave,
   complete,
   defaults,
   empty,
@@ -72,4 +73,19 @@ test('measured proportions are bounded, optional and project-specific', async ()
   assert.deepEqual(proportions('planter', '20 × 0 cm'), [1, 1, 1])
   assert.ok(proportions('organizer', '50 x 10 cm')[2] < 1)
   assert.ok(proportions('holder', '9 × 12 cm')[1] >= 0.68)
+})
+
+test('automatic inventory requires a complete clean batch', () => {
+  assert.equal(canAutoSave([can, { ...can, category: 'Paper' }]), true)
+  assert.equal(canAutoSave([]), false)
+  for (const change of [
+    { condition: 'Unsafe' },
+    { condition: 'Damaged' },
+    { condition: 'Needs cleaning' },
+    { category: 'Other' },
+    { name: ' ' },
+    { weight: 0 },
+  ] as const) {
+    assert.equal(canAutoSave([can, { ...can, ...change }]), false)
+  }
 })

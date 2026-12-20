@@ -318,6 +318,12 @@ export const defaults: Preferences = {
 export function usable(m: Material) {
   return m.quantity > 0 && m.available && m.condition === 'Clean'
 }
+export function canAutoSave(items: Material[]) {
+  return (
+    items.length > 0 &&
+    items.every((m) => usable(m) && m.weight > 0 && m.name.trim() && m.category !== 'Other')
+  )
+}
 export function rank(materials: Material[], p: Preferences) {
   const stock = materials.filter(usable)
   return catalog
