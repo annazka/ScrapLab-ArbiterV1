@@ -137,6 +137,7 @@ export type Prop =
   | 'tisu'
   | 'hp'
   | 'majalah'
+  | 'buku'
   | 'koin'
   | 'mainan'
   | 'sikat'

@@ -278,7 +278,7 @@ export const UNIQUE_RECIPES: Recipe[] = [
         aksi: 'potong',
         alat: ['cutter'],
         target: ['cincin_1', 'cincin_2', 'cincin_3'],
-        params: { ukuran: { w: 12, d: 12, bulat: true } },
+        params: { ukuran: { w: 12, d: 12, bulat: true, lubang: 7 } },
         cara: [
           'Draw a 12 cm circle on the card with a bowl, then a 7 cm circle in the middle.',
           'Cut out the big circle, then cut out the middle so you are left with a ring.',
@@ -298,7 +298,7 @@ export const UNIQUE_RECIPES: Recipe[] = [
         judul: 'Set up the game',
         aksi: 'gabung',
         target: ['botol_1', 'botol_2', 'botol_3', 'botol_4', 'botol_5', 'cincin_1', 'cincin_2', 'cincin_3'],
-        params: {},
+        params: { jarak: 9, susun: 'silang' },
         pasang: { posisi: 'rapat' },
         cara: [
           'Stand the bottles in a cross: one in the middle and four around it.',
@@ -339,10 +339,10 @@ export const UNIQUE_RECIPES: Recipe[] = [
       },
       {
         id: 's3',
-        judul: 'Stand them together',
+        judul: 'Stand them apart',
         aksi: 'gabung',
         target: ['kaleng_1', 'kaleng_2'],
-        params: {},
+        params: { jarak: 14 },
         pasang: { posisi: 'rapat' },
         cara: ['Put one tin at each end of a row of books and push them in until the books stand up straight.'],
       },
@@ -512,7 +512,7 @@ export const UNIQUE_RECIPES: Recipe[] = [
   {
     id: 'baki_surat_kardus',
     nama: 'Stacking letter tray',
-    deskripsi: 'Two shoe boxes cut on a slope and stacked, for letters, homework and papers.',
+    deskripsi: 'Two shoe boxes stacked: a front slot for letters below, an open sloped tray for papers on top.',
     kesulitan: 2,
     menit: 40,
     parts: [
@@ -525,15 +525,32 @@ export const UNIQUE_RECIPES: Recipe[] = [
     steps: [
       {
         id: 's1',
-        judul: 'Cut the slope on both boxes',
+        judul: 'Cut the bottom box level',
         aksi: 'potong',
         alat: ['cutter'],
-        target: ['box_1', 'box_2'],
+        target: ['box_1'],
+        params: { tinggi: 10 },
+        tips: 'Keep all four walls the same height. They carry the tray on top.',
+      },
+      {
+        id: 's2',
+        judul: 'Cut the letter slot',
+        aksi: 'lubangi',
+        alat: ['cutter'],
+        target: ['box_1'],
+        params: { bentuk: 'celah', jumlah: 1, panjang: 26, diameter: 6, anchor: 'depan' },
+      },
+      {
+        id: 's3',
+        judul: 'Cut the slope on the top box',
+        aksi: 'potong',
+        alat: ['cutter'],
+        target: ['box_2'],
         params: { tinggi: 5, miring: { dari: 'depan', ke: 'belakang', tinggiAkhir: 11 } },
         tips: 'The low front lets you slide papers in and see what is there.',
       },
       {
-        id: 's2',
+        id: 's4',
         judul: 'Cover the boxes',
         aksi: 'cat',
         target: ['box_1', 'box_2'],
@@ -541,7 +558,7 @@ export const UNIQUE_RECIPES: Recipe[] = [
         tunggu: 600,
       },
       {
-        id: 's3',
+        id: 's5',
         judul: 'Stack and glue',
         aksi: 'lem',
         alat: ['lem_tembak'],
