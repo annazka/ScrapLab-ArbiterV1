@@ -25,7 +25,8 @@ import { Home } from '@/components/home'
 import { Logo, Feedback } from '@/components/ui'
 import { Auth, Overview, Settings, SignOut } from '@/components/account'
 import { Discover } from '@/components/discover'
-import { Inventory, Scanner } from '@/components/materials'
+import { Inventory } from '@/components/materials'
+import { Scanner } from '@/components/scanner'
 import { Workshop } from '@/components/workshop'
 import { Gallery } from '@/components/gallery'
 import { RECIPE_FOR, projectFor, recipeById } from '@/lib/reform'
@@ -63,9 +64,11 @@ export default function Page() {
   const primary = links.filter(([key]) =>
     ['overview', 'materials', 'discover', 'workshop', 'market', 'impact'].includes(key),
   )
-  const mobilePrimary = links.filter(([key]) =>
-    ['overview', 'materials', 'discover', 'workshop', 'market', 'impact'].includes(key),
-  )
+  // selected materials travel to Discover from every menu
+  const to = (key: string) =>
+    key === 'discover' && page === 'materials' && selected.length
+      ? '#discover/' + selected.join(',')
+      : '#' + key
   const id = ids.find((x) => x === param)
   const rid = id ? RECIPE_FOR[id] : recipeById(param) ? param : undefined
   const { setError, setNotice } = s
@@ -137,11 +140,7 @@ export default function Page() {
         <nav className="desktopNav" aria-label="Workspace" onClick={() => toggle(false)}>
           {primary.map(([key, label, Icon]) => (
             <a
-              href={
-                key === 'discover' && page === 'materials' && selected.length
-                  ? '#discover/' + selected.join(',')
-                  : '#' + key
-              }
+              href={to(key)}
               key={key}
               title={label}
               aria-label={label}
@@ -152,17 +151,9 @@ export default function Page() {
             </a>
           ))}
         </nav>
-        <nav
-          className="mobileDrawerNav"
-          aria-label="All workspace pages"
-          onClick={() => toggle(false)}
-        >
+        <nav className="mobileDrawerNav" aria-label="All workspace pages" onClick={() => toggle(false)}>
           {links.map(([key, label, Icon]) => (
-            <a
-              href={'#' + key}
-              key={key}
-              aria-current={page === key ? 'page' : undefined}
-            >
+            <a href={to(key)} key={key} aria-current={page === key ? 'page' : undefined}>
               <Icon />
               <span>{label}</span>
             </a>
@@ -299,8 +290,8 @@ export default function Page() {
         </div>
       </main>
       <nav className="mobileNav" aria-label="Primary workspace navigation">
-        {mobilePrimary.slice(0, 3).map(([key, label, Icon]) => (
-          <a href={'#' + key} key={key} aria-current={active === key ? 'page' : undefined}>
+        {primary.slice(0, 3).map(([key, label, Icon]) => (
+          <a href={to(key)} key={key} aria-current={active === key ? 'page' : undefined}>
             <Icon aria-hidden="true" />
             <span>{label}</span>
           </a>
@@ -316,8 +307,8 @@ export default function Page() {
           </span>
           <span>Scan</span>
         </a>
-        {mobilePrimary.slice(3).map(([key, label, Icon]) => (
-          <a href={'#' + key} key={key} aria-current={active === key ? 'page' : undefined}>
+        {primary.slice(3).map(([key, label, Icon]) => (
+          <a href={to(key)} key={key} aria-current={active === key ? 'page' : undefined}>
             <Icon aria-hidden="true" />
             <span>{label}</span>
           </a>

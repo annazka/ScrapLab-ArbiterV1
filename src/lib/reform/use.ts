@@ -37,7 +37,7 @@ export const USE: Record<string, Use> = {
   pengganjal_pintu: {
     teks: [
       'Stand it against the open door, on the floor at the bottom corner.',
-      'Carry it by the rope handle. It is heavy, so lift with your legs.',
+      'Carry it by the rope loop. It is heavy, so lift with your legs.',
     ],
   },
   ecobrick: {
@@ -265,7 +265,10 @@ export const USE: Record<string, Use> = {
     ],
   },
   tempat_pensil_karton: {
-    teks: ['Stand pens and pencils inside on your desk.', 'Wipe it with a damp cloth; the carton is waterproof.'],
+    teks: [
+      'Stand pens and pencils inside on your desk.',
+      'Wipe it with a damp cloth; the carton is waterproof.',
+    ],
   },
   pot_gantung_karton: {
     teks: [
@@ -292,7 +295,10 @@ export const USE: Record<string, Use> = {
     ],
   },
   tempat_pensil_toples: {
-    teks: ['Put pens, brushes or make-up brushes inside.', 'The rope gives a good grip; keep it on a flat surface.'],
+    teks: [
+      'Put pens, brushes or make-up brushes inside.',
+      'The rope gives a good grip; keep it on a flat surface.',
+    ],
   },
   kebun_herbal_toples: {
     teks: [
@@ -307,7 +313,10 @@ export const USE: Record<string, Use> = {
     ],
   },
   marakas_botol: {
-    teks: ['Shake it to the beat of a song.', 'Make two with different fillings for two different sounds.'],
+    teks: [
+      'Shake it to the beat of a song.',
+      'Make two with different fillings for two different sounds.',
+    ],
   },
   egrang_kaleng: {
     teks: [
@@ -427,10 +436,10 @@ export const USE: Record<string, Use> = {
   },
   rak_bumbu_kaleng: {
     teks: [
-      'Hang the rope loop on a nail near the stove, tins facing out.',
+      'Stand it on the counter near the stove, labels facing out.',
       'Stand small spice jars or sachets in each tin, tallest in the middle.',
     ],
-    butuh: ['Spice jars or sachets', 'Nail on the wall'],
+    butuh: ['Spice jars or sachets'],
     prop: 'bumbu',
   },
   kantong_cas_karton: {
@@ -443,10 +452,7 @@ export const USE: Record<string, Use> = {
     prop: 'hp',
   },
   tatakan_tutup: {
-    teks: [
-      'Put your cup or glass on the flat side.',
-      'Wipe it with a damp cloth when it gets wet.',
-    ],
+    teks: ['Put your cup or glass on the flat side.', 'Wipe it with a damp cloth when it gets wet.'],
     butuh: ['A cup or glass'],
     prop: 'gelas',
   },

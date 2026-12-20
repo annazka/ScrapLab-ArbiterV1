@@ -89,6 +89,7 @@ export type TiePoint = {
   lilitan: number // berapa kali tali dililitkan
   simpul: 'mati' | 'pita' | 'jangkar' | 'gantungan'
   sisaTali?: number // cm
+  samping?: boolean // gantungan menjuntai di samping, bukan melengkung di atas
 }
 
 /** Ke mana bagian dipasang setelah dilem / disusun. */

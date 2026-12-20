@@ -228,6 +228,8 @@ function axis(mask: Uint8Array, W: number) {
 }
 /** Garis tipis: jauh lebih panjang daripada lebarnya. */
 const strip = (p: Piece, { width }: Grid) => p.area < 0.14 * axis(p.mask, width).long ** 2
+const atRim = (mask: Uint8Array, { width: W, height: H }: Grid) =>
+  mask.some((v, i) => v && (i % W === 0 || i % W === W - 1 || i < W || i >= W * (H - 1)))
 /** Tutup botol sering menjadi potongan sendiri: cari potongan kecil tepat di ujung benda berleher. */
 function caps(item: Piece, pieces: Piece[], grid: Grid) {
   const a = axis(item.mask, grid.width)
@@ -240,8 +242,38 @@ function caps(item: Piece, pieces: Piece[], grid: Grid) {
   })
 }
 
+/** `a` mengelilingi `b` tanpa memuatnya: ubin atau alas tempat `b` berdiri, dengan lubang seukuran `b`. */
+function around(a: Uint8Array, b: Piece, { width: W, height: H }: Grid) {
+  if (overlap(a, b.mask) > 0.3 * b.area) return false
+  const left = new Array<number>(H).fill(W),
+    right = new Array<number>(H).fill(-1),
+    top = new Array<number>(W).fill(H),
+    bottom = new Array<number>(W).fill(-1)
+  a.forEach((v, i) => {
+    if (!v) return
+    const x = i % W,
+      y = Math.floor(i / W)
+    left[y] = Math.min(left[y], x)
+    right[y] = Math.max(right[y], x)
+    top[x] = Math.min(top[x], y)
+    bottom[x] = Math.max(bottom[x], y)
+  })
+  let n = 0
+  b.mask.forEach((v, i) => {
+    const x = i % W,
+      y = Math.floor(i / W)
+    // tiga sisi cukup: leher botol sering menonjol keluar dari ubinnya
+    if (v && +(x > left[y]) + +(x < right[y]) + +(y > top[x]) + +(y < bottom[x]) > 2) n++
+  })
+  return n > 0.7 * b.area
+}
+
 /** Bahan yang hampir selalu hanya bagian atau hiasan kalau menempel pada benda lain. */
+const FLAT: Kind[] = ['Cardboard', 'Paper', 'Fabric', 'Wood']
 const TRIM: Kind[] = ['Rope', 'Paper', 'Fabric', 'Bottle cap']
+/** Paling banyak benda dari satu foto. */
+export const MOST = 16
+const BOTTLE: Kind[] = ['Plastic bottle', 'Glass jar']
 export const group = (k: Kind) => (k === 'Carton' ? 'Cardboard' : k)
 
 /**
@@ -252,7 +284,7 @@ export async function separate(
   found: Piece[],
   grid: Grid,
   judge: (masks: Uint8Array[]) => Promise<Verdict[]>,
-): Promise<Item[]> {
+): Promise<{ items: Item[]; missed: number }> {
   const cells = grid.width * grid.height
   const verdicts = await judge(found.map((p) => p.mask))
   const all: Judged[] = found.map((p, i) => ({ ...p, ...verdicts[i] }))
@@ -262,6 +294,18 @@ export async function separate(
   if (palm)
     for (const p of all) {
       if (hands.includes(p) || p.area > palm.area * 0.6 || (p.kind !== 'Other' && p.sure > 0.6)) continue
+      // kulit terlihat menembus botol bening: bagian botol itu tetap botol
+      if (
+        BOTTLE.includes(p.kind) &&
+        all.some(
+          (q) =>
+            q.kind === p.kind &&
+            q.sure > 0.85 &&
+            q.area > p.area &&
+            overlap(p.mask, q.mask) > 0.7 * p.area,
+        )
+      )
+        continue
       if (Math.hypot(...p.tone.map((v, c) => v - palm.tone[c])) < 45) hands.push(p)
     }
   const floor = all.filter(
@@ -269,6 +313,21 @@ export async function separate(
       !hands.includes(p) &&
       (p.edge > 0.12 || (p.edge > 0.03 && (p.sure < 0.7 || TRIM.includes(p.kind)))),
   )
+  // ubin dan papan lantai yang utuh di dalam foto: warnanya sama dengan lantai di sekelilingnya
+  for (const p of all)
+    if (
+      !hands.includes(p) &&
+      !floor.includes(p) &&
+      FLAT.includes(p.kind) &&
+      p.sure < 0.9 &&
+      floor.some(
+        (q) =>
+          q.edge > 0.12 &&
+          Math.hypot(...p.tone.map((v, c) => v - q.tone[c])) < 14 &&
+          contact(p.mask, q.mask, grid) > 0.2,
+      )
+    )
+      floor.push(p)
   const rest = new Uint8Array(cells).fill(1)
   for (const p of [...floor, ...hands]) p.mask.forEach((v, i) => v && (rest[i] = 0))
   const hand = new Uint8Array(cells)
@@ -276,7 +335,8 @@ export async function separate(
 
   // sisa foto setelah latar dan tangan dibuang: menangkap benda bening yang potongannya tidak pernah utuh
   const solid = all.filter((p) => !floor.includes(p) && !hands.includes(p))
-  const chunks = islands(rest, grid)
+  const spots = islands(rest, grid).filter((c) => c.area > cells * 0.004)
+  const chunks = spots
     .filter((c) => c.area > cells * 0.015)
     .slice(0, 6)
     .filter((c) => !solid.some((p) => overlap(p.mask, c.mask) > 0.85 * Math.max(p.area, c.area)))
@@ -287,7 +347,14 @@ export async function separate(
     p.area > cells * 0.012 &&
     p.sure > (TRIM.includes(p.kind) ? 0.7 : 0.45)
   const sharp = solid.filter((p) => good(p) && p.score > 0.8)
-  const whole = sharp.length ? sharp : solid.filter((p) => good(p) && p.score > 0.75)
+  // benda bening yang digenggam: potongan rapinya hanya label atau satu bagian, potongan utuhnya kurang tegas
+  const fuller = solid.filter((p) => {
+    if (!BOTTLE.includes(p.kind) || !good(p) || p.sure < 0.85 || p.score > 0.8 || p.score < 0.7)
+      return false
+    const parts = sharp.filter((q) => overlap(p.mask, q.mask) > 0.7 * q.area && q.area < p.area)
+    return parts.length > 0 && parts.every((q) => q.kind !== p.kind || q.sure < p.sure - 0.1)
+  })
+  const whole = sharp.length ? [...sharp, ...fuller] : solid.filter((p) => good(p) && p.score > 0.75)
   const extra: Judged[] = chunks
     .map((c, i) => ({ ...c, edge: 0, score: 0.8, ...chunkVerdicts[i] }))
     .filter((c) => {
@@ -308,18 +375,20 @@ export async function separate(
       return apart.length < 2 || apart.reduce((s, p) => s + p.area, 0) < c.area * 0.6
     })
 
-  const items: Judged[] = []
+  let items: Judged[] = []
   for (const p of [...whole, ...extra].sort((a, b) => b.area - a.area)) {
     const host = items.find((q) => overlap(p.mask, q.mask) > 0.5 * p.area)
     const touches = items.some((q) => overlap(p.mask, q.mask) > 0)
     if (host) {
       const other = group(host.kind) !== group(p.kind) && !TRIM.includes(p.kind)
+      // label botol sering mirip kaleng; benda lain di depannya akan memotong topeng botolnya
+      if (host.kind === 'Plastic bottle' && overlap(p.mask, host.mask) > 0.85 * p.area) continue
       if (!other || p.sure < 0.8 || p.score < 0.85 || p.area > host.area * 0.5) continue
     } else if (touches && TRIM.includes(p.kind)) continue
     // sisi gelap atau bayangan yang menempel panjang pada benda lain bukan benda sendiri
     if ((p.sure < 0.85 || strip(p, grid)) && items.some((q) => contact(p.mask, q.mask, grid) > 0.25))
       continue
-    if (p.kind === 'Plastic bottle' || p.kind === 'Glass jar') {
+    if (BOTTLE.includes(p.kind)) {
       const lids = caps(p, solid, grid)
       if (lids.length) {
         const mask = p.mask.map((v, i) => v | +lids.some((l) => l.mask[i]))
@@ -329,7 +398,41 @@ export async function separate(
     }
     items.push(p)
   }
-  return items.slice(0, 6).map((p) => {
+
+  // ubin di sekeliling benda dikenali sebagai benda itu juga: buang ubinnya
+  const bare = (list: Judged[]) =>
+    list.filter(
+      (p) => !list.some((q) => q !== p && group(q.kind) === group(p.kind) && around(p.mask, q, grid)),
+    )
+  items = bare(items)
+
+  // benda-benda terpisah di atas latar yang jelas: tiap pulau yang belum terwakili adalah satu benda juga
+  let missed = 0
+  if (spots.length > 1 && floor.some((p) => p.edge > 0.3 && p.score > 0.9)) {
+    const free = spots
+      .slice(0, 24)
+      .filter((c) => !items.some((p) => overlap(p.mask, c.mask) > 0.3 * Math.min(c.area, p.area)))
+      // kabel, bayangan, dan celah lantai: tipis panjang, atau terpotong tepi foto
+      .filter((c) => c.area > 0.1 * axis(c.mask, grid.width).long ** 2 && !atRim(c.mask, grid))
+    const known = (c: { mask: Uint8Array }) => chunks.findIndex((k) => k.mask === c.mask)
+    const fresh = free.filter((c) => known(c) < 0)
+    const answers = fresh.length ? await judge(fresh.map((c) => c.mask)) : []
+    for (const c of free) {
+      const own = known(c)
+      const verdict = own < 0 ? answers[fresh.indexOf(c)] : chunkVerdicts[own]
+      const parts = solid.filter((p) => p.area > c.area * 0.6 && overlap(p.mask, c.mask) > 0.8 * p.area)
+      const best = [{ ...c, edge: 0, score: 0.8, ...verdict }, ...parts]
+        .filter(
+          (p) => p.kind !== 'Other' && p.hand < 0.4 && p.sure > (TRIM.includes(p.kind) ? 0.85 : 0.45),
+        )
+        .sort((a, b) => b.sure - a.sure)[0]
+      if (best) items.push(best)
+      else if (items.length > 1 && !hands.length && c.area > cells * 0.008) missed++
+    }
+  }
+  items = bare(items)
+  missed += Math.max(0, items.length - MOST)
+  const list = items.slice(0, MOST).map((p) => {
     const cover = hand.slice()
     // yang lebih kecil dan menindih berada di depan
     for (const q of items)
@@ -353,6 +456,7 @@ export async function separate(
       whole: p.whole ?? p.mask,
     }
   })
+  return { items: list, missed }
 }
 
 /** Warna rata-rata satu potongan. */
@@ -399,7 +503,26 @@ export async function collect(
     }
   const rest: Piece[] = []
   for (let k = 0; k < points.length; k += 8) rest.push(...(await ask(points.slice(k, k + 8))))
-  return { pieces: distinct([...first, ...rest]), grid, asked: 8 + points.length }
+  // barang kecil bisa berada di antara titik-titik tadi: tanyakan lagi tempat yang belum terwakili
+  const m = 12
+  const gaps: [number, number][] = []
+  const taken = [...back, ...rest]
+  for (let j = 0; j < m; j++)
+    for (let i = 0; i < m; i++) {
+      const x = ((i + 0.5) / m) * width,
+        y = ((j + 0.5) / m) * height
+      const cell =
+        Math.min(grid.height - 1, Math.floor(y / 4)) * grid.width +
+        Math.min(grid.width - 1, Math.floor(x / 4))
+      if (!taken.some((p) => p.mask[cell])) gaps.push([x, y])
+    }
+  const more = gaps.length > 24 ? gaps.filter((_, i) => i % Math.ceil(gaps.length / 24) === 0) : gaps
+  for (let k = 0; k < more.length; k += 8) rest.push(...(await ask(more.slice(k, k + 8))))
+  return {
+    pieces: distinct([...first, ...rest]),
+    grid,
+    asked: 8 + points.length + more.length,
+  }
 }
 
 /** Bagian foto di sekitar satu benda, dan topengnya pada ukuran yang dipakai untuk mengukur. */

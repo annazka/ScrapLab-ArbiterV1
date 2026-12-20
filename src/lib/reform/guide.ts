@@ -104,6 +104,7 @@ const SIZE_NAME: Record<string, string> = {
   kecil: 'small',
   sedang: 'medium',
   susu: 'milk tin',
+  dangkal: 'wide shallow tin',
   biskuit: 'biscuit tin',
   standar: 'standard',
   lembar: 'sheet',
@@ -234,9 +235,7 @@ function holeSteps(r: Recipe, s: Step): string[] {
   const alat = s.alat ?? ['paku_panas']
   const id = solids(r, s.target)[0] ?? s.target[0]
   const anchors: string[] = Array.isArray(p.anchor) ? p.anchor : p.anchor ? [p.anchor] : []
-  const where = anchors.length
-    ? anchors.map((a) => anchorLabel(r, id, a)).join(' and ')
-    : 'marked spot'
+  const where = anchors.length ? anchors.map((a) => anchorLabel(r, id, a)).join(' and ') : 'marked spot'
   const up = p.tinggi ? `, ${n1(p.tinggi)} cm up from the bottom` : ''
   if (p.bentuk === 'celah')
     return [
@@ -261,7 +260,9 @@ function holeSteps(r: Recipe, s: Step): string[] {
         : []),
       mark,
       `Rest it on a folded towel and tap a nail through each mark with a hammer.${p.diameter > 0.4 ? ' Wiggle the nail to widen the hole a little.' : ''}`,
-      side ? 'Let the ice melt, empty the tin and dry it.' : 'Check the holes from inside for sharp burrs and flatten them with the hammer.',
+      side
+        ? 'Let the ice melt, empty the tin and dry it.'
+        : 'Check the holes from inside for sharp burrs and flatten them with the hammer.',
     ]
   }
   return [
@@ -313,7 +314,8 @@ function placeLine(r: Recipe, s: Step): string | null {
   const bagian = (s.pasang.bagian ?? s.target).filter((id) => !ke.includes(id))
   const whatTxt = group(r, bagian).replace(/^all /, 'the ')
   const keTxt = group(r, ke).replace(/^all /, 'the ')
-  if (s.pasang.posisi === 'rapat' && (s.params as any).jarak) return `Set out ${whatTxt} with a gap between them.`
+  if (s.pasang.posisi === 'rapat' && (s.params as any).jarak)
+    return `Set out ${whatTxt} with a gap between them.`
   return s.pasang.posisi === 'rapat'
     ? `Push ${whatTxt} together so they touch, side by side.`
     : `Place ${whatTxt} ${POSISI[s.pasang.posisi]} ${keTxt}.`
@@ -323,12 +325,18 @@ function glueSteps(r: Recipe, s: Step): string[] {
   const tool = (s.alat ?? ['lem_tembak'])[0]
   const out: string[] = []
   const place = placeLine(r, s)
-  if (place) out.push(`Dry run first: ${place.charAt(0).toLowerCase() + place.slice(1)} Check it fits, then take it apart.`)
-  if (tool === 'lem_tembak') out.push('Plug in the glue gun and let it heat for 3 to 5 minutes. Keep it on a scrap of card.')
+  if (place)
+    out.push(
+      `Dry run first: ${place.charAt(0).toLowerCase() + place.slice(1)} Check it fits, then take it apart.`,
+    )
+  if (tool === 'lem_tembak')
+    out.push('Plug in the glue gun and let it heat for 3 to 5 minutes. Keep it on a scrap of card.')
   if (tool === 'lem_putih') out.push('Squeeze a little glue onto scrap card so it flows evenly.')
   const groups = new Map<string, string[]>()
   for (const g of s.lem ?? []) {
-    const key = [g.bentuk, g.jumlahTitik ?? '', g.panjang ?? '', anchorLabel(r, g.on, g.anchor)].join('|')
+    const key = [g.bentuk, g.jumlahTitik ?? '', g.panjang ?? '', anchorLabel(r, g.on, g.anchor)].join(
+      '|',
+    )
     groups.set(key, [...(groups.get(key) ?? []), g.on])
   }
   for (const [key, on] of groups) {
@@ -338,7 +346,8 @@ function glueSteps(r: Recipe, s: Step): string[] {
         ? plural(+n || 4, 'dot')
         : { garis: 'a line', zigzag: 'a zigzag', keliling: 'a line all the way around' }[bentuk] +
           (panjang ? ` about ${n1(+panjang)} cm long` : '')
-    const who = on.length > 1 ? `each of ${group(r, on).replace(/^all /, 'the ')}` : `the ${partName(on[0])}`
+    const who =
+      on.length > 1 ? `each of ${group(r, on).replace(/^all /, 'the ')}` : `the ${partName(on[0])}`
     out.push(`${tool === 'selotip' ? 'Tape' : 'Apply glue as ' + shape} ${at(where)} of ${who}.`)
   }
   if (place) out.push(place)
@@ -352,6 +361,22 @@ function glueSteps(r: Recipe, s: Step): string[] {
   return out
 }
 
+/** Berapa tali yang bertemu di titik gantung, dari langkah `ulir` sebelumnya. */
+function ropesUp(r: Recipe, s: Step): number {
+  const before = r.steps.slice(0, r.steps.indexOf(s))
+  const u = before.findLast((x) => x.aksi === 'ulir')
+  if (!u) return 1
+  const p = u.params as any
+  if (p.gaya === 'barel') return 2
+  const pots = u.target.filter((id) => matOf(r, id)?.shape !== 'rope')
+  if (p.terpisah) return pots.length
+  const holes = before.findLast(
+    (x) =>
+      x.aksi === 'lubangi' && x.target.includes(pots[0]) && Number((x.params as any).diameter) <= 1.2,
+  )
+  return Number((holes?.params as any)?.jumlah ?? 1)
+}
+
 function tieSteps(r: Recipe, s: Step): string[] {
   const out: string[] = []
   const knots = new Set<string>()
@@ -363,10 +388,26 @@ function tieSteps(r: Recipe, s: Step): string[] {
       out.push(
         `Wrap the rope ${times} around the ${anchorLabel(r, solid, t.anchor)} of ${group(r, who).replace(/^the /, '')}, keeping it tight.`,
       )
-      SIMPUL_INFO[t.simpul].forEach((line) => knots.add(line))
+      const lines = SIMPUL_INFO[t.simpul]
+      for (const line of t.samping ? lines.slice(0, 2) : lines) knots.add(line)
+      if (t.samping) {
+        knots.add('Bend the long end back on itself so it makes a loop beside the neck.')
+        knots.add('Wrap the end around both ropes twice, push it through the two wraps and pull tight.')
+      }
     } else {
-      out.push(`Bend the last ${t.sisaTali ?? 15} cm of the rope over and down to make a loop.`)
-      knots.add('Wrap the end around both ropes twice, push it down through the two wraps and pull tight.')
+      const n = ropesUp(r, s)
+      const all = n === 2 ? 'both ropes' : `all ${n} ropes`
+      const length = t.sisaTali ?? 15
+      if (n > 1) {
+        out.push(`Hold ${all} together and bend the last ${length} cm over and down to make a loop.`)
+        knots.add(`Take the longest end and wrap it around ${all} twice.`)
+        knots.add('Push that end down through the two wraps, then pull it and the loop tight.')
+      } else {
+        out.push(`Bend the last ${length} cm of the rope over and down to make a loop.`)
+        knots.add(
+          'Wrap the end around both ropes twice, push it down through the two wraps and pull tight.',
+        )
+      }
     }
   }
   out.push(...knots)
@@ -444,7 +485,9 @@ function decorSteps(r: Recipe, s: Step): string[] {
   const p = s.params as any
   const c = p.warna
   const c2 = p.warna2 ?? 'cream'
-  const shiny = s.target.some((id) => ['botol_plastik', 'gelas_plastik', 'kaleng', 'toples_kaca'].includes(matOf(r, id)?.id ?? ''))
+  const shiny = s.target.some((id) =>
+    ['botol_plastik', 'gelas_plastik', 'kaleng', 'toples_kaca'].includes(matOf(r, id)?.id ?? ''),
+  )
   const prep = [
     'Wipe the outside clean and dry. Lay newspaper underneath.',
     ...(shiny ? ['Rub it lightly with sandpaper so paint and glue grip the smooth surface.'] : []),
@@ -501,7 +544,8 @@ function decorSteps(r: Recipe, s: Step): string[] {
         `When dry, write "${p.teks ?? 'MINE'}" on it with chalk or a white paint marker.`,
       ]
     case 'wajah': {
-      const animal = { kucing: 'cat', katak: 'frog', kelinci: 'bunny', beruang: 'bear' }[p.hewan as string] ?? 'cat'
+      const animal =
+        { kucing: 'cat', katak: 'frog', kelinci: 'bunny', beruang: 'bear' }[p.hewan as string] ?? 'cat'
       return [
         ...prep,
         `Paint the outside ${c} with two thin coats. A white base coat first makes the colour brighter.`,
@@ -521,7 +565,11 @@ function decorSteps(r: Recipe, s: Step): string[] {
 function paintSteps(r: Recipe, s: Step): string[] {
   const p = s.params as any
   if (p.pola) return decorSteps(r, s)
-  const shiny = s.target.some((id) => ['botol_plastik', 'gelas_plastik', 'kaleng', 'tutup_botol', 'toples_kaca'].includes(matOf(r, id)?.id ?? ''))
+  const shiny = s.target.some((id) =>
+    ['botol_plastik', 'gelas_plastik', 'kaleng', 'tutup_botol', 'toples_kaca'].includes(
+      matOf(r, id)?.id ?? '',
+    ),
+  )
   return [
     'Wipe the surface clean and let it dry. Lay newspaper underneath.',
     ...(shiny ? ['Rub it lightly with sandpaper so the paint grips.'] : []),
@@ -546,12 +594,21 @@ export function howTo(r: Recipe, s: Step): string[] {
     case 'ikat':
       return tieSteps(r, s)
     case 'ulir':
+      if (s.target.length > 2 && !p.terpisah && !p.gaya && !p.sumbu)
+        return [
+          'Wrap a little tape round the rope end so it is stiff and slides through easily.',
+          `Push each rope through ${p.lewat}.`,
+          'Tie a knot right underneath and pull it very tight. It carries the weight.',
+          'Leave a gap, then do the same with the next one until all of them hang.',
+        ]
       return [
         'Wrap a little tape round the rope end so it is stiff and slides through easily.',
         `Thread the rope through ${p.lewat}.`,
         'Pull it through until everything hangs level and the rope lengths on each side match.',
         ...(!p.sumbu && s.target.length === 2
-          ? ['Tie a knot in each rope end on the inside, then pull it back against the hole so it cannot slip out.']
+          ? [
+              'Tie a knot in each rope end on the inside, then pull it back against the hole so it cannot slip out.',
+            ]
           : []),
       ]
     case 'gabung':
@@ -671,7 +728,10 @@ export function needsFor(r: Recipe, s: Step): Need[] {
     }
     case 'cat':
       if (p.pola === 'kotak' || p.pola === 'bunga') {
-        add({ name: p.pola === 'kotak' ? 'Gingham or checked paper' : 'Flower-print napkins or paper', icon: 'paper' })
+        add({
+          name: p.pola === 'kotak' ? 'Gingham or checked paper' : 'Flower-print napkins or paper',
+          icon: 'paper',
+        })
         add({ name: 'White glue or Mod Podge', icon: 'glue' })
         add({ name: 'Paintbrush', note: 'to spread the glue', icon: 'brush' })
         add({ name: 'Scissors', icon: 'scissors' })
@@ -684,11 +744,19 @@ export function needsFor(r: Recipe, s: Step): Need[] {
         add({ name: 'Scissors', icon: 'scissors' })
         break
       }
-      add({ name: `${String(p.warna).replace(/^./, (c) => c.toUpperCase())} acrylic paint`, icon: 'paint' })
-      if (p.warna2 && p.pola !== 'washi') add({ name: `${String(p.warna2).replace(/^./, (c) => c.toUpperCase())} acrylic paint`, icon: 'paint' })
+      add({
+        name: `${String(p.warna).replace(/^./, (c) => c.toUpperCase())} acrylic paint`,
+        icon: 'paint',
+      })
+      if (p.warna2 && p.pola !== 'washi')
+        add({
+          name: `${String(p.warna2).replace(/^./, (c) => c.toUpperCase())} acrylic paint`,
+          icon: 'paint',
+        })
       if (p.pola === 'garis') add({ name: 'Masking tape', icon: 'tape' })
       if (p.pola === 'washi') add({ name: 'Washi tape', note: '2 or 3 patterns', icon: 'tape' })
-      if (p.pola === 'polkadot') add({ name: 'Pencil with an eraser end', note: 'or cotton buds', icon: 'pencil' })
+      if (p.pola === 'polkadot')
+        add({ name: 'Pencil with an eraser end', note: 'or cotton buds', icon: 'pencil' })
       if (p.pola === 'label') add({ name: 'Chalkboard paint and chalk', icon: 'paint' })
       if (p.pola === 'wajah') {
         add({ name: 'Black permanent marker', note: 'or a fine brush', icon: 'pencil' })
@@ -709,5 +777,9 @@ export function allNeeds(r: Recipe): Need[] {
   for (const s of r.steps) for (const n of needsFor(r, s)) if (!seen.has(n.name)) seen.set(n.name, n)
   const list = [...seen.values()]
   // bahan resep (part) ditampilkan dari daftar part supaya jumlahnya benar
-  return list.filter((n) => n.icon !== 'part' || !r.parts.some((p) => MATERIAL_BY_ID[p.bahan].nama === n.name.replace(/^\d+ × /, '')))
+  return list.filter(
+    (n) =>
+      n.icon !== 'part' ||
+      !r.parts.some((p) => MATERIAL_BY_ID[p.bahan].nama === n.name.replace(/^\d+ × /, '')),
+  )
 }
