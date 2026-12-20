@@ -345,7 +345,11 @@ const TYPICAL: Partial<Record<Kind, Record<string, [number, number, number]>>> =
     'a sheet of cardboard': [42, 29.7, 0.4],
     'a stack of cardboard': [42, 29.7, 3],
   },
-  'Tin can': { '': [7.4, 7.4, 10.5], 'an aluminium soda can': [6.6, 6.6, 12.2] },
+  'Tin can': {
+    '': [7.4, 7.4, 10.5],
+    'an aluminium soda can': [6.6, 6.6, 12.2],
+    'a round cookie tin': [20, 20, 8],
+  },
   'Plastic container': { '': [9.5, 9.5, 12], 'a plastic tub': [11, 11, 8], 'a yogurt cup': [7, 7, 8] },
   'Bottle cap': { '': [3, 3, 1.2] },
   'Glass jar': { '': [9, 9, 14], 'a glass bottle': [7, 7, 25] },
