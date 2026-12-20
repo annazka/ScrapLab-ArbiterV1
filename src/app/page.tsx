@@ -151,14 +151,22 @@ export default function Page() {
             </a>
           ))}
         </nav>
-        <nav className="mobileDrawerNav" aria-label="All workspace pages" onClick={() => toggle(false)}>
-          {links.map(([key, label, Icon]) => (
-            <a href={to(key)} key={key} aria-current={page === key ? 'page' : undefined}>
-              <Icon />
-              <span>{label}</span>
-            </a>
-          ))}
-        </nav>
+<nav
+  className="mobileDrawerNav"
+  aria-label="Primary workspace pages"
+  onClick={() => toggle(false)}
+>
+  {primary.map(([key, label, Icon]) => (
+    <a
+      href={to(key)}
+      key={key}
+      aria-current={page === key ? 'page' : undefined}
+    >
+      <Icon />
+      <span>{label}</span>
+    </a>
+  ))}
+</nav>
         <div className="profile">
           {popup === 'profile' && (
             <div
