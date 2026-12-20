@@ -36,7 +36,7 @@ import { recipes, usable, type Key, type Outcome } from '@/lib/catalog'
 import { RECIPE_FOR, bahanList, mainKind, recipeById, sizesFor, stepInfo, type Need } from '@/lib/reform'
 import { flyBack, landed, pending, release, settle } from '@/lib/flight'
 import type { View } from '@/lib/reform/engine'
-import { cardImage, cardView, matFor } from '@/lib/reform/card'
+import { cardImage, cardView, VIEWS } from '@/lib/reform/card'
 import { go, uid, type Store } from '@/lib/store'
 import { Cta, Feedback, Modal, Submit, UploadPhoto } from './ui'
 import { readBuild, buildKey, bottleSteps } from '@/lib/builds'
@@ -69,11 +69,6 @@ const NEED_ICON: Record<Need['icon'], LucideIcon> = {
   paper: Newspaper,
   clip: Paperclip,
 }
-const VIEW_LABEL: [View, string][] = [
-  ['clay', 'Clay'],
-  ['sketch', 'Sketch'],
-  ['real', 'Realistic'],
-]
 class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }> {
   state = { failed: false }
   static getDerivedStateFromError() {
@@ -110,7 +105,7 @@ export function Workshop({
   const recipe = id ? recipes[id] : null
   const kind = recipe?.kind ?? mainKind(plan)
   const total = bottle ? bottleSteps.length - 1 : plan.steps.length // indeks terakhir = hasil akhir
-  // datang dari kartu galeri: mulai dari produk jadi (gaya sketch) seperti gambar kartunya
+  // datang dari kartu galeri: mulai dari produk jadi seperti gambar kartunya
   const [intro] = useState(() => !preview && pending())
   const box = useRef<HTMLDivElement>(null)
   const [durations, setDurations] = useState<number[]>([])
@@ -122,7 +117,7 @@ export function Workshop({
     [progress, setProgress] = useState(intro ? 1 : 0),
     [playing, setPlaying] = useState(!intro),
     [speed, setSpeed] = useState(preview ? 1.5 : 1),
-    [shading, setShading] = useState<View>(intro ? cardView() : 'clay')
+    [shading, setShading] = useState<View>(cardView)
   const [finish, setFinish] = useState(false)
   const items = s.data.materials.filter((m) => m.category === kind && usable(m))
   const [selected, select] = useState(''),
@@ -198,8 +193,6 @@ export function Workshop({
   }, [playing, index, durations, speed, last, preview])
   // viewer (berat: WebGL, shader) baru dipasang setelah kartu selesai melebar, tersembunyi di bawah gambarnya
   const [mounted, setMounted] = useState(!intro)
-  // kisi papan sketch menyusul setelah kartu mendarat, supaya dua kisi yang bergeser tidak saling menimpa saat melebar
-  const [gridIn, setGridIn] = useState(!intro)
   // gambar kartu di atas viewer: 'on' → 'fade' (memudar) → 'off'
   const [poster, setPoster] = useState<'on' | 'fade' | 'off'>(intro ? 'on' : 'off')
   // model 3D sudah siap di bawah gambar: tombol mulai muncul, tutorial baru jalan setelah di-tap
@@ -244,7 +237,6 @@ export function Workshop({
     void landed().then(() => {
       if (!alive) return
       setMounted(true)
-      setGridIn(true)
     })
     return () => {
       alive = false
@@ -286,7 +278,7 @@ export function Workshop({
   )
   const view = (
     <div
-      className={'r3-view' + (bottle ? ' bottleView' : '') + (shading === 'sketch' ? ' mat' : '')}
+      className={'r3-view' + (bottle ? ' bottleView' : '') + (shading === 'real' ? ' studioView' : '')}
       ref={box}
       data-hero={intro || undefined}
       data-waiting={(!preview && !started) || undefined}
@@ -302,12 +294,10 @@ export function Workshop({
       }}
       style={
         {
-          '--mat': matFor(plan.id),
           viewTransitionName: intro && !mounted ? 'hero' : undefined,
         } as React.CSSProperties
       }
     >
-      {shading === 'sketch' && <i className={'mat-grid' + (gridIn ? '' : ' off')} aria-hidden="true" />}
       <Boundary fallback={fallback}>
         {bottle ? (
           <Bottle
@@ -325,6 +315,7 @@ export function Workshop({
               progress={progress}
               shading={shading}
               hero={poster !== 'off'}
+              wall={!started}
               onReady={setDurations}
             />
           )
@@ -332,14 +323,12 @@ export function Workshop({
       </Boundary>
       {poster !== 'off' && (
         <>
-          {cardView() !== 'sketch' && (
-            <img
-              className={'r3-poster-bg' + (poster === 'fade' ? ' out' : '')}
-              src={cardImage(plan.id, cardView())}
-              alt=""
-              aria-hidden="true"
-            />
-          )}
+          <img
+            className={'r3-poster-bg' + (poster === 'fade' ? ' out' : '')}
+            src={cardImage(plan.id, cardView())}
+            alt=""
+            aria-hidden="true"
+          />
           <img
             className={'r3-poster' + (poster === 'fade' ? ' out' : '')}
             src={cardImage(plan.id, cardView())}
@@ -366,7 +355,7 @@ export function Workshop({
       )}
       {!bottle && (
         <div className="r3-shade" role="group" aria-label="Model appearance">
-          {VIEW_LABEL.map(([k, label]) => (
+          {VIEWS.map(([k, label]) => (
             <button
               key={k}
               aria-pressed={shading === k}

@@ -1,7 +1,7 @@
 /**
  * Transisi kartu galeri → viewer 3D lewat View Transitions API.
- * Kartu (render sketch di atas cutting mat) melebar langsung menjadi kotak viewer yang isinya sama:
- * gambar yang sama di atas mat yang sama, setinggi kotaknya, jadi tidak ada pergantian yang terlihat.
+ * Kartu melebar langsung menjadi kotak viewer yang isinya sama:
+ * gambar yang sama dengan latar yang sama, setinggi kotaknya, jadi tidak ada pergantian yang terlihat.
  * Model 3D baru dipasang setelah animasi selesai dan muncul dengan bingkai kamera yang sama dengan gambarnya.
  * Browser tanpa API ini (atau dengan reduced motion) langsung pindah halaman.
  */

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Search } from 'lucide-react'
 import { usable, type Kind } from '@/lib/catalog'
 import { RECIPES, mainKind, missingFor, needsOf, SUPPLIES } from '@/lib/reform'
-import { cardImage, cardView, matFor, setCardView, VIEWS } from '@/lib/reform/card'
+import { cardImage, cardView, setCardView, VIEWS } from '@/lib/reform/card'
 import { fly } from '@/lib/flight'
 import { go, type Store } from '@/lib/store'
 
@@ -172,11 +172,7 @@ export function Gallery({ s }: { s: Store }) {
                   onPointerEnter={preload}
                   onFocus={preload}
                 >
-                  <div
-                    className={'still' + (view === 'sketch' ? ' mat' : '')}
-                    style={{ '--mat': matFor(r.id) } as React.CSSProperties}
-                  >
-                    {view === 'sketch' && <i className="mat-grid" aria-hidden="true" />}
+                  <div className="still">
                     <img loading="lazy" decoding="async" src={cardImage(r.id, view)} alt="" />
                   </div>
                   <h2>{r.nama}</h2>

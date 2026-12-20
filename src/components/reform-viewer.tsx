@@ -16,6 +16,8 @@ export type ViewerProps = {
   shading: View
   /** dibuka dari kartu galeri: kamera mengikuti bingkai gambar kartunya selama di hasil akhir */
   hero?: boolean
+  /** tutorial belum dimulai: latar sama dengan gambar kartunya */
+  wall?: boolean
   /** dipanggil setelah resep dimuat, berisi durasi animasi tiap langkah (detik) */
   onReady?: (durations: number[]) => void
 }
@@ -81,7 +83,7 @@ function attachTags(eng: Engine, layer: HTMLDivElement, svg: SVGSVGElement) {
   }
 }
 
-export default function ReformViewer({ recipe, sizes, index, progress, shading, hero, onReady }: ViewerProps) {
+export default function ReformViewer({ recipe, sizes, index, progress, shading, hero, wall, onReady }: ViewerProps) {
   const canvas = useRef<HTMLCanvasElement>(null),
     layer = useRef<HTMLDivElement>(null),
     svg = useRef<SVGSVGElement>(null)
@@ -110,27 +112,32 @@ export default function ReformViewer({ recipe, sizes, index, progress, shading, 
   }, [recipe, sizes])
   // ganti gaya dengan crossfade: frame lama dibekukan di atas kanvas lalu memudar
   const fade = useRef<HTMLCanvasElement>(null)
-  const shown = useRef<View | null>(null)
+  const shown = useRef<string | null>(null)
   useEffect(() => {
     const e = eng.current,
       f = fade.current
     if (!e) return
-    const swap = shown.current !== null && shown.current !== shading
-    shown.current = shading
-    if (!swap || !f || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const next = shading + (wall ? '|wall' : '')
+    const swap = shown.current !== null && shown.current !== next
+    shown.current = next
+    const apply = () => {
+      e.setStage(wall ? 'wall' : 'grid')
       e.setShading(shading)
+    }
+    if (!swap || !f || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      apply()
       return
     }
     e.freezeTo(f)
     f.getAnimations().forEach((a) => a.cancel())
-    e.setShading(shading)
+    apply()
     const anim = f.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: 650,
       easing: 'cubic-bezier(.4,0,.2,1)',
       fill: 'forwards',
     })
     return () => anim.cancel()
-  }, [shading, recipe, sizes])
+  }, [shading, wall, recipe, sizes])
   useEffect(() => {
     eng.current?.seek(index, progress)
     if (hero && index === recipe.steps.length) eng.current?.hero()
