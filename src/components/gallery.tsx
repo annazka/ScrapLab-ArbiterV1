@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Search } from 'lucide-react'
+import { Check, Search } from 'lucide-react'
 import { bottleSteps, readBuild } from '@/lib/builds'
 import { Modal } from './ui'
 import { Projects } from './account'
@@ -101,12 +101,7 @@ export function Gallery({ s, completed = false }: { s: Store; completed?: boolea
 
   return (
     <>
-      <div className="between">
-        <h1>My projects</h1>
-        <a className="link" href="#discover">
-          Discover <ArrowUpRight />
-        </a>
-      </div>
+      <h1>My projects</h1>
       <div className="tabs projectTabs" role="group" aria-label="My projects">
         {['In progress', 'Completed', 'Saved guides'].map((label, i) => (
           <button key={label} aria-pressed={tab === label} onClick={() => select(label)}>

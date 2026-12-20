@@ -394,12 +394,7 @@ export function Overview({ s }: { s: Store }) {
           ))}
         </section>
       </div>
-      <div className="between mt-7 mb-4">
-        <h2>Project ideas</h2>
-        <a href="#discover" className="link">
-          View all <ArrowUpRight />
-        </a>
-      </div>
+      <h2 className="mt-7 mb-4">Project ideas</h2>
       <ProjectCards s={s} overview />
     </>
   )

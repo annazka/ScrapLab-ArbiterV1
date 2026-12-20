@@ -47,20 +47,20 @@ export default function Page() {
   const [path, set] = useState('home'),
     [open, toggle] = useState(false)
   const [page, param = ''] = path.split('/')
+  const [selected, pick] = useState<string[]>([])
   const [compact, collapse] = useState(false)
   const [popup, setPopup] = useState('')
   const active =
     (
       {
         scanner: 'materials',
-        discover: 'workshop',
         projects: 'workshop',
         requests: 'market',
         signin: 'overview',
       } as Record<string, string>
     )[page] || page
   const primary = links.filter(([key]) =>
-    ['overview', 'materials', 'workshop', 'market', 'impact'].includes(key),
+    ['overview', 'materials', 'discover', 'workshop', 'market', 'impact'].includes(key),
   )
   const id = ids.find((x) => x === param)
   const rid = id ? RECIPE_FOR[id] : recipeById(param) ? param : undefined
@@ -69,6 +69,7 @@ export default function Page() {
     function route() {
       const hash = location.hash.slice(1) || 'home'
       set(hash)
+      pick([])
       setPopup('')
       toggle(false)
       setError('')
@@ -132,7 +133,11 @@ export default function Page() {
         <nav aria-label="Workspace" onClick={() => toggle(false)}>
           {primary.map(([key, label, Icon]) => (
             <a
-              href={'#' + key}
+              href={
+                key === 'discover' && page === 'materials' && selected.length
+                  ? '#discover/' + selected.join(',')
+                  : '#' + key
+              }
               key={key}
               title={label}
               aria-label={label}
@@ -240,7 +245,7 @@ export default function Page() {
           ) : page === 'scanner' ? (
             <Scanner s={s} back={id} />
           ) : page === 'materials' ? (
-            <Inventory s={s} />
+            <Inventory s={s} selected={selected} pick={pick} />
           ) : page === 'discover' ? (
             <Discover s={s} selection={param} />
           ) : page === 'workshop' ? (

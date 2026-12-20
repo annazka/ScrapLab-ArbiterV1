@@ -714,10 +714,17 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     </>
   )
 }
-export function Inventory({ s }: { s: Store }) {
+export function Inventory({
+  s,
+  selected,
+  pick,
+}: {
+  s: Store
+  selected: string[]
+  pick: (ids: string[]) => void
+}) {
   const [edit, set] = useState<Material>(),
-    [remove, ask] = useState<Material>(),
-    [selected, pick] = useState<string[]>([])
+    [remove, ask] = useState<Material>()
   const stock = s.data.materials
   return (
     <>
@@ -741,6 +748,7 @@ export function Inventory({ s }: { s: Store }) {
         </div>
       ) : (
         <>
+          <p className="muted">Select materials to use them in Discover.</p>
           <div className="rows">
             {stock.map((m) => (
               <article className="row" key={m.id}>
@@ -772,9 +780,6 @@ export function Inventory({ s }: { s: Store }) {
               </article>
             ))}
           </div>
-          <Cta href={'discover/' + selected.join(',')}>
-            {selected.length ? 'Find ideas for selection' : 'Discover projects'}
-          </Cta>
         </>
       )}
       {edit && (
