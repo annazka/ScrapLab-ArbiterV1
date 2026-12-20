@@ -140,6 +140,7 @@ test('edit inventory and save a private guest request', async ({ page }) => {
 })
 
 test('photo comes first and each photo adds a material card', async ({ page }) => {
+  test.slow()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/#scanner')
@@ -147,7 +148,7 @@ test('photo comes first and each photo adds a material card', async ({ page }) =
   await page.locator('aside input[type=file]').first().setInputFiles('public/bottle.webp')
   // dikenali di perangkat: model 3D langsung muncul tanpa ditanya
   await expect(page.getByLabel('What is in the photo?')).toHaveValue('Plastic bottle', {
-    timeout: 30000,
+    timeout: 60000,
   })
   await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toHaveCount(0)
   const first = page.locator('.material-card').first()
@@ -165,7 +166,7 @@ test('photo comes first and each photo adds a material card', async ({ page }) =
 
   await page.locator('aside input[type=file]').first().setInputFiles('public/cardboard.webp')
   const second = page.locator('.material-card').nth(1)
-  await expect(second.getByRole('heading', { name: 'Material 2' })).toBeVisible()
+  await expect(second.getByRole('heading', { name: 'Material 2' })).toBeVisible({ timeout: 60000 })
   await expect(second.getByLabel('Category')).toHaveValue('Cardboard')
   await second.getByLabel('Length').fill('30')
   await second.getByLabel('Width').fill('20')
@@ -184,6 +185,28 @@ test('photo comes first and each photo adds a material card', async ({ page }) =
   await page.goto('/#workshop/planter')
   await expect(page.getByText('sized to your 7 × 7 × 24 cm')).toBeVisible({ timeout: 20000 })
   expect(errors).toEqual([])
+})
+
+test('several items in one photo become separate cards and 3D models', async ({ page }) => {
+  test.slow()
+  await page.goto('/#scanner')
+  await page.locator('aside input[type=file]').first().setInputFiles('public/studio/sample.webp')
+  const found = page.getByRole('group', { name: 'Items found in this photo' })
+  await expect(found.getByRole('button')).toHaveCount(3, { timeout: 90000 })
+  await expect(page.locator('.material-card')).toHaveCount(3)
+  for (const kind of ['Plastic bottle', 'Cardboard', 'Tin can']) {
+    const pick = found.getByRole('button', { name: kind })
+    await pick.click()
+    await expect(pick).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.r3-morph figcaption')).toContainText(kind)
+  }
+})
+
+test('without the outline model the scanner still recognises one item', async ({ page }) => {
+  await page.route('**/ai/outline.onnx', (r) => r.abort())
+  await page.goto('/#scanner')
+  await page.locator('aside input[type=file]').first().setInputFiles('public/tin.webp')
+  await expect(page.getByLabel('What is in the photo?')).toHaveValue('Tin can', { timeout: 30000 })
 })
 
 test('a photo that cannot be recognised is asked about, never guessed', async ({ page }) => {

@@ -16,8 +16,8 @@ import {
 import { go, money, read, uid, type Store } from '@/lib/store'
 import { Heading, Cta, Feedback, Modal, Photo, Submit, UploadPhoto } from './ui'
 import type { Detection } from '@/lib/ai'
-import { prepare, recognize } from '@/lib/recognize'
-import { measurePhoto, type Estimate, type Size } from '@/lib/measure'
+import { prepare, scanPhoto, sizePhoto, type Outline, type Sized } from '@/lib/vision'
+import type { Size } from '@/lib/measure'
 import { formatDims, parseDims, previewFor, ROUND_KINDS } from '@/lib/reform'
 
 const Morph = dynamic(() => import('./material-morph'), {
@@ -97,7 +97,7 @@ function MaterialFields({
 }: {
   m: Material
   update: (m: Material) => void
-  estimate?: Estimate
+  estimate?: Sized
 }) {
   return (
     <div className="fields">
@@ -258,7 +258,9 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   /** kartu yang jenisnya ditebak di perangkat dan belum diganti pengguna */
   const [guessed, setGuessed] = useState<string[]>([])
   /** ukuran yang diperkirakan dari foto, per kartu */
-  const [estimates, setEstimates] = useState<Record<string, Estimate | undefined>>({})
+  const [estimates, setEstimates] = useState<Record<string, Sized | undefined>>({})
+  /** letak tiap benda di fotonya, supaya bisa diukur ulang kalau jenisnya diganti */
+  const outlines = useRef<Record<string, Outline | undefined>>({})
   const result = useRef<HTMLElement>(null)
   useEffect(() => {
     // tombol unggah ada di bawah foto: bawa hasil 3D terbaru ke layar
@@ -294,6 +296,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   // foto berubah menjadi model di tempat yang sama, kecuali foto itu masih memuat penanda dari Gemini
   const morph = !unknown && !reading && !!cur?.photo
   const marked = markers.some((m) => m.point)
+  const together = items.filter((m) => cur?.photo && m.photo === cur.photo)
   /** Ubah sebagian isi kartu lewat id: unggah foto selesai belakangan, jadi jangan timpa isian terbaru. */
   const patch = (id: string, change: Partial<Material>) =>
     set((all) => all.map((x) => (x.id === id ? { ...x, ...change } : x)))
@@ -331,19 +334,30 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     add(made)
   }
   /** Ukuran benda dari fotonya. Kalau fotonya tidak jelas: ukuran umum jenis benda itu. */
-  async function size(id: string, photo: string, kind: Material['category'], name = '') {
-    const estimate = (await measurePhoto(photo, kind, name).catch(() => null)) ?? undefined
+  async function size(id: string, photo: string, kind: Material['category']) {
+    const estimate = await sizePhoto(photo, kind, '', outlines.current[id]).catch(() => undefined)
     setEstimates((all) => ({ ...all, [id]: estimate }))
     return estimate ? formatDims(estimate.size, kind) : ''
   }
-  /** Tanpa Gemini: kenali jenis benda di perangkat ini. Kalau tidak yakin, halaman bertanya. */
+  /** Tanpa Gemini: cari dan kenali tiap benda di perangkat ini. Kalau tidak yakin, halaman bertanya. */
   async function guess(photo: string) {
-    const found = await recognize(photo).catch(() => null)
-    if (!found) return
-    const made = { ...fresh(found.kind), name: found.kind, photo }
-    made.dimensions = await size(made.id, photo, found.kind, found.name)
-    setGuessed((all) => [...all, made.id])
-    add([made])
+    const found = await scanPhoto(photo).catch(() => [])
+    const measured: typeof estimates = {}
+    const made = found.map(({ kind, outline, estimate }) => {
+      const m: Material = {
+        ...fresh(kind),
+        name: kind,
+        photo,
+        dimensions: estimate ? formatDims(estimate.size, kind) : '',
+      }
+      measured[m.id] = estimate
+      outlines.current[m.id] = outline
+      return m
+    })
+    if (!made.length) return
+    setEstimates((all) => ({ ...all, ...measured }))
+    setGuessed((all) => [...all, ...made.map((m) => m.id)])
+    add(made)
   }
   /** Jenis dipilih pengguna untuk foto yang tidak dikenali. */
   async function choose(kind: Material['category'], photo: string) {
@@ -407,15 +421,36 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               )}
             </div>
           )}
-          {reading && <p role="status">Looking at your photo…</p>}
+          {reading && (
+            <p role="status">
+              Looking at your photo…
+              {!s.ai && ' The first scan downloads the scanner and can take a minute.'}
+            </p>
+          )}
           {morph && (
             <section className="stack" aria-label="Photo to 3D" ref={result}>
               <h2>From photo to 3D</h2>
+              {together.length > 1 && (
+                <div className="foundPick" role="group" aria-label="Items found in this photo">
+                  <p>{together.length} items found in this photo</p>
+                  {together.map((m) => {
+                    const i = items.indexOf(m)
+                    return (
+                      <button type="button" key={m.id} aria-pressed={i === at} onClick={() => setSel(i)}>
+                        <span className="dot" aria-hidden>
+                          {i + 1}
+                        </span>
+                        {m.name.trim() || m.category}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               {preview ? (
                 <Morph
                   mat={preview.mat}
                   size={{ ...preview.size, terbuka: preview.size.terbuka || estimates[cur.id]?.open }}
-                  photo={cur.photo}
+                  photo={estimates[cur.id]?.photo ?? cur.photo}
                   look={estimates[cur.id]?.look}
                   tint={estimates[cur.id]?.tint}
                   label={'Material ' + (at + 1) + ' · ' + (cur.name.trim() || cur.category)}
@@ -424,7 +459,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
                 <p className="muted">No 3D model for this material yet. You can still add it.</p>
               )}
               <label>
-                What is in the photo?
+                {together.length > 1 ? 'What is item ' + (at + 1) + '?' : 'What is in the photo?'}
                 <select
                   value={cur.category}
                   disabled={s.busy}
@@ -502,14 +537,14 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
           />
           {!s.ai && (
             <p className="muted">
-              Photos are recognised on your device, one item per photo.
+              Photos are read on your device. Several items in one photo become separate 3D models.
               {s.db && !s.session && (
                 <>
                   {' '}
                   <a className="link" href="#signin">
                     Sign in
                   </a>{' '}
-                  to find several items at once.
+                  to use the Gemini scanner.
                 </>
               )}
             </p>

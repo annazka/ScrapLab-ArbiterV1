@@ -3,6 +3,8 @@ import type { Kind } from './catalog'
 export type Size = { l: number; w: number; h: number }
 /** fitted: proporsinya dibaca dari foto. Kalau tidak, hanya ukuran umum jenis benda itu. */
 export type Estimate = { size: Size; fitted: boolean; look?: Look; tint?: string; open?: boolean }
+/** Benda yang sudah dipisahkan dari fotonya. `cover` = bagian yang tertutup tangan atau benda lain. */
+export type Cut = { mask: Uint8Array; wider?: Uint8Array; cover: Uint8Array }
 /** Letak benda terhadap kamera. l, w, h = panjang sumbu x, z, y pada satuan yang sama dengan dist. */
 export type Pose = {
   pitch: number
@@ -418,15 +420,15 @@ function trim(mask: Uint8Array, W: number, H: number, gap: number) {
 }
 
 /** Benda bulat simetris terhadap sumbunya: buang bayangan atau noda yang tidak punya pasangan di sisi seberang. */
-function symmetric(mask: Uint8Array, W: number, H: number, lying: boolean) {
+function symmetric(mask: Uint8Array, W: number, H: number, lying: boolean, cover?: Uint8Array) {
   const pts: number[] = []
   mask.forEach((v, i) => v && pts.push(i % W, Math.floor(i / W)))
   const total = pts.length / 2
-  const mirror = (a: number, c: number, x: number, y: number) => {
+  const mirror = (a: number, c: number, x: number, y: number, from = mask) => {
     const d = 2 * (x * Math.cos(a) + y * Math.sin(a) - c)
     const mx = Math.round(x - d * Math.cos(a)),
       my = Math.round(y - d * Math.sin(a))
-    return mx >= 0 && my >= 0 && mx < W && my < H ? mask[my * W + mx] : 0
+    return mx >= 0 && my >= 0 && mx < W && my < H ? from[my * W + mx] : 0
   }
   let best = { n: 0, a: 0, c: 0 }
   const look = (a: number, c: number, step: number) => {
@@ -446,7 +448,16 @@ function symmetric(mask: Uint8Array, W: number, H: number, lying: boolean) {
   const { a, c } = best
   best.n = 0
   for (let da = -0.09; da <= 0.09; da += 0.03) for (let d = -2; d <= 2; d += 0.5) look(a + da, c + d, 1)
-  if (best.n > total * 0.96 || best.n < total * 0.55) return mask
+  if (best.n < total * 0.55) return mask
+  // bagian yang tertutup tangan dilengkapi dari sisi seberangnya
+  if (cover)
+    return mask.map((v, i) => {
+      const x = i % W,
+        y = Math.floor(i / W)
+      const other = mirror(best.a, best.c, x, y)
+      return v ? other | mirror(best.a, best.c, x, y, cover) : cover[i] & other
+    })
+  if (best.n > total * 0.96) return mask
   return mask.map((v, i) => (v ? mirror(best.a, best.c, i % W, Math.floor(i / W)) : 0))
 }
 
@@ -762,24 +773,45 @@ const FIT = 0.028
  * Ukuran benda di foto dalam cm. `fitted` berarti proporsinya dibaca dari foto;
  * selain itu yang dikembalikan hanya ukuran umum jenis benda tersebut.
  */
-export function measure(img: Pixels, kind: Kind, name = ''): Estimate | null {
+export function measure(img: Pixels, kind: Kind, name = '', cut?: Cut): Estimate | null {
   const size = typical(kind, name)
   if (!size) return null
-  const first = attempt(img, kind, name, size)
-  if (!first || (first.fit && first.fit.miss < 0.011)) return settle(first, kind, size)
-  // siluetnya kurang rapi: coba lagi dengan batas benda yang lebih ketat, pakai yang lebih pas
-  const tight = attempt(img, kind, name, size, -0.6)
-  const better = tight?.fit && first.fit && tight.fit.cost < first.fit.cost
-  return settle(better ? tight : first, kind, size)
+  const neck = NECK.includes(kind) ? 4 : 0
+  const hidden = !!cut?.cover.some((v) => v)
+  // siluet dari model pemisah dulu, lalu dua siluet dari warna; berhenti begitu ada yang pas
+  const outlines = [
+    ...(cut ? [() => cut.mask] : []),
+    ...(cut?.wider ? [() => cut.wider!] : []),
+    ...(hidden ? [] : [() => segment(img, neck), () => segment(img, neck, -0.6)]),
+  ]
+  let best: ReturnType<typeof attempt> = null
+  for (const [i, outline] of outlines.entries()) {
+    const mask = outline()
+    const got = mask && attempt(img, kind, name, size, mask, hidden ? cut!.cover : undefined)
+    if (got && (!best || (got.fit && best.fit && got.fit.cost < best.fit.cost))) best = got
+    if (!best && i === 0 && !cut) break
+    if (best && !best.fit) break
+    // topeng model pemisah lebih bisa dipercaya daripada siluet warna, terutama untuk benda bening
+    if (best?.fit && best.fit.miss < (cut && i === 0 ? 0.024 : 0.011)) break
+  }
+  return settle(best, kind, size, hidden)
 }
 
-function attempt(img: Pixels, kind: Kind, name: string, size: Size, generous?: number) {
+function attempt(
+  img: Pixels,
+  kind: Kind,
+  name: string,
+  size: Size,
+  outline: Uint8Array,
+  cover?: Uint8Array,
+) {
   const { width, height } = img
-  let mask = segment(img, NECK.includes(kind) ? 4 : 0, generous)
-  if (!mask) return null
+  let mask = outline
   if (PROFILE[kind] && kind !== 'Bottle cap')
-    mask = symmetric(mask, width, height, kind === 'Plastic bottle')
-  const look: Look = { mask, width, height }
+    mask = symmetric(mask, width, height, kind === 'Plastic bottle', cover)
+  // bentuk dihitung dari siluet lengkap, warna hanya dari bagian yang benar-benar terlihat
+  const seen = cover ? mask.map((v, i) => (cover[i] ? 0 : v & outline[i])) : mask
+  const look: Look = { mask: seen, width, height }
   const tint = mainColor(img, mask)
   // benda lentur dan lembaran: bentuknya siluet itu sendiri
   const loose = SOFT.includes(kind) || (kind === 'Cardboard' && /sheet|stack/.test(name))
@@ -797,7 +829,7 @@ function attempt(img: Pixels, kind: Kind, name: string, size: Size, generous?: n
       : [[name, 0]]
   const best = options
     .map(([n, extra]) => {
-      const f = fit(look.mask, width, height, kind, n, lines)
+      const f = fit(mask, width, height, kind, n, lines)
       return f && { ...f, cost: f.cost + extra }
     })
     .filter((f) => !!f)
@@ -805,7 +837,7 @@ function attempt(img: Pixels, kind: Kind, name: string, size: Size, generous?: n
   return { look, tint, shape, fit: best ?? null }
 }
 
-function settle(got: ReturnType<typeof attempt>, kind: Kind, size: Size): Estimate {
+function settle(got: ReturnType<typeof attempt>, kind: Kind, size: Size, hidden: boolean): Estimate {
   if (!got) return { size, fitted: false }
   const { look, tint, shape, fit } = got
   // beberapa tutup sekaligus punya lekukan di antaranya: bukan satu tutup besar
@@ -813,7 +845,8 @@ function settle(got: ReturnType<typeof attempt>, kind: Kind, size: Size): Estima
   // bukan balok yang rapi (tumpukan lembaran, ranting): ikuti siluetnya
   if (!fit || many || fit.miss >= FIT) return shape ?? { size, fitted: false, tint }
   // kotak dengan tutup terbuka: ukurannya terbaca, tapi fotonya tidak bisa dibungkuskan ke balok
-  if (kind === 'Cardboard' && fit.solid < 0.95) return { size: fit.size, fitted: true, tint, open: true }
+  if (kind === 'Cardboard' && !hidden && fit.solid < 0.95)
+    return { size: fit.size, fitted: true, tint, open: true }
   const gable = kind === 'Carton' && fit.size.h > fit.size.l
   return { size: fit.size, fitted: true, tint, look: { ...look, pose: fit.pose, gable } }
 }
@@ -885,19 +918,4 @@ function cutout(look: Look, base: Size): Estimate | null {
   const k = Math.max(base.l, base.w, base.h) / Math.max(w, h)
   const thick = Math.min(base.l, base.w, base.h, (Math.min(w, h) * k) / 2)
   return { size: { l: w * k, w: Math.max(thick, 0.5), h: h * k }, fitted: true, look }
-}
-
-/** Seperti `measure`, langsung dari data URL foto. */
-export async function measurePhoto(photo: string, kind: Kind, name = '') {
-  if (!TYPICAL[kind]) return null
-  const img = await createImageBitmap(await (await fetch(photo)).blob())
-  const k = 160 / Math.max(img.width, img.height)
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(img.width * k))
-  canvas.height = Math.max(1, Math.round(img.height * k))
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-  img.close()
-  return measure(ctx.getImageData(0, 0, canvas.width, canvas.height), kind, name)
 }
