@@ -562,6 +562,30 @@
   position: absolute;
   transform: translate(-50%, -50%);
 }
+.foundPick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.foundPick p {
+  width: 100%;
+}
+.foundPick button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 14px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.foundPick button[aria-pressed='true'] {
+  border-color: currentColor;
+  font-weight: 700;
+}
+.foundPick .dot {
+  font-size: 1em;
+}
 .detected {
   display: flex;
   align-items: center;
