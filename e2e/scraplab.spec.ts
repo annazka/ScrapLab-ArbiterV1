@@ -721,7 +721,10 @@ test('live camera captures a frame and releases the stream, upload stays availab
   await page.getByRole('button', { name: 'Scan whole photo' }).click()
   await expect(page.locator('.spotPhoto')).toHaveAttribute('src', /^data:image\/jpeg/)
   // gambar kosong tidak dikenali: halaman bertanya dan bisa kembali ke kamera
-  await page.getByRole('button', { name: 'Try another photo' }).click({ timeout: 60000 })
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Try another photo' })
+    .click({ timeout: 60000 })
   await expect(page.locator('aside').getByText('Upload photo')).toBeVisible()
 })
 
