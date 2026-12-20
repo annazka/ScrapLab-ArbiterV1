@@ -24,10 +24,11 @@ import { CameraScan } from './camera'
 import { CropPhoto } from './crop'
 import { fresh, MaterialTabs } from './materials'
 import { boxOf, Details, Spotlight, type Box } from './scan-details'
-import { DropPhoto, Heading, Submit } from './ui'
+import { DropPhoto, Heading, Modal, Submit } from './ui'
 
 const Morph = dynamic(() => import('./material-morph'), { ssr: false })
 const SIZE_NOTE = { high: 'close estimate', medium: 'rough estimate', low: 'guess' }
+const count = (n: number, what: string) => n + ' ' + what + (n === 1 ? '' : 's')
 
 export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const [photos, setPhotos] = useState<string[]>([])
@@ -47,6 +48,8 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   /** kartu yang beratnya diketik pengguna atau datang dari Gemini: jangan dihitung ulang */
   const weighed = useRef(new Set<string>())
   const [shooting, setShooting] = useState(true)
+  /** pop-up sesudah dibaca: berapa barang yang dikenali dan yang tidak */
+  const [unclear, setUnclear] = useState<{ found: number; missed: number }>()
   const [large, setLarge] = useState(false)
   const [from, setFrom] = useState<'next' | 'prev' | ''>('')
   const [sel, setSel] = useState(0)
@@ -113,8 +116,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     const answer = s.ai ? await s.ask({ task: 'scan' }, photo).catch(() => null) : null
     if (!answer) return guess(photo)
     const found = answer.items
-    if (!found.length)
-      throw Error('No materials found in this photo. Try a clearer photo or enter the details yourself.')
+    if (!found.length) return setUnclear({ found: 0, missed: 0 })
     const notes: Record<string, Detection> = {}
     const made = found.map((item) => {
       const { length, width, height } = item.size
@@ -157,7 +159,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   }
   /** Tanpa Gemini: cari dan kenali tiap benda di perangkat ini. Kalau tidak yakin, halaman bertanya. */
   async function guess(photo: string) {
-    const found = await scanPhoto(photo).catch(() => [])
+    const { items: found, missed } = await scanPhoto(photo).catch(() => ({ items: [], missed: 0 }))
     const measured: typeof estimates = {}
     const placed: typeof places = {}
     const made = found.map(({ kind, name, outline, estimate }) => {
@@ -173,7 +175,8 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
       if (outline) placed[m.id] = { outline, box: boxOf(outline) }
       return weigh(m)
     })
-    if (!made.length) return
+    if (!made.length) return setUnclear({ found: 0, missed })
+    if (missed) setUnclear({ found: made.length, missed })
     setEstimates((all) => ({ ...all, ...measured }))
     setPlaces((all) => ({ ...all, ...placed }))
     add(made)
@@ -260,6 +263,35 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     if (e.type !== 'pointercancel' && Math.abs(dx) > 50) show(at + (dx < 0 ? 1 : -1))
   }
 
+  const popup = unclear && (
+    <Modal
+      title={unclear.found ? 'Some items were not recognised' : 'No materials recognised'}
+      close={() => setUnclear(undefined)}
+    >
+      <p>
+        {unclear.found
+          ? `${count(unclear.found, 'material')} added. ${count(unclear.missed, 'item')} in this photo ${unclear.missed === 1 ? 'was' : 'were'} not clear enough.`
+          : 'This photo was not clear enough to identify a material.'}
+      </p>
+      <p className="muted">Move closer, use good light and leave a small gap between items.</p>
+      <div className="shootActions">
+        <button
+          type="button"
+          className="btn hot"
+          onClick={() => {
+            setUnclear(undefined)
+            shoot()
+          }}
+        >
+          <Camera /> {unclear.found ? 'Scan the rest' : 'Try another photo'}
+        </button>
+        <button type="button" className="btn secondary" onClick={() => setUnclear(undefined)}>
+          {unclear.found ? 'Continue' : 'Choose the material'}
+        </button>
+      </div>
+    </Modal>
+  )
+
   if (draft)
     return (
       <section className="scan">
@@ -321,6 +353,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
             </section>
           )}
         </div>
+        {popup}
       </section>
     )
 
@@ -509,6 +542,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
           </span>
         </Submit>
       </footer>
+      {popup}
     </form>
   )
 }

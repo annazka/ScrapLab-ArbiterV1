@@ -15,7 +15,7 @@ import {
   type Grid,
 } from './items'
 import { measure } from './measure'
-import type { Ask, Outline, Seen } from './vision'
+import type { Ask, Outline, Scan, Seen } from './vision'
 
 /** Sisi terpanjang foto untuk model pemisah. */
 const LONG = 1024
@@ -125,7 +125,7 @@ async function split(img: ImageBitmap) {
     return pieces(out.pred_masks.data as Float32Array, out.iou_scores.data as Float32Array, small)
   })
   const views = new Map<Uint8Array, Float32Array[]>()
-  const items = await separate(found.pieces, found.grid, async (masks) => {
+  const { items, missed } = await separate(found.pieces, found.grid, async (masks) => {
     const out = []
     for (const mask of masks) {
       const v = await embed(portraits(picture, mask, found.grid))
@@ -136,7 +136,11 @@ async function split(img: ImageBitmap) {
     }
     return out
   })
-  return { items: items.map((i) => ({ ...i, views: views.get(i.whole)! })), grid: found.grid }
+  return {
+    items: items.map((i) => ({ ...i, views: views.get(i.whole)! })),
+    missed,
+    grid: found.grid,
+  }
 }
 
 /** Potong foto di sekitar satu benda, beserta topengnya, pada ukuran yang dipakai untuk mengukur. */
@@ -167,32 +171,33 @@ async function size(img: ImageBitmap, kind: Seen['kind'], name: string, outline?
   return estimate ? { ...estimate, photo } : undefined
 }
 
-async function scan(img: ImageBitmap): Promise<Seen[]> {
+async function scan(img: ImageBitmap): Promise<Scan> {
   const { labels } = await naming()
   const whole = await embed(framed(img))
   // tanpa model pemisah, foto tetap dikenali sebagai satu benda
-  const { items, grid } = await split(img).catch(() => ({
+  const { items, missed, grid } = await split(img).catch(() => ({
     items: [],
+    missed: 0,
     grid: { width: 1, height: 1 } as Grid,
   }))
   if (items.length < 2) {
     const only = items[0]
     const found = classify([...whole, ...(only?.views ?? [])], labels) ?? only ?? classify(whole, labels)
-    if (!found) return []
+    if (!found) return { items: [], missed }
     const { kind, name } = found
     // potongan yang jenisnya lain dari fotonya biasanya hanya label atau tutupnya
     const outline =
       only && group(only.kind) === group(kind)
         ? { mask: only.mask, wider: only.wider, cover: only.cover, ...grid }
         : undefined
-    return [{ kind, name, outline, estimate: await size(img, kind, name, outline) }]
+    return { items: [{ kind, name, outline, estimate: await size(img, kind, name, outline) }], missed }
   }
   const out: Seen[] = []
   for (const { kind, name, mask, wider, cover } of items) {
     const outline = { mask, wider, cover, ...grid }
     out.push({ kind, name, outline, estimate: await size(img, kind, name, outline) })
   }
-  return out
+  return { items: out, missed }
 }
 
 // satu pekerjaan pada satu waktu: sesi model tidak bisa dipakai bersamaan

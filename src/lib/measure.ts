@@ -442,6 +442,24 @@ function mirrorLine(mask: Uint8Array, W: number, H: number, lying: boolean) {
       my = Math.round(y - d * Math.sin(a))
     return mx >= 0 && my >= 0 && mx < W && my < H ? from[my * W + mx] : 0
   }
+  // botol penyok tanpa leher juga hampir simetris melintang: sumbunya harus mengikuti arah panjangnya
+  let mx = 0,
+    my = 0,
+    xx = 0,
+    xy = 0,
+    yy = 0
+  for (let i = 0; i < pts.length; i += 2) {
+    mx += pts[i] / total
+    my += pts[i + 1] / total
+  }
+  for (let i = 0; i < pts.length; i += 2) {
+    xx += (pts[i] - mx) ** 2
+    xy += (pts[i] - mx) * (pts[i + 1] - my)
+    yy += (pts[i + 1] - my) ** 2
+  }
+  const spread = Math.hypot(xx - yy, 2 * xy),
+    main = Math.atan2(2 * xy, xx - yy) / 2
+  const long = lying && xx + yy + spread > 3 * (xx + yy - spread)
   let best = { n: 0, a: 0, c: 0 }
   const look = (a: number, c: number, step: number) => {
     let n = 0
@@ -452,6 +470,7 @@ function mirrorLine(mask: Uint8Array, W: number, H: number, lying: boolean) {
   for (let k = 0; k < 18; k++) {
     const a = ((k - 9) * Math.PI) / 18
     if (!lying && Math.abs(a) > 0.6) continue
+    if (long && Math.abs(Math.sin(a - main)) < 0.7) continue
     let mid = 0
     for (let i = 0; i < pts.length; i += 2) mid += pts[i] * Math.cos(a) + pts[i + 1] * Math.sin(a)
     mid /= total
