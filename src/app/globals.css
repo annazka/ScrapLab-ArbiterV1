@@ -619,6 +619,9 @@ body:has(dialog[open]) {
   padding: 0;
   margin: 0;
 }
+.dims .muted {
+  grid-column: 1 / -1;
+}
 .dims legend {
   font-weight: 600;
   margin-bottom: 6px;

@@ -19,6 +19,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js'
 import gsap from 'gsap'
 import { MATERIAL_BY_ID } from './materials'
+import type { Look } from '../measure'
+import { photoModel } from './photo-model'
 import type { Material, MaterialId, Prop, Recipe, Step, TiePoint, Ukuran } from './types'
 import { USE } from './use'
 
@@ -82,7 +84,17 @@ type Size = { w: number; h: number; d: number }
  * Disuntikkan ke shader, jadi berlaku juga untuk warna cat yang dianimasikan.
  */
 export const LOOKS = {
-  studio: { sat: 1.18, warm: 0.012, lift: 0, con: 1.04, ink: 0, sun: 1.6, hemi: 1.1, env: 0.62, exp: 0.94 },
+  studio: {
+    sat: 1.18,
+    warm: 0.012,
+    lift: 0,
+    con: 1.04,
+    ink: 0,
+    sun: 1.6,
+    hemi: 1.1,
+    env: 0.62,
+    exp: 0.94,
+  },
   blender: { sat: 1, warm: 0, lift: 0, con: 1, ink: 0.09, sun: 1, hemi: 1, env: 1, exp: 1 },
 }
 export type LookName = keyof typeof LOOKS
@@ -120,17 +132,16 @@ function graded(m: any) {
           c += vec3(uWarm, uWarm * .45, -uWarm * .5); diffuseColor.rgb = clamp(c, 0., 1.); }`,
       )
     if (std)
-      f = f
-        .replace(
-          '#include <opaque_fragment>',
-          `// benda bening: garis tepi tinta dari sudut pandang (garis luar biasa tidak bisa dipakai di kaca)
+      f = f.replace(
+        '#include <opaque_fragment>',
+        `// benda bening: garis tepi tinta dari sudut pandang (garis luar biasa tidak bisa dipakai di kaca)
           if (uInk > 0. && diffuseColor.a < .9) {
             float e = 1. - smoothstep(.16, .3, abs(dot(normalize(normal), normalize(vViewPosition))));
             outgoingLight = mix(outgoingLight, vec3(.03, .025, .02), e);
             diffuseColor.a = mix(diffuseColor.a, 1., e);
           }
           #include <opaque_fragment>`,
-        )
+      )
     sh.fragmentShader = f
   }
   m.needsUpdate = true
@@ -557,7 +568,8 @@ const TEX = {
     g.fillStyle = '#e94f3d'
     g.fillRect(s * 0.33, s * 0.285, s * 0.34, s * 0.025)
     g.fillStyle = 'rgba(255,255,255,.85)'
-    for (let i = 0; i < 6; i++) g.fillRect(s * 0.14, s * (0.66 + i * 0.045), s * (0.5 + (i % 3) * 0.12), 5)
+    for (let i = 0; i < 6; i++)
+      g.fillRect(s * 0.14, s * (0.66 + i * 0.045), s * (0.5 + (i % 3) * 0.12), 5)
     g.fillStyle = '#f1c232'
     g.beginPath()
     g.arc(s * 0.8, s * 0.82, s * 0.07, 0, Math.PI * 2)
@@ -726,7 +738,16 @@ const WHITE_TEX = (() => {
   return t
 })()
 const PATTERN_CACHE = new Map<string, THREE.Texture>()
-function patternTex(pola: Pola, c1: string, c2: string, hewan: Hewan = 'kucing', teks = '', mid = 0.5, ax = 1, fs = 1) {
+function patternTex(
+  pola: Pola,
+  c1: string,
+  c2: string,
+  hewan: Hewan = 'kucing',
+  teks = '',
+  mid = 0.5,
+  ax = 1,
+  fs = 1,
+) {
   // bagian yang sama (mis. 6 pin bowling) memakai satu tekstur: lebih ringan di GPU
   const key = [pola, c1, c2, hewan, teks, mid.toFixed(2), ax.toFixed(2), fs.toFixed(2)].join('|')
   const hit = PATTERN_CACHE.get(key)
@@ -735,7 +756,16 @@ function patternTex(pola: Pola, c1: string, c2: string, hewan: Hewan = 'kucing',
   PATTERN_CACHE.set(key, t)
   return t
 }
-function makePattern(pola: Pola, c1: string, c2: string, hewan: Hewan, teks: string, mid: number, ax: number, fs: number) {
+function makePattern(
+  pola: Pola,
+  c1: string,
+  c2: string,
+  hewan: Hewan,
+  teks: string,
+  mid: number,
+  ax: number,
+  fs: number,
+) {
   const S = 512
   const t = canvasTex(S, (g, s) => {
     const fill = (c: string) => {
@@ -758,7 +788,8 @@ function makePattern(pola: Pola, c1: string, c2: string, hewan: Hewan, teks: str
       case 'polkadot': {
         fill(c1)
         for (let y = 0; y < 8; y++)
-          for (let x = 0; x < 8; x++) dot(((x + (y % 2) * 0.5) / 8) * s + s / 16, (y / 8) * s + s / 16, s / 40, c2)
+          for (let x = 0; x < 8; x++)
+            dot(((x + (y % 2) * 0.5) / 8) * s + s / 16, (y / 8) * s + s / 16, s / 40, c2)
         break
       }
       case 'kotak': {
@@ -820,7 +851,7 @@ function makePattern(pola: Pola, c1: string, c2: string, hewan: Hewan, teks: str
       case 'bunga': {
         fill(c2)
         let k = 7
-        const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647)
+        const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647
         for (let i = 0; i < 46; i++) {
           const x = rnd() * s
           const y = rnd() * s
@@ -830,7 +861,12 @@ function makePattern(pola: Pola, c1: string, c2: string, hewan: Hewan, teks: str
           g.ellipse(x + r * 1.6, y + r, r * 1.1, r * 0.5, 0.6, 0, Math.PI * 2)
           g.fill()
           for (let a = 0; a < 5; a++)
-            dot(x + Math.cos((a / 5) * Math.PI * 2) * r, y + Math.sin((a / 5) * Math.PI * 2) * r, r * 0.75, c1)
+            dot(
+              x + Math.cos((a / 5) * Math.PI * 2) * r,
+              y + Math.sin((a / 5) * Math.PI * 2) * r,
+              r * 0.75,
+              c1,
+            )
           dot(x, y, r * 0.5, '#f2c94c')
         }
         break
@@ -1107,8 +1143,20 @@ const wallBackdrop = () =>
       l.clearRect(0, 0, w, h)
       for (let cx = 0; cx <= w; cx += h) {
         for (let i = 0; i < many; i++) {
-          frond(cx - 150 + rnd() * 60, -80 + i * 270 + rnd() * 80, 0.3 + rnd() * 0.4, 420 + rnd() * 120, size)
-          frond(cx + 90 - rnd() * 60, -120 + i * 250 + rnd() * 80, 2.4 + rnd() * 0.4, 360 + rnd() * 120, size)
+          frond(
+            cx - 150 + rnd() * 60,
+            -80 + i * 270 + rnd() * 80,
+            0.3 + rnd() * 0.4,
+            420 + rnd() * 120,
+            size,
+          )
+          frond(
+            cx + 90 - rnd() * 60,
+            -120 + i * 250 + rnd() * 80,
+            2.4 + rnd() * 0.4,
+            360 + rnd() * 120,
+            size,
+          )
         }
       }
       g.filter = 'blur(' + blur + 'px)'
@@ -1122,7 +1170,11 @@ const wallBackdrop = () =>
       g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2)
     }
   })
-function backdrop(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
+function backdrop(
+  w: number,
+  h: number,
+  draw: (g: CanvasRenderingContext2D, w: number, h: number) => void,
+) {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
@@ -1151,7 +1203,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
   let awakeUntil = 0
   const wake = (ms = 1200) => (awakeUntil = Math.max(awakeUntil, performance.now() + ms))
   controls.addEventListener('change', () => wake())
-  for (const ev of ['pointerdown', 'wheel', 'touchstart'] as const) canvas.addEventListener(ev, () => wake(), { passive: true })
+  for (const ev of ['pointerdown', 'wheel', 'touchstart'] as const)
+    canvas.addEventListener(ev, () => wake(), { passive: true })
 
   const sun = new THREE.DirectionalLight(THEME.light.sun, THEME.light.sunIntensity)
   sun.position.set(40, 90, 60)
@@ -1769,7 +1822,14 @@ export function createEngine(canvas: HTMLCanvasElement) {
     fadeOut(tool, at + dur, 0.2)
   }
   /** Cincin berdenyut yang menandai titik kerja (lubang untuk tali, area lem). */
-  function pulseMark(parent: THREE.Object3D, pos: THREE.Vector3, n: THREE.Vector3, color: string, at: number, until: number) {
+  function pulseMark(
+    parent: THREE.Object3D,
+    pos: THREE.Vector3,
+    n: THREE.Vector3,
+    color: string,
+    at: number,
+    until: number,
+  ) {
     const g = new THREE.Group()
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.95, 0.12, 8, 32),
@@ -1785,13 +1845,26 @@ export function createEngine(canvas: HTMLCanvasElement) {
     tl.fromTo(
       ring.scale,
       { x: 1.5, y: 1.5, z: 1.5 },
-      { x: 0.85, y: 0.85, z: 0.85, duration: 0.7, ease: 'sine.inOut', repeat: reps - 1, immediateRender: false },
+      {
+        x: 0.85,
+        y: 0.85,
+        z: 0.85,
+        duration: 0.7,
+        ease: 'sine.inOut',
+        repeat: reps - 1,
+        immediateRender: false,
+      },
       at,
     )
     fadeOut(g, until, 0.3)
   }
   /** Ujung tali yang dililit selotip, ikut ujung tali yang sedang tumbuh. */
-  function ropeTipRider(parent: THREE.Object3D, curve: THREE.Curve<THREE.Vector3>, at: number, dur: number) {
+  function ropeTipRider(
+    parent: THREE.Object3D,
+    curve: THREE.Curve<THREE.Vector3>,
+    at: number,
+    dur: number,
+  ) {
     const tip = new THREE.Mesh(
       new THREE.CylinderGeometry(ROPE_R * 1.6, ROPE_R * 1.6, 0.9, 12),
       new THREE.MeshStandardMaterial({ color: '#f1ead2', roughness: 0.5 }),
@@ -1810,7 +1883,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
   }
   /** Dekatkan kamera ke satu titik; `dir` = arah dari titik itu ke kamera. */
   function camAt(c: THREE.Vector3, r: number, dir: THREE.Vector3, at: number, dur = 1) {
-    const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * (camera.aspect < 1 ? 1.35 : 1)
+    const dist =
+      (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * (camera.aspect < 1 ? 1.35 : 1)
     const pos = c.clone().addScaledVector(dir.clone().normalize(), dist)
     tween(controls.target, { x: c.x, y: c.y, z: c.z }, at, dur)
     tween(camera.position, { x: pos.x, y: pos.y, z: pos.z }, at, dur)
@@ -1930,7 +2004,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
     const shape: TieShape = {
       bow,
       tail: sisa ? Math.min(sisa / 2.5, 5) : bow ? 2.4 : 1.3,
-      left: pts.slice(0, n + 1).reverse().map(local),
+      left: pts
+        .slice(0, n + 1)
+        .reverse()
+        .map(local),
       right: pts.slice(-n - 1).map(local),
       lift: span > 1 ? 0.42 : 0,
     }
@@ -2048,7 +2125,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
     const slope = Math.max(1.1, ((depth + 0.6) * 3) / (top.y - back.y - 3.4))
     const over = [
       front.clone().addScaledVector(out, 0.5),
-      front.clone().add(V(0, 2, 0)).addScaledVector(out, 0.6),
+      front
+        .clone()
+        .add(V(0, 2, 0))
+        .addScaledVector(out, 0.6),
       V(c.x, b.max.y + 4, c.z).addScaledVector(out, slope),
       top,
       V(c.x, b.max.y + 4, c.z).addScaledVector(out, -slope),
@@ -2067,7 +2147,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
       camAt(
         V(c.x, (back.y + top.y) / 2, c.z),
         r,
-        side.clone().addScaledVector(out, 0.6).add(V(0, 0.45, 0)),
+        side
+          .clone()
+          .addScaledVector(out, 0.6)
+          .add(V(0, 0.45, 0)),
         t,
         dur,
       )
@@ -2082,7 +2165,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
             camAt(
               back.clone().add(V(0, 1.2, 0)),
               5.2,
-              side.clone().multiplyScalar(0.55).sub(out).add(V(0, 0.2, 0)),
+              side
+                .clone()
+                .multiplyScalar(0.55)
+                .sub(out)
+                .add(V(0, 0.2, 0)),
               t + d * 0.45,
               d * 0.35,
             )
@@ -2116,10 +2203,16 @@ export function createEngine(canvas: HTMLCanvasElement) {
       const end = h.pos.clone().add(p.plan).addScaledVector(h.n, -0.6)
       const into = h.n.clone().negate()
       if (!i) {
-        camAt(end.clone().addScaledVector(into, 1.2), 3.7, UP.clone()
+        camAt(
+          end.clone().addScaledVector(into, 1.2),
+          3.7,
+          UP.clone()
             .multiplyScalar(0.95)
             .addScaledVector(h.n, 0.35)
-            .addScaledVector(UP.clone().cross(h.n), 0.9), t, 1)
+            .addScaledVector(UP.clone().cross(h.n), 0.9),
+          t,
+          1,
+        )
         t += 0.8
       }
       const knot = tieEnd(
@@ -2160,16 +2253,74 @@ export function createEngine(canvas: HTMLCanvasElement) {
     // diangkat dulu supaya tali bisa lewat bawah
     const LIFT = 3
     for (const q of stack)
-      tl.to(q.group.position, { y: `+=${LIFT}`, duration: 0.8, ease: 'sine.inOut', immediateRender: false }, t)
+      tl.to(
+        q.group.position,
+        { y: `+=${LIFT}`, duration: 0.8, ease: 'sine.inOut', immediateRender: false },
+        t,
+      )
     // x ke samping, y ke atas, u keluar dari tepi; urut dari ujung tali ke tengah lipatan
     type K = [number, number, number][]
     const keys: K[] = [
-      [[0.25, 9, -d], [0.25, 6.5, -d], [0.25, 4, -d], [0.22, 3, -d], [0.3, 2.3, -d], [0.34, 1.7, -d], [0.25, 1.25, -d], [0, 1.1, -d]],
-      [[0.25, 7, -d], [0.25, 4.4, -d], [0.2, 1.2, -d], [0.17, -T / 2, -d], [0.2, -T - 0.4, -d], [0.4, -T - 1, 0.3 - d], [0.35, -T - 1.3, 1 - d], [0, -T - 1.35, 1.4 - d]],
-      [[0.25, 5, -d - 1.5], [0.25, 3.4, -d - 0.8], [0.2, 1.1, -d], [0.17, -T / 2, -d], [0.2, -T - 0.3, 0.4 - d], [0.5, -T - 0.5, 0.7], [0.6, -T - 0.4, 1.8], [0, -T - 0.3, 2.5]],
-      [[0.25, 3, -d - 3.2], [0.25, 2.6, -d - 1.4], [0.2, 1.2, -d], [0.17, -T / 2, -d], [0.25, -T - 0.25, 0.5 - d], [0.65, -T / 2, 0.45], [0.85, 1.4, 0.7], [0, 2.7, 0.6]],
-      [[0.25, 0.2, 6], [0.2, 0.75, 1.6], [0.2, 0.75, 0.2 - d], [0.17, -T / 2, -d], [0.25, -T - 0.25, 0.5 - d], [0.65, -T / 2, 0.45], [0.85, 1.4, 0.7], [0, 2.4, 0.6]],
-      [[0.3, -T + 0.2, 6], [0.2, 0.1, 1.2], [0.17, 0.26, 0.4 - d], [0.15, -T / 2, -d], [0.24, -T - 0.2, 0.5 - d], [0.42, -T / 2, 0.26], [0.42, 0.4, 0.2], [0, 0.72, 0.1]],
+      [
+        [0.25, 9, -d],
+        [0.25, 6.5, -d],
+        [0.25, 4, -d],
+        [0.22, 3, -d],
+        [0.3, 2.3, -d],
+        [0.34, 1.7, -d],
+        [0.25, 1.25, -d],
+        [0, 1.1, -d],
+      ],
+      [
+        [0.25, 7, -d],
+        [0.25, 4.4, -d],
+        [0.2, 1.2, -d],
+        [0.17, -T / 2, -d],
+        [0.2, -T - 0.4, -d],
+        [0.4, -T - 1, 0.3 - d],
+        [0.35, -T - 1.3, 1 - d],
+        [0, -T - 1.35, 1.4 - d],
+      ],
+      [
+        [0.25, 5, -d - 1.5],
+        [0.25, 3.4, -d - 0.8],
+        [0.2, 1.1, -d],
+        [0.17, -T / 2, -d],
+        [0.2, -T - 0.3, 0.4 - d],
+        [0.5, -T - 0.5, 0.7],
+        [0.6, -T - 0.4, 1.8],
+        [0, -T - 0.3, 2.5],
+      ],
+      [
+        [0.25, 3, -d - 3.2],
+        [0.25, 2.6, -d - 1.4],
+        [0.2, 1.2, -d],
+        [0.17, -T / 2, -d],
+        [0.25, -T - 0.25, 0.5 - d],
+        [0.65, -T / 2, 0.45],
+        [0.85, 1.4, 0.7],
+        [0, 2.7, 0.6],
+      ],
+      [
+        [0.25, 0.2, 6],
+        [0.2, 0.75, 1.6],
+        [0.2, 0.75, 0.2 - d],
+        [0.17, -T / 2, -d],
+        [0.25, -T - 0.25, 0.5 - d],
+        [0.65, -T / 2, 0.45],
+        [0.85, 1.4, 0.7],
+        [0, 2.4, 0.6],
+      ],
+      [
+        [0.3, -T + 0.2, 6],
+        [0.2, 0.1, 1.2],
+        [0.17, 0.26, 0.4 - d],
+        [0.15, -T / 2, -d],
+        [0.24, -T - 0.2, 0.5 - d],
+        [0.42, -T / 2, 0.26],
+        [0.42, 0.4, 0.2],
+        [0, 0.72, 0.1],
+      ],
     ]
     const g = new THREE.Group()
     g.position.copy(edge).add(V(0, LIFT, 0))
@@ -2180,11 +2331,21 @@ export function createEngine(canvas: HTMLCanvasElement) {
       () => {
         const i = Math.min(keys.length - 2, Math.floor(state.s)),
           f = THREE.MathUtils.smoothstep(state.s - i, 0, 1)
-        const half = keys[i].map((a, j) =>
-          V(...a).lerp(V(...keys[i + 1][j]), f),
-        )
-        const pts = [...half, ...half.slice(0, -1).reverse().map((q) => V(-q.x, q.y, q.z))]
-        return { path: new THREE.CatmullRomCurve3(pts.map((q) => V(q.x, q.y, -q.z)), false, 'centripetal').getPoints(200) }
+        const half = keys[i].map((a, j) => V(...a).lerp(V(...keys[i + 1][j]), f))
+        const pts = [
+          ...half,
+          ...half
+            .slice(0, -1)
+            .reverse()
+            .map((q) => V(-q.x, q.y, q.z)),
+        ]
+        return {
+          path: new THREE.CatmullRomCurve3(
+            pts.map((q) => V(q.x, q.y, -q.z)),
+            false,
+            'centripetal',
+          ).getPoints(200),
+        }
       },
       END_A,
       0.1,
@@ -2220,7 +2381,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
     const done = phases(
       k,
       [
-        ['Fold the rope in half and push the fold down through the hole', 2.2, (at, dur) => tween(q, { s: 1 }, at, dur)],
+        [
+          'Fold the rope in half and push the fold down through the hole',
+          2.2,
+          (at, dur) => tween(q, { s: 1 }, at, dur),
+        ],
         ['Bring the loop round the edge and up', 2.2, (at, dur) => tween(q, { s: 3 }, at, dur)],
         ['Put both rope ends through the loop', 2, (at, dur) => tween(q, { s: 4 }, at, dur)],
         [
@@ -2250,8 +2415,17 @@ export function createEngine(canvas: HTMLCanvasElement) {
       1,
     )
     for (const o of [...stack.map((x) => x.group), g])
-      tl.to(o.position, { y: `-=${LIFT}`, duration: 0.8, ease: 'sine.inOut', immediateRender: false }, done)
-    camTo(stack.map((x) => x.id), done, undefined, edge.clone().add(V(0, 0, -8.5)))
+      tl.to(
+        o.position,
+        { y: `-=${LIFT}`, duration: 0.8, ease: 'sine.inOut', immediateRender: false },
+        done,
+      )
+    camTo(
+      stack.map((x) => x.id),
+      done,
+      undefined,
+      edge.clone().add(V(0, 0, -8.5)),
+    )
     return done + 1
   }
   /** Jilid buku catatan: tali turun lewat satu lubang, naik lewat lubang lain, lalu diikat pita di atas. */
@@ -2264,7 +2438,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
     const y = a.y + ROPE_R + 0.02,
       low = planBox(visibleParts().map((q) => q.id)).min.y - 0.1
     const mid = V((a.x + b.x) / 2, y, a.z)
-    const line = polyCurve([mid, V(a.x, y, a.z), V(a.x, low, a.z), V(b.x, low, b.z), V(b.x, y, b.z), mid.clone()], false)
+    const line = polyCurve(
+      [mid, V(a.x, y, a.z), V(a.x, low, a.z), V(b.x, low, b.z), V(b.x, y, b.z), mid.clone()],
+      false,
+    )
     const pts = line.getSpacedPoints(Math.round(line.getLength() / 0.25))
     const cut = reachOf(pts)
     const tube = ropeTube(pts.slice(cut, pts.length - cut))
@@ -2278,7 +2455,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
     )
     caption(k, 'Push the rope down one hole, across the back and up the other', t + 0.8, t + 3.6)
     const tied = tieTwo(k, pts, UP.clone(), { bow: true, sisa: 0 }, t + 3.6, 1, undefined, V(0, 0, -1))
-    camTo(visibleParts().map((q) => q.id), tied.done)
+    camTo(
+      visibleParts().map((q) => q.id),
+      tied.done,
+    )
     return tied.done + 1
   }
   /** Garland: kartu digantung berjajar, tali masuk dari depan lubang kiri dan keluar dari lubang kanan. */
@@ -2319,7 +2499,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
       last = pts[pts.length - 1].clone().add(V(7, 3.2, 0))
     const tube = ropeTube([first, ...pts, last], false, true)
     root.add(tube.mesh)
-    for (const h of holes) pulseMark(root, h.clone().add(V(0, 0, 0.1)), V(0, 0, 1), COL.hole, done, done + 6.4)
+    for (const h of holes)
+      pulseMark(root, h.clone().add(V(0, 0, 0.1)), V(0, 0, 1), COL.hole, done, done + 6.4)
     const c = V(cx, d / 2 + 6, z)
     camAt(V(pots[0].plan.x, holes[0].y - 1, z), 8.5, V(0.35, 0.3, 1), done, 1)
     tl.to(
@@ -2506,7 +2687,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
           })
       }
     } else if (posisi === 'rapat') {
-      const sp = Math.max(...guests.map((g) => (g.mat.shape === 'sheet' ? 0 : g.size.w))) + 0.15 + ((s.params as any).jarak ?? 0)
+      const sp =
+        Math.max(...guests.map((g) => (g.mat.shape === 'sheet' ? 0 : g.size.w))) +
+        0.15 +
+        ((s.params as any).jarak ?? 0)
       const all = planBox(visibleParts().map((p) => p.id))
       const cx = guests.reduce((a, g) => a + g.plan.x, 0) / guests.length
       const cz = all.max.z + sp * 2 + 6
@@ -2813,7 +2997,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
   /** Lilin teh: mangkuk aluminium kecil, lilin, sumbu dan nyala api. */
   // ----- benda pemakaian di hasil akhir (tisu, ponsel, koin, ...) -----
   /** Mesh benda: abu-abu di mode clay, berwarna di mode lain, ikut garis tinta. */
-  function pm(geo: THREE.BufferGeometry, color: string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) {
+  function pm(
+    geo: THREE.BufferGeometry,
+    color: string,
+    o: Partial<THREE.MeshStandardMaterialParameters> = {},
+  ) {
     const real = new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o })
     const clay = new THREE.MeshStandardMaterial({ color: '#c4c4c4', roughness: 0.75, side: o.side })
     const m = dual(new THREE.Mesh(geo), clay, real)
@@ -2871,7 +3059,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       emissiveIntensity: 0.25,
       roughness: 0.15,
     })
-    screen.material = (screen.userData.mats.real as THREE.MeshStandardMaterial)
+    screen.material = screen.userData.mats.real as THREE.MeshStandardMaterial
     screen.userData.mats.real.emissiveMap = screen.userData.mats.real.map
     screen.position.set(0, 7.5, 0.41)
     screen.castShadow = false
@@ -2941,7 +3129,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
     if (p.mat.shape === 'box' && !round(p)) tex.repeat.set(1, 1)
     const glassy = p.real.transparent
     if (glassy) {
-      const sleeve = pm(p.mesh.geometry, '#ffffff', { map: tex, roughness: 0.55, transparent: true, opacity: 0 })
+      const sleeve = pm(p.mesh.geometry, '#ffffff', {
+        map: tex,
+        roughness: 0.55,
+        transparent: true,
+        opacity: 0,
+      })
       const real = sleeve.userData.mats.real as THREE.MeshStandardMaterial
       real.clippingPlanes = [p.cut.world]
       ;(sleeve.userData.mats.clay as THREE.MeshStandardMaterial).visible = false
@@ -2992,18 +3185,28 @@ export function createEngine(canvas: HTMLCanvasElement) {
             : new THREE.ConeGeometry(r * (tall ? 0.16 : 0.26), r * (tall ? 1 : 0.42), tall ? 16 : 3)
         const ear = pm(geo, c1, { roughness: 0.6 })
         if (sp.hewan === 'beruang') ear.rotation.x = Math.PI / 2
-        ear.position.set(sx * r * 0.55, top + (sp.hewan === 'beruang' ? 0.45 + r * 0.12 : r * (tall ? 0.45 : 0.18)), zf * 0.2)
+        ear.position.set(
+          sx * r * 0.55,
+          top + (sp.hewan === 'beruang' ? 0.45 + r * 0.12 : r * (tall ? 0.45 : 0.18)),
+          zf * 0.2,
+        )
         ear.castShadow = true
         p.group.add(ear)
         ear.visible = false
         ear.scale.setScalar(0.01)
         tl.set(ear, { visible: true }, at + 1)
-        tl.to(ear.scale, { x: 1, y: 1, z: 1, duration: 0.45, ease: 'back.out(2)', immediateRender: false }, at + 1)
+        tl.to(
+          ear.scale,
+          { x: 1, y: 1, z: 1, duration: 0.45, ease: 'back.out(2)', immediateRender: false },
+          at + 1,
+        )
       }
     }
   }
   function cable(pts: THREE.Vector3[], color = '#f1f1f1') {
-    return pm(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.22, 8), color, { roughness: 0.5 })
+    return pm(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.22, 8), color, {
+      roughness: 0.5,
+    })
   }
   /** Tampilkan benda di awal segmen hasil akhir; jatuh pelan dari atas. */
   function showProp(obj: THREE.Object3D, at: number, drop = 6) {
@@ -3019,7 +3222,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
     if (!solid.length) return at
     const vol = (p: Part) => p.size.w * p.size.h * p.size.d
     const main = solid.slice().sort((a, b) => vol(b) - vol(a))[0]
-    const cutTop = r.steps.some((s) => s.aksi === 'potong' && s.target.includes(main.id) && !(s.params as any).ukuran)
+    const cutTop = r.steps.some(
+      (s) => s.aksi === 'potong' && s.target.includes(main.id) && !(s.params as any).ukuran,
+    )
     const { w, d } = main.size
     const top = topY(main)
     const inner = (main.mat.id === 'kardus_box' ? main.t : 0.05) + 0.05
@@ -3077,7 +3282,16 @@ export function createEngine(canvas: HTMLCanvasElement) {
           wall.position.set(0, -lift + wallH / 2, -d / 2 - 0.35)
           main.group.add(wall)
           showProp(wall, at - 0.3, 0)
-          tl.to(main.group.position, { y: main.group.position.y + lift, duration: 0.8, ease: 'power2.inOut', immediateRender: false }, at - 0.3)
+          tl.to(
+            main.group.position,
+            {
+              y: main.group.position.y + lift,
+              duration: 0.8,
+              ease: 'power2.inOut',
+              immediateRender: false,
+            },
+            at - 0.3,
+          )
           const plate = pm(new THREE.BoxGeometry(7, 7, 0.5), '#fbfbf8', { roughness: 0.4 })
           const sy = top + 12
           plate.position.set(0, sy, -d / 2 + 0.2)
@@ -3127,7 +3341,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
         tl.set(c, { visible: true }, at + 0.6)
         addTag(
           r.steps.length,
-          r.id === 'kantong_cas_karton' ? 'Phone upside down, cable up to the socket' : 'Phone charges here',
+          r.id === 'kantong_cas_karton'
+            ? 'Phone upside down, cable up to the socket'
+            : 'Phone charges here',
           main.group,
           V(0, top, 0),
           'fill',
@@ -3156,7 +3372,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
           main.group.add(c)
           c.visible = false
           tl.set(c, { visible: true }, at + 0.6)
-          tl.to(c.position, { y: top - 1.5, duration: 0.8, ease: 'power2.in', immediateRender: false }, at + 0.6)
+          tl.to(
+            c.position,
+            { y: top - 1.5, duration: 0.8, ease: 'power2.in', immediateRender: false },
+            at + 0.6,
+          )
           tl.set(c, { visible: false }, at + 1.4)
         }
         addTag(r.steps.length, 'Coins go in the slot', main.group, V(0, top, 0), 'fill')
@@ -3214,7 +3434,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const H = [19, 21, 18, 20.5, 19.5][i]
           const b = new THREE.Group()
           const D = 14
-          const pages = pm(new THREE.BoxGeometry(w - 0.5, H - 0.6, D - 0.5), '#f3eee2', { roughness: 0.9 })
+          const pages = pm(new THREE.BoxGeometry(w - 0.5, H - 0.6, D - 0.5), '#f3eee2', {
+            roughness: 0.9,
+          })
           pages.position.z = -0.3
           const spine = pm(new THREE.BoxGeometry(w, H, 0.25), cols[i], { roughness: 0.5 })
           spine.position.z = D / 2 - 0.12
@@ -3241,7 +3463,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
           ball.position.set(box.getCenter(V()).x, 4, box.max.z + 14)
           root.add(ball)
           showProp(ball, at, 0)
-          tl.fromTo(ball.position, { z: box.max.z + 30 }, { z: box.max.z + 14, duration: 0.9, ease: 'power2.out', immediateRender: false }, at)
+          tl.fromTo(
+            ball.position,
+            { z: box.max.z + 30 },
+            { z: box.max.z + 14, duration: 0.9, ease: 'power2.out', immediateRender: false },
+            at,
+          )
           end = at + 1.2
           break
         }
@@ -3277,7 +3504,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const g = new THREE.Group()
           g.position.set(Math.cos(a) * w * 0.15, inner, Math.sin(a) * w * 0.15)
           g.rotation.set(Math.sin(a) * 0.16, 0, -Math.cos(a) * 0.16)
-          const h = pm(new THREE.CylinderGeometry(0.4, 0.45, L, 10), c, { roughness: spoons ? 0.8 : 0.3 })
+          const h = pm(new THREE.CylinderGeometry(0.4, 0.45, L, 10), c, {
+            roughness: spoons ? 0.8 : 0.3,
+          })
           h.position.y = L / 2
           const head = spoons
             ? pm(new THREE.SphereGeometry(1, 20, 12), c, { roughness: 0.8 })
@@ -3320,7 +3549,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
                 o.clone().addScaledVector(out, -3),
                 o.clone().addScaledVector(out, 2),
                 o.clone().addScaledVector(out, 6).setY(0.3),
-                o.clone().addScaledVector(out, 16).add(V((i - 1) * 6, 0, 0)).setY(0.3),
+                o
+                  .clone()
+                  .addScaledVector(out, 16)
+                  .add(V((i - 1) * 6, 0, 0))
+                  .setY(0.3),
               ],
               cols[i],
             )
@@ -3386,8 +3619,13 @@ export function createEngine(canvas: HTMLCanvasElement) {
           [0.01, 0.6],
         ].map(([a, b]) => new THREE.Vector2(a, b))
         const g = new THREE.Group()
-        const mug = pm(new THREE.LatheGeometry(prof, 48), '#c65d3b', { roughness: 0.35, side: THREE.DoubleSide })
-        const handle = pm(new THREE.TorusGeometry(2, 0.45, 10, 24, Math.PI), '#c65d3b', { roughness: 0.35 })
+        const mug = pm(new THREE.LatheGeometry(prof, 48), '#c65d3b', {
+          roughness: 0.35,
+          side: THREE.DoubleSide,
+        })
+        const handle = pm(new THREE.TorusGeometry(2, 0.45, 10, 24, Math.PI), '#c65d3b', {
+          roughness: 0.35,
+        })
         handle.rotation.z = -Math.PI / 2
         handle.position.set(3.8, 4.5, 0)
         const tea = pm(new THREE.CircleGeometry(3.4, 32), '#5a3418', { roughness: 0.1 })
@@ -3531,7 +3769,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
               new THREE.Mesh(
                 u.lubang
                   ? ringGeo(u.w / 2, u.lubang / 2, p.size.h)
-                  : new THREE.CylinderGeometry(u.w / 2, u.w / 2, p.size.h, 48).translate(0, p.size.h / 2, 0),
+                  : new THREE.CylinderGeometry(u.w / 2, u.w / 2, p.size.h, 48).translate(
+                      0,
+                      p.size.h / 2,
+                      0,
+                    ),
               ),
               p.clay,
               p.real,
@@ -3546,7 +3788,17 @@ export function createEngine(canvas: HTMLCanvasElement) {
           }
           tl.to(line.material, { opacity: 0, duration: 0.3, immediateRender: false }, cutAt + 0.4)
           if (i === 0)
-            addTag(k, u.lubang ? `Ring Ø${u.w} cm, hole Ø${u.lubang} cm` : u.bulat ? `Circle Ø${u.w} cm` : `Cut ${u.w} × ${u.d} cm`, p.group, loop[0], 'cut')
+            addTag(
+              k,
+              u.lubang
+                ? `Ring Ø${u.w} cm, hole Ø${u.lubang} cm`
+                : u.bulat
+                  ? `Circle Ø${u.w} cm`
+                  : `Cut ${u.w} × ${u.d} cm`,
+              p.group,
+              loop[0],
+              'cut',
+            )
           p.size = { ...p.size, w: u.w, d: u.d }
           tt = cutAt + 0.9
           return
@@ -3707,7 +3959,13 @@ export function createEngine(canvas: HTMLCanvasElement) {
             )
             p.group.add(hole, mark)
             markers.push(mark)
-            p.holes.push({ pos: h.center.clone(), n: h.n.clone(), floor: floorHoles, dia: slot ?? dia, step: k })
+            p.holes.push({
+              pos: h.center.clone(),
+              n: h.n.clone(),
+              floor: floorHoles,
+              dia: slot ?? dia,
+              step: k,
+            })
             const big = slot || dia > 1.2
             if (big) {
               // lubang besar / celah: ditoreh dengan cutter mengikuti garis
@@ -3862,7 +4120,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const B = N.clone().cross(T).normalize()
         const faceW = g.arah === 'y' ? p.size.h : Math.abs(T.x) * p.size.w + Math.abs(T.z) * p.size.d
         // lem di bawah benda tidak boleh lebih lebar dari alas bendanya sendiri
-        const under = p === p0 ? faceW : ringR ? ringR * 2 : Math.abs(T.x) * p0.size.w + Math.abs(T.z) * p0.size.d
+        const under =
+          p === p0 ? faceW : ringR ? ringR * 2 : Math.abs(T.x) * p0.size.w + Math.abs(T.z) * p0.size.d
         const L = Math.min(g.panjang ?? faceW * 0.8, faceW * 0.9, under * 0.9)
         let pts: THREE.Vector3[] = []
         let closed = false
@@ -3965,7 +4224,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
         tt = doMoves(plan.moves, tt + 0.2)
         // lem di bawah kertas tipis tidak boleh tembus ke permukaannya
         if (plan.moves.every((m) => m.p.mat.shape === 'sheet' && m.p.size.h < 0.2))
-          for (const m of glued) tl.to(m, { opacity: 0, duration: 0.2, immediateRender: false }, tt - 0.5)
+          for (const m of glued)
+            tl.to(m, { opacity: 0, duration: 0.2, immediateRender: false }, tt - 0.5)
       }
       return tt + 0.2
     },
@@ -4023,7 +4283,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
           addTag(k, `Wrap ${turns}× · ${label}`, root, end.clone(), 'tie', { from: tt, to: tieAt })
           camAt(
             // lilitan lebar: kamera ikut memuat ujung tali yang datang dari lilitan paling bawah
-            end.clone().add(V(0, span > 1 ? 0.9 - span * 0.3 : 0.9, 0)).add(out),
+            end
+              .clone()
+              .add(V(0, span > 1 ? 0.9 - span * 0.3 : 0.9, 0))
+              .add(out),
             span > 1 ? 4.7 + span * 0.32 : 4.7,
             out.clone().add(V(0.12, 0.3, 0)),
             tieAt - 0.5,
@@ -4042,8 +4305,15 @@ export function createEngine(canvas: HTMLCanvasElement) {
         tt = tied.done
         if (hang) tt = addHandle(k, pts, b, out, tied.pos, tt, rate)
         if (!again) {
-          addTag(k, tp.simpul === 'pita' ? 'Bow' : 'Square knot', root, tied.pos.clone(), 'tie', { from: tt })
-          camTo(shown([...s.target, ...list.flatMap((q) => q.on)]), tt, undefined, hang ? ropeTop! : undefined)
+          addTag(k, tp.simpul === 'pita' ? 'Bow' : 'Square knot', root, tied.pos.clone(), 'tie', {
+            from: tt,
+          })
+          camTo(
+            shown([...s.target, ...list.flatMap((q) => q.on)]),
+            tt,
+            undefined,
+            hang ? ropeTop! : undefined,
+          )
           tt += 1.4
         }
       })
@@ -4063,11 +4333,19 @@ export function createEngine(canvas: HTMLCanvasElement) {
         p.group.add(tube.mesh)
         ropeTop = top.clone().add(p.plan)
         pulseMark(p.group, V(0, 0.2, 0), UP, COL.hole, tt, tt + 2)
-        tl.to(tube.p, { t: 1, duration: 2, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false }, tt + 0.5)
+        tl.to(
+          tube.p,
+          { t: 1, duration: 2, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false },
+          tt + 0.5,
+        )
         ropeTipRider(p.group, tube.curve, tt + 0.5, 2)
         addTag(k, 'Push the wick through the hole', p.group, V(0, 0.2, 0), 'tie')
         p.onMove = (at, dur) => {
-          tl.to(tube.mesh.position, { y: -13, duration: dur * 0.6, ease: 'sine.inOut', immediateRender: false }, at)
+          tl.to(
+            tube.mesh.position,
+            { y: -13, duration: dur * 0.6, ease: 'sine.inOut', immediateRender: false },
+            at,
+          )
           ropeTop = null
           p.onMove = undefined
         }
@@ -4086,8 +4364,16 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const x = cx + (i - (pots.length - 1) / 2) * gapX
           const y = hMax + 2 + ((i + 1) % pots.length) * 4 + 4
           const to = V(x, y, z)
-          tl.to(p.group.position, { x, y, z, duration: 1, ease: 'power2.inOut', immediateRender: false }, tt)
-          tl.to(p.group.rotation, { x: Math.PI, duration: 1, ease: 'power2.inOut', immediateRender: false }, tt)
+          tl.to(
+            p.group.position,
+            { x, y, z, duration: 1, ease: 'power2.inOut', immediateRender: false },
+            tt,
+          )
+          tl.to(
+            p.group.rotation,
+            { x: Math.PI, duration: 1, ease: 'power2.inOut', immediateRender: false },
+            tt,
+          )
           p.plan.copy(to)
           return to
         })
@@ -4143,7 +4429,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
           })
           tween(q, { low: 0.5 }, end, up)
           tween(knot.g.position, { y: top.y - 0.5 }, end, up)
-          if (!i) camTo(visibleParts().map((p) => p.id), end)
+          if (!i)
+            camTo(
+              visibleParts().map((p) => p.id),
+              end,
+            )
           end += up + (i ? 0 : 0.4)
         })
         addTag(k, 'One string per tin', root, apex, 'tie', { from: end })
@@ -4174,7 +4464,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
       const strands = Math.max(1, ...pots.map((p) => ropeHoles(p).length))
       // tanpa simpul gantung di langkah berikutnya, talinya satu pegangan melengkung
       const next = recipe?.steps[k + 1]
-      const loopNext = next?.aksi === 'ikat' && next.ikat?.every((q) => q.on.every((id) => get(id)?.isRope))
+      const loopNext =
+        next?.aksi === 'ikat' && next.ikat?.every((q) => q.on.every((id) => get(id)?.isRope))
       const arch = strands === 2 && pots.length === 1 && !loopNext
       let end = tt
       for (let j = 0; j < strands; j++) {
@@ -4209,7 +4500,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const arm = foot.clone().sub(c)
           for (let i = 1; i < 24; i++) {
             const a = (i / 24) * (Math.PI / 2)
-            pts.push(c.clone().addScaledVector(arm, Math.cos(a)).add(V(0, (apex.y - foot.y) * Math.sin(a), 0)))
+            pts.push(
+              c
+                .clone()
+                .addScaledVector(arm, Math.cos(a))
+                .add(V(0, (apex.y - foot.y) * Math.sin(a), 0)),
+            )
           }
         }
         pts.push(apex)
@@ -4233,7 +4529,15 @@ export function createEngine(canvas: HTMLCanvasElement) {
         for (const h of ropeHoles(p)) {
           const w = h.pos.clone().add(p.plan)
           pulseMark(root, w, h.n, COL.hole, tt, end + 0.2)
-          if (first) addTag(k, 'Push the rope in through each hole', root, w, 'tie', pots.length > 1 ? {} : { from: tt, to: end })
+          if (first)
+            addTag(
+              k,
+              'Push the rope in through each hole',
+              root,
+              w,
+              'tie',
+              pots.length > 1 ? {} : { from: tt, to: end },
+            )
           first = false
         }
       if (first) addTag(k, 'Thread the rope through the holes', root, apex, 'tie')
@@ -4247,7 +4551,9 @@ export function createEngine(canvas: HTMLCanvasElement) {
       if (plan.posisi === 'rapat')
         addTag(
           k,
-          (s.params as any).jarak ? 'Leave a gap between them' : `Pack ${plan.moves.length} pieces tightly`,
+          (s.params as any).jarak
+            ? 'Leave a gap between them'
+            : `Pack ${plan.moves.length} pieces tightly`,
           root,
           plan.moves[0].to.clone().add(V(0, plan.moves[0].p.size.h + 1, 0)),
           'fold',
@@ -4309,7 +4615,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
           const halo = makeHalo(R * 5, '#ffb862')
           halo.position.copy(glow.position)
           g.add(halo)
-          glows.push({ light: glow, power: 1500, halo, bulbs: bulbs.map((b) => b.material as THREE.Material) })
+          glows.push({
+            light: glow,
+            power: 1500,
+            halo,
+            bulbs: bulbs.map((b) => b.material as THREE.Material),
+          })
           g.visible = false
           tl.set(g, { visible: true }, t0)
           // lampu menyala bergantian dari bawah ke atas, lalu tetap menyala
@@ -4510,7 +4821,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
           tl.to(m.color, { r: c.r, g: c.g, b: c.b, duration: 1.4, immediateRender: false }, tt + 0.2)
         // logam yang dicat tidak lagi mengkilap seperti logam
         if (p.real.metalness > 0.5)
-          tl.to(p.real, { metalness: 0.05, roughness: 0.55, duration: 1.4, immediateRender: false }, tt + 0.2)
+          tl.to(
+            p.real,
+            { metalness: 0.05, roughness: 0.55, duration: 1.4, immediateRender: false },
+            tt + 0.2,
+          )
         // cat menutupi cetakan dan serat: tekstur diganti lapisan cat di tengah sapuan
         const bare = p.real.map
         if (bare && bare !== TEX.paint) {
@@ -4524,7 +4839,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
               p.real.map = x > 0.5 ? TEX.paint : bare
             },
           }
-          tl.fromTo(sw, { v: 0 }, { v: 1, duration: 1.4, ease: 'none', immediateRender: false }, tt + 0.2)
+          tl.fromTo(
+            sw,
+            { v: 0 },
+            { v: 1, duration: 1.4, ease: 'none', immediateRender: false },
+            tt + 0.2,
+          )
         }
         addTag(k, `Paint ${(s.params as any).warna ?? ''}`, p.group, zz[1], 'paint')
         tt += 1.8
@@ -4689,7 +5009,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
   const base = { sun: sun.intensity, hemi: hemiLight.intensity }
   // mode malam di hasil akhir lampu/lilin: ruangan meredup, cahaya lampu menerangi sekitarnya
   const night = { v: 0 }
-  let glows: { light: THREE.PointLight; power: number; halo: THREE.Sprite; bulbs: THREE.Material[] }[] = []
+  let glows: { light: THREE.PointLight; power: number; halo: THREE.Sprite; bulbs: THREE.Material[] }[] =
+    []
   function applyNight() {
     const L = LOOKS[look],
       v = night.v
@@ -4739,11 +5060,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
     })
     m.onBeforeCompile = (sh: any) => {
       Object.assign(sh.uniforms, GU)
-      sh.vertexShader = sh.vertexShader
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>\ntransformed += normalize(normal) * ${w.toFixed(3)};`,
-        )
+      sh.vertexShader = sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\ntransformed += normalize(normal) * ${w.toFixed(3)};`,
+      )
     }
     return m
   }
@@ -4842,7 +5162,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
     const c = box.getCenter(V()),
       size = box.getSize(V())
     const r = Math.max(size.length() / 2, 4)
-    const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * (shading === 'real' ? 0.98 : 1.08)
+    const dist =
+      (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * (shading === 'real' ? 0.98 : 1.08)
     // agak dari atas supaya bukaan, tutup dan isi bendanya terlihat
     const dir = V(0.7, 0.8, 1.25).normalize()
     camera.position.copy(c).addScaledVector(dir, dist)
@@ -4854,7 +5175,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const lo = V(9, 9, 9),
           hi = V(-9, -9, -9)
         for (let i = 0; i < 8; i++) {
-          const q = V(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)
+          const q = V(
+            i & 1 ? box.max.x : box.min.x,
+            i & 2 ? box.max.y : box.min.y,
+            i & 4 ? box.max.z : box.min.z,
+          )
           q.project(camera).setX(q.x * camera.aspect)
           lo.min(q)
           hi.max(q)
@@ -4862,7 +5187,10 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const half = d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
         const right = V().setFromMatrixColumn(camera.matrixWorld, 0),
           up = V().setFromMatrixColumn(camera.matrixWorld, 1)
-        c.addScaledVector(right, ((lo.x + hi.x) / 2) * half).addScaledVector(up, ((lo.y + hi.y) / 2) * half)
+        c.addScaledVector(right, ((lo.x + hi.x) / 2) * half).addScaledVector(
+          up,
+          ((lo.y + hi.y) / 2) * half,
+        )
         // gambar langkah boleh memakai lebar penuh; kartu galeri selalu menurut kotak persegi
         d *= Math.max((hi.x - lo.x) / (step ? camera.aspect : 1), hi.y - lo.y) / 2 / (step ? 0.76 : 0.8)
         camera.position.copy(c).addScaledVector(dir, d)
@@ -4967,7 +5295,15 @@ export function createEngine(canvas: HTMLCanvasElement) {
    * Tampilkan satu bahan dengan ukuran milik pengguna. Kalau ada foto, foto itu pecah menjadi
    * partikel berwarna yang terbang menempel ke permukaan model, lalu modelnya muncul.
    */
-  async function materialize(matId: MaterialId, size: Ukuran, photo?: string) {
+  async function materialize(
+    matId: MaterialId,
+    size: Ukuran,
+    photo?: string,
+    /** tempelkan foto ke modelnya, atau bentuk model dari siluet foto */
+    skin?: { photo: string; look: Look },
+    /** warna utama benda di foto, untuk bahan polos yang tidak ditempeli foto */
+    tint?: string,
+  ) {
     player?.kill()
     player = null
     intro?.kill()
@@ -4981,9 +5317,28 @@ export function createEngine(canvas: HTMLCanvasElement) {
     tags = []
     labels = [0]
     const mat = MATERIAL_BY_ID[matId] as Material
-    const p = makePart('bahan', matId, Object.keys(mat.ukuran)[0], false, size)
+    const p = makePart('bahan', matId, Object.keys(mat.ukuran)[0], !!size.terbuka, size)
     parts.set(p.id, p)
     if (p.isRope) p.group.position.y = 0
+    let tone: THREE.Color | null = null
+    if (tint && !skin && !p.real.map) {
+      p.real.color.set(tint)
+      tone = p.real.color.clone()
+    }
+    if (skin) {
+      p.group.visible = false
+      const face = await loadImage(skin.photo).catch(() => null)
+      if (parts.get('bahan') !== p) return
+      p.group.visible = true
+      if (face) {
+        const made = photoModel(face, skin.look, size, p.roundNow ? p.mesh.geometry : undefined)
+        p.group.clear()
+        p.group.add(dual(made.mesh, made.material, made.material))
+        // sisi yang difoto menghadap kamera
+        p.group.rotation.y = Math.atan2(camDir.x, camDir.z) + (skin.look.pose?.yaw ?? -0.25)
+        tone = made.color
+      }
+    }
     const box = new THREE.Box3().setFromObject(p.group)
     const c = box.getCenter(V())
     const r = Math.max(box.getSize(V()).length() / 2, 6)
@@ -5114,7 +5469,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       uFade: { value: 1 },
       uSize: { value: pxSize },
       uClay: {
-        value: new THREE.Color(shading === 'real' ? (mat.warnaAsli ?? '#cccccc') : '#bdbdbd'),
+        value: tone ?? new THREE.Color(shading === 'real' ? (mat.warnaAsli ?? '#cccccc') : '#bdbdbd'),
       },
     }
     const pts = new THREE.Points(

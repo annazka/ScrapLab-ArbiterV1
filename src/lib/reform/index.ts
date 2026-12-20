@@ -53,6 +53,8 @@ export const KIND_OF: Record<MaterialId, Kind> = {
   koran: 'Paper',
   kertas: 'Paper',
   tabung_kertas: 'Paper',
+  kayu: 'Wood',
+  kain: 'Fabric',
 }
 /** Bahan pelengkap yang biasanya ada di rumah: tidak dihitung saat mencocokkan stok. */
 export const SUPPLIES: Kind[] = ['Rope']
@@ -199,6 +201,8 @@ const PREVIEW: Partial<Record<Kind, MaterialId>> = {
   'Glass jar': 'toples_kaca',
   Carton: 'karton_susu',
   Paper: 'kertas',
+  Wood: 'kayu',
+  Fabric: 'kain',
 }
 
 /** "9 × 9 × 31 cm" → {l:9, w:9, h:31}. Dua angka pada wadah bulat dibaca sebagai diameter × tinggi. */
@@ -230,8 +234,13 @@ function toUkuran(mat: MaterialId, d: Dims | null, exact = false): Ukuran {
 }
 
 /** Bahan dan ukuran untuk pratinjau foto → 3D. Kardus tipis dianggap lembaran. */
-export function previewFor(kind: Kind, dims: string): { mat: MaterialId; size: Ukuran } | null {
-  let mat = PREVIEW[kind]
+export function previewFor(
+  kind: Kind,
+  dims: string,
+  /** bentuknya diambil dari siluet foto, jadi jenis apa pun bisa ditampilkan */
+  shaped = false,
+): { mat: MaterialId; size: Ukuran } | null {
+  let mat = shaped && (kind === 'Rope' || kind === 'Other') ? 'kain' : PREVIEW[kind]
   if (!mat) return null
   const d = parseDims(dims, kind)
   if (mat === 'kardus_box' && d && d.h <= 1.5) mat = 'lembar_kardus'

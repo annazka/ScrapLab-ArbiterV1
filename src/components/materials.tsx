@@ -17,6 +17,7 @@ import { go, money, read, uid, type Store } from '@/lib/store'
 import { Heading, Cta, Feedback, Modal, Photo, Submit, UploadPhoto } from './ui'
 import type { Detection } from '@/lib/ai'
 import { prepare, recognize } from '@/lib/recognize'
+import { measurePhoto, type Estimate, type Size } from '@/lib/measure'
 import { formatDims, parseDims, previewFor, ROUND_KINDS } from '@/lib/reform'
 
 const Morph = dynamic(() => import('./material-morph'), {
@@ -25,12 +26,26 @@ const Morph = dynamic(() => import('./material-morph'), {
 })
 
 /** Ukuran asli bahan. Wadah bulat: diameter × tinggi. Lainnya: panjang × lebar × tinggi. */
-function DimsField({ m, update }: { m: Material; update: (m: Material) => void }) {
+function DimsField({
+  m,
+  update,
+  shape,
+}: {
+  m: Material
+  update: (m: Material) => void
+  /** proporsi dari foto: sisi yang belum diketik mengikuti sisi pertama yang diukur */
+  shape?: Size
+}) {
   const round = ROUND_KINDS.includes(m.category)
   const d = parseDims(m.dimensions, m.category)
   const [draft, setDraft] = useState({ l: d?.l ?? 0, w: d?.w ?? 0, h: d?.h ?? 0 })
-  const put = (k: 'l' | 'w' | 'h', v: number) => {
+  const [typed, setTyped] = useState<(keyof Size)[]>([])
+  const put = (k: keyof Size, v: number) => {
     const next = { ...draft, [k]: v }
+    if (shape && v && typed.every((x) => x === k))
+      for (const other of ['l', 'w', 'h'] as const)
+        if (other !== k) next[other] = Math.round(((shape[other] * v) / shape[k]) * 10) / 10
+    if (!typed.includes(k)) setTyped([...typed, k])
     setDraft(next)
     update({ ...m, dimensions: formatDims(next, m.category) })
   }
@@ -51,10 +66,13 @@ function DimsField({ m, update }: { m: Material; update: (m: Material) => void }
   )
   return (
     <fieldset className="dims">
-      <legend>Measured size (cm)</legend>
+      <legend>{shape ? 'Size from your photo (cm)' : 'Measured size (cm)'}</legend>
       {round ? field('l', 'Diameter') : field('l', 'Length')}
       {!round && field('w', 'Width')}
       {field('h', 'Height')}
+      {shape && (
+        <p className="muted">For an exact size, measure one side and type it in. The others follow.</p>
+      )}
     </fieldset>
   )
 }
@@ -72,7 +90,15 @@ function fresh(category: Material['category'] = 'Plastic bottle'): Material {
     available: true,
   }
 }
-function MaterialFields({ m, update }: { m: Material; update: (m: Material) => void }) {
+function MaterialFields({
+  m,
+  update,
+  estimate,
+}: {
+  m: Material
+  update: (m: Material) => void
+  estimate?: Estimate
+}) {
   return (
     <div className="fields">
       <label>
@@ -139,7 +165,12 @@ function MaterialFields({ m, update }: { m: Material; update: (m: Material) => v
         />
         Available for projects
       </label>
-      <DimsField key={m.category} m={m} update={update} />
+      <DimsField
+        key={m.category + JSON.stringify(estimate?.size)}
+        m={m}
+        update={update}
+        shape={estimate?.fitted ? estimate.size : undefined}
+      />
     </div>
   )
 }
@@ -226,6 +257,8 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const [expanded, edit] = useState<string[]>([])
   /** kartu yang jenisnya ditebak di perangkat dan belum diganti pengguna */
   const [guessed, setGuessed] = useState<string[]>([])
+  /** ukuran yang diperkirakan dari foto, per kartu */
+  const [estimates, setEstimates] = useState<Record<string, Estimate | undefined>>({})
   const result = useRef<HTMLElement>(null)
   useEffect(() => {
     // tombol unggah ada di bawah foto: bawa hasil 3D terbaru ke layar
@@ -256,7 +289,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
         point: currentPhoto && m.photo === currentPhoto ? detections[m.id]?.center : undefined,
         i,
       }))
-  const preview = cur && previewFor(cur.category, cur.dimensions)
+  const preview = cur && previewFor(cur.category, cur.dimensions, !!estimates[cur.id]?.look)
   const reading = !!currentPhoto && s.busy && !items.some((m) => m.photo === currentPhoto)
   // foto berubah menjadi model di tempat yang sama, kecuali foto itu masih memuat penanda dari Gemini
   const morph = !unknown && !reading && !!cur?.photo
@@ -297,13 +330,35 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     detect((d) => ({ ...d, ...notes }))
     add(made)
   }
+  /** Ukuran benda dari fotonya. Kalau fotonya tidak jelas: ukuran umum jenis benda itu. */
+  async function size(id: string, photo: string, kind: Material['category'], name = '') {
+    const estimate = (await measurePhoto(photo, kind, name).catch(() => null)) ?? undefined
+    setEstimates((all) => ({ ...all, [id]: estimate }))
+    return estimate ? formatDims(estimate.size, kind) : ''
+  }
   /** Tanpa Gemini: kenali jenis benda di perangkat ini. Kalau tidak yakin, halaman bertanya. */
   async function guess(photo: string) {
-    const kind = await recognize(photo).catch(() => null)
-    if (!kind) return
-    const made = { ...fresh(kind), name: kind, photo }
+    const found = await recognize(photo).catch(() => null)
+    if (!found) return
+    const made = { ...fresh(found.kind), name: found.kind, photo }
+    made.dimensions = await size(made.id, photo, found.kind, found.name)
     setGuessed((all) => [...all, made.id])
     add([made])
+  }
+  /** Jenis dipilih pengguna untuk foto yang tidak dikenali. */
+  async function choose(kind: Material['category'], photo: string) {
+    const made = { ...fresh(kind), name: kind === 'Other' ? '' : kind, photo }
+    made.dimensions = await size(made.id, photo, kind)
+    add([made])
+  }
+  /** Ganti jenis satu kartu: nama hasil tebakan ikut berganti dan fotonya diukur ulang. */
+  function recast(m: Material, category: Material['category']) {
+    setGuessed((all) => all.filter((id) => id !== m.id))
+    const name = m.name === m.category ? (category === 'Other' ? '' : category) : m.name
+    if (!m.photo) return patch(m.id, { category, name })
+    void s.run(async () =>
+      patch(m.id, { category, name, dimensions: await size(m.id, m.photo, category) }),
+    )
   }
   useEffect(() => {
     // unduh lebih awal supaya foto pertama cepat dikenali; kegagalan ditangani saat foto dibaca
@@ -359,8 +414,10 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               {preview ? (
                 <Morph
                   mat={preview.mat}
-                  size={preview.size}
+                  size={{ ...preview.size, terbuka: preview.size.terbuka || estimates[cur.id]?.open }}
                   photo={cur.photo}
+                  look={estimates[cur.id]?.look}
+                  tint={estimates[cur.id]?.tint}
                   label={'Material ' + (at + 1) + ' · ' + (cur.name.trim() || cur.category)}
                 />
               ) : (
@@ -370,17 +427,8 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
                 What is in the photo?
                 <select
                   value={cur.category}
-                  onChange={(e) => {
-                    const category = e.target.value as Material['category']
-                    // nama hasil tebakan ikut berganti selama belum diketik sendiri
-                    patch(cur.id, {
-                      category,
-                      ...(cur.name === cur.category
-                        ? { name: category === 'Other' ? '' : category }
-                        : {}),
-                    })
-                    setGuessed((all) => all.filter((id) => id !== cur.id))
-                  }}
+                  disabled={s.busy}
+                  onChange={(e) => recast(cur, e.target.value as Material['category'])}
                 >
                   {kinds.map((c) => (
                     <option key={c}>{c}</option>
@@ -389,8 +437,10 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               </label>
               {guessed.includes(cur.id) && (
                 <p className="muted">
-                  Recognised on this device. Not right? Choose another material. The size shown is
-                  typical, so enter yours if you have measured it.
+                  Recognised on this device. Not right? Choose another material.{' '}
+                  {estimates[cur.id]?.fitted
+                    ? 'The shape follows your photo. The scale is an estimate.'
+                    : 'The size shown is typical for this material.'}
                 </p>
               )}
             </section>
@@ -434,11 +484,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               <p className="muted">It could not be recognised for sure. Choose the closest material.</p>
               <div className="kindPick">
                 {kinds.map((c) => (
-                  <button
-                    type="button"
-                    key={c}
-                    onClick={() => add([{ ...fresh(c), name: c === 'Other' ? '' : c, photo: unknown }])}
-                  >
+                  <button type="button" key={c} onClick={() => void s.run(() => choose(c, unknown))}>
                     {c}
                   </button>
                 ))}
@@ -561,7 +607,13 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
                         <Trash2 />
                       </button>
                     </div>
-                    <MaterialFields m={m} update={(item) => patch(m.id, item)} />
+                    <MaterialFields
+                      m={m}
+                      estimate={estimates[m.id]}
+                      update={(item) =>
+                        item.category !== m.category ? recast(m, item.category) : patch(m.id, item)
+                      }
+                    />
                     {m.condition !== 'Clean' && (
                       <p className="safety">
                         This item will stay out of recommendations. Only use clean, uncontaminated

@@ -14,8 +14,8 @@ test('every material has recognition labels', () => {
 })
 
 test('a clear match names the material, anything else is left for the user to answer', () => {
-  assert.equal(classify([vector('a shoe box')], labels), 'Cardboard')
-  assert.equal(classify([vector('a tin can'), vector('an empty metal can')], labels), 'Tin can')
+  assert.deepEqual(classify([vector('a shoe box')], labels), { kind: 'Cardboard', name: 'a shoe box' })
+  assert.equal(classify([vector('a tin can'), vector('an empty metal can')], labels)?.kind, 'Tin can')
   assert.equal(classify([vector('a person')], labels), null)
   const even = labels.filter((l) => ['a rope', 'a glass jar', 'a t-shirt', 'a tin can'].includes(l.name))
   const mixed = new Float64Array(512)

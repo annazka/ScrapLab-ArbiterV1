@@ -25,8 +25,10 @@ function unit(v: Vector) {
   return a.map((x) => x / n)
 }
 
-/** Kategori yang paling cocok dengan vektor-vektor foto, atau null kalau tidak yakin atau bukan bahan. */
-export function classify(views: Vector[], labels: Label[]): Kind | null {
+export type Found = { kind: Kind; name: string }
+
+/** Kategori dan contoh benda yang paling cocok dengan foto, atau null kalau tidak yakin atau bukan bahan. */
+export function classify(views: Vector[], labels: Label[]): Found | null {
   const sum = new Float64Array(views[0].length)
   for (const v of views) unit(v).forEach((x, i) => (sum[i] += x))
   const image = unit(sum)
@@ -43,7 +45,14 @@ export function classify(views: Vector[], labels: Label[]): Kind | null {
     share.set(l.kind, (share.get(l.kind) ?? 0) + p)
   })
   const [kind, p] = [...share].sort((a, b) => b[1] - a[1])[0]
-  return kind === 'Other' || p / total < SURE ? null : kind
+  if (kind === 'Other' || p / total < SURE) return null
+  // lembaran atau kotak: putuskan dari jumlah semua contohnya, baru pilih contoh yang paling mirip
+  const own = labels.map((l, i) => ({ ...l, s: scores[i] })).filter((l) => l.kind === kind)
+  const flat = (l: Label) => /sheet|stack/.test(l.name)
+  const weight = (l: { s: number }) => Math.exp(l.s - top)
+  const lean = own.reduce((s, l) => s + (flat(l) ? weight(l) : -weight(l)), 0)
+  const group = own.filter((l) => flat(l) === lean > 0)
+  return { kind, name: group.sort((a, b) => b.s - a.s)[0].name }
 }
 
 async function load() {
@@ -95,7 +104,7 @@ function pixels(img: ImageBitmap) {
 }
 
 /** Kenali satu benda utama di foto, sepenuhnya di perangkat pengguna. Fotonya tidak dikirim ke mana pun. */
-export async function recognize(photo: string): Promise<Kind | null> {
+export async function recognize(photo: string): Promise<Found | null> {
   const { ort, labels, session } = await prepare()
   const img = await createImageBitmap(await (await fetch(photo)).blob())
   const input = new ort.Tensor('float32', pixels(img), [VIEWS.length, 3, SIDE, SIDE])
