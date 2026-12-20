@@ -343,10 +343,15 @@ export function rank(materials: Material[], p: Preferences) {
     .sort((a, b) => b.score - a.score)
 }
 export type Outcome = 'Keep' | 'Sell' | 'Donate' | 'Share' | 'Sold' | 'Donated'
+/** Satu bahan yang dipakai proyek: berapa buah dan berapa gram yang benar-benar terpakai. */
+export type Used = { material_id: string | null; quantity: number; weight: number; kind: Kind }
 export type Project = {
   id: string
   template_id: Key
+  /** bahan utama */
   material_id: string
+  /** semua bahan yang dipakai; proyek lama hanya mencatat bahan utamanya */
+  used?: Used[]
   weight: number
   outcome: Outcome
   photo: string
@@ -404,21 +409,48 @@ export const empty: Workspace = {
   saved: [],
   name: '',
 }
+/** Bahan yang dipakai proyek. Proyek lama hanya punya bahan utama, satu buah. */
+export function usedBy(p: Project): Used[] {
+  return p.used?.length
+    ? p.used
+    : [
+        {
+          material_id: p.material_id,
+          quantity: 1,
+          weight: p.weight,
+          kind: recipes[p.template_id].kind,
+        },
+      ]
+}
 export function complete(w: Workspace, project: Project): Workspace {
-  const m = w.materials.find((m) => m.id === project.material_id)
   if (w.projects.some((p) => p.id === project.id)) throw Error('Project already completed.')
-  if (
-    !m ||
-    !usable(m) ||
-    m.category !== recipes[project.template_id].kind ||
-    project.weight <= 0 ||
-    project.weight > m.weight
-  )
-    throw Error('Check your available material and weight.')
+  const used = usedBy(project)
+  const take = new Map<string, number>()
+  for (const u of used) {
+    const m = w.materials.find((m) => m.id === u.material_id)
+    const n = (take.get(u.material_id ?? '') ?? 0) + u.quantity
+    if (
+      !m ||
+      !usable(m) ||
+      m.category !== u.kind ||
+      !Number.isInteger(u.quantity) ||
+      u.quantity < 1 ||
+      n > m.quantity ||
+      !(u.weight > 0) ||
+      u.weight > m.weight * u.quantity
+    )
+      throw Error('Check your available material and weight.')
+    take.set(m.id, n)
+  }
+  if (!used.some((u) => u.kind === recipes[project.template_id].kind))
+    throw Error('Include the ' + recipes[project.template_id].kind.toLowerCase() + ' you used.')
+  const total = Math.round(used.reduce((n, u) => n + u.weight, 0) * 100) / 100
   return {
     ...w,
-    materials: w.materials.map((x) => (x === m ? { ...x, quantity: x.quantity - 1 } : x)),
-    projects: [project, ...w.projects],
+    materials: w.materials.map((x) =>
+      take.has(x.id) ? { ...x, quantity: x.quantity - take.get(x.id)! } : x,
+    ),
+    projects: [{ ...project, weight: total }, ...w.projects],
   }
 }
 

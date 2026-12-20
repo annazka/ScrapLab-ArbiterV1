@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Hammer, HandHeart, Recycle } from 'lucide-react'
-import { catalog, recipes } from '@/lib/catalog'
+import { recipes, usedBy } from '@/lib/catalog'
 import { money, type Store } from '@/lib/store'
 import { Heading, Photo } from './ui'
 import { weight, Metric } from './account'
 
-const colors = ['#0a5138', '#bfdf55', '#fa7616']
+const colors = ['#0a5138', '#bfdf55', '#fa7616', '#5d8fb5', '#c9a227', '#8a5a9e', '#b7c2b9']
 export default function Impact({ s }: { s: Store }) {
   const [days, set] = useState(0)
   const since = new Date()
@@ -15,11 +15,13 @@ export default function Impact({ s }: { s: Store }) {
   const total = (key: 'weight' | 'revenue' | 'savings') =>
     entries.reduce((n, p) => n + Number(p[key]), 0)
   const grams = total('weight')
-  const chart = catalog.map((r, i) => ({
-    material: r.kind,
-    color: colors[i],
-    grams: entries.reduce((n, p) => n + (p.template_id === r.id ? p.weight : 0), 0),
-  }))
+  // berat per jenis bahan, dari semua bahan yang dipakai tiap proyek
+  const byKind = new Map<string, number>()
+  for (const p of entries)
+    for (const u of usedBy(p)) byKind.set(u.kind, (byKind.get(u.kind) ?? 0) + u.weight)
+  const chart = [...byKind]
+    .sort((a, b) => b[1] - a[1])
+    .map(([material, grams], i) => ({ material, grams, color: colors[Math.min(i, colors.length - 1)] }))
   const slices = chart.map((c, i) => {
     const from = chart.slice(0, i).reduce((n, p) => n + p.grams, 0)
     return c.color + ' ' + (from * 100) / grams + '% ' + ((from + c.grams) * 100) / grams + '%'
@@ -116,7 +118,7 @@ export default function Impact({ s }: { s: Store }) {
                       {recipes[p.template_id].name}
                     </div>
                   </td>
-                  <td>{recipes[p.template_id].kind}</td>
+                  <td>{[...new Set(usedBy(p).map((u) => u.kind))].join(', ')}</td>
                   <td>{weight(p.weight)}</td>
                   <td>
                     <span className={p.outcome === 'Donated' ? 'donated' : ''}>

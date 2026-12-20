@@ -68,12 +68,45 @@ export function currentBuild(path: string, index: number) {
         : cardImage(recipe.id, 'real'),
   }
 }
-export const buildKey = (owner: string) => 'scraplab-build-' + owner
-export function readBuild(owner: string) {
+/** Langkah terakhir tiap panduan; `index` -1 berarti selesai atau dihapus dari daftar. */
+export type Saves = Record<string, { index: number; at: number }>
+/** Paling banyak panduan yang diingat; yang paling lama dibuka dilupakan. */
+export const KEEP = 12
+export const buildKey = (owner: string) => 'scraplab-builds-' + owner
+/** Gabungkan catatan dari perangkat ini dan dari akun: yang paling baru menang. */
+export function merge(...all: unknown[]): Saves {
+  const out: Saves = {}
+  for (const saves of all) {
+    if (!saves || typeof saves !== 'object') continue
+    for (const [path, v] of Object.entries(saves as Record<string, unknown>)) {
+      const { index, at } = (v ?? {}) as { index?: unknown; at?: unknown }
+      if (!Number.isInteger(index) || typeof at !== 'number') continue
+      if (!out[path] || out[path].at < at) out[path] = { index: index as number, at }
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(out)
+      .sort(([, a], [, b]) => b.at - a.at)
+      .slice(0, KEEP),
+  )
+}
+/** Panduan yang sedang dikerjakan, terbaru dulu. */
+export function inProgress(saves: Saves) {
+  return Object.entries(saves)
+    .filter(([, v]) => v.index >= 0)
+    .sort(([, a], [, b]) => b.at - a.at)
+    .flatMap(([path, v]) => {
+      const build = currentBuild(path, v.index)
+      return build ? [build] : []
+    })
+}
+/** Catatan di perangkat ini, termasuk format lama yang hanya menyimpan satu panduan. */
+export function readSaves(owner: string): Saves {
   try {
-    const data = JSON.parse(localStorage.getItem(buildKey(owner)) || 'null')
-    if (data && typeof data.path === 'string') return currentBuild(data.path, data.index)
+    const old = JSON.parse(localStorage.getItem('scraplab-build-' + owner) || 'null')
+    const legacy = old && typeof old.path === 'string' ? { [old.path]: { index: old.index, at: 1 } } : {}
+    return merge(legacy, JSON.parse(localStorage.getItem(buildKey(owner)) || 'null'))
   } catch {
-    /* Storage may be disabled. */
+    return {}
   }
 }

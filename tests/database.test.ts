@@ -28,6 +28,10 @@ test('Supabase migration, private data, atomic impact and marketplace visibility
  `)
   await db.exec(readFileSync('supabase/migrations/202612140001_scraplab.sql', 'utf8'))
   await db.exec(readFileSync('supabase/migrations/202612200001_members_only.sql', 'utf8'))
+  const all = readFileSync('supabase/migrations/202612210001_all_materials.sql', 'utf8')
+  await db.exec(all.replace("notify pgrst,'reload schema';", ''))
+  // running it twice is safe
+  await db.exec(all.replace("notify pgrst,'reload schema';", ''))
   const rows = async (sql: string) => (await db.query(sql)).rows
   for (const r of catalog)
     assert.deepEqual(
@@ -67,10 +71,47 @@ test('Supabase migration, private data, atomic impact and marketplace visibility
   assert.equal((await rows('select * from listing_inquiries')).length, 1)
   await db.exec(`select confirm_transfer('${pid}',4)`)
   await assert.rejects(db.exec(`select confirm_transfer('${pid}',4)`))
+  // several materials in one project: every one leaves the stock and counts toward impact
+  const rope = randomUUID(),
+    two = randomUUID()
+  await db.exec(`insert into materials(id,name,category,quantity,weight,condition) values
+ ('${rope}','Rope','Rope',1,30,'Clean'),('${randomUUID()}','Bottles','Plastic bottle',0,40,'Clean')`)
+  const used = (rows: object[]) =>
+    db.exec(
+      `select finish_project_materials('${two}','planter','${JSON.stringify(rows)}'::jsonb,'Keep','photo','',0)`,
+    )
+  await assert.rejects(used([{ material_id: rope, quantity: 1, weight: 20 }]))
+  await assert.rejects(
+    used([
+      { material_id: mid, quantity: 2, weight: 50 },
+      { material_id: rope, quantity: 1, weight: 20 },
+    ]),
+  )
+  await assert.rejects(used([{ material_id: mid, quantity: 1, weight: 101 }]))
+  await used([
+    { material_id: mid, quantity: 1, weight: 70 },
+    { material_id: rope, quantity: 1, weight: 25 },
+  ])
+  assert.deepEqual(await rows(`select quantity from materials where id in ('${mid}','${rope}')`), [
+    { quantity: 0 },
+    { quantity: 0 },
+  ])
+  assert.deepEqual(await rows(`select weight::int from impact_records where project_id='${two}'`), [
+    { weight: 95 },
+  ])
+  assert.deepEqual(
+    await rows(
+      `select kind,quantity,weight::int from project_materials where project_id='${two}' order by kind`,
+    ),
+    [
+      { kind: 'Plastic bottle', quantity: 1, weight: 70 },
+      { kind: 'Rope', quantity: 1, weight: 25 },
+    ],
+  )
   await db.exec('reset app.uid; set role anon')
   await assert.rejects(db.exec('select * from marketplace_listings'))
   await assert.rejects(db.exec('select * from materials'))
   assert.deepEqual(await rows('select platform_impact() as totals'), [
-    { totals: { weight: 80, total: 1, kept: 0, transferred: 1 } },
+    { totals: { weight: 175, total: 2, kept: 1, transferred: 1 } },
   ])
 })

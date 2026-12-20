@@ -69,3 +69,28 @@ export function inOrder<T>(list: T[], box: (x: T) => Box | undefined): T[] {
     ...list.filter((x) => !box(x)),
   ]
 }
+
+/**
+ * Bagian foto untuk foto satu benda: kotaknya ditambah sedikit ruang, lalu diperlebar supaya
+ * tidak lebih sempit dari 3:4 atau lebih lebar dari 4:3. Hasilnya dalam piksel foto.
+ * Kosong kalau bendanya sudah hampir memenuhi foto.
+ */
+export function zoomTo(box: Box, width: number, height: number) {
+  let [l, t, r, b] = [box[0] * width, box[1] * height, box[2] * width, box[3] * height]
+  if ((r - l) * (b - t) > 0.6 * width * height) return
+  const pad = 0.12 * Math.max(r - l, b - t)
+  ;[l, t, r, b] = [l - pad, t - pad, r + pad, b + pad]
+  const w = r - l,
+    h = b - t
+  const grow = (from: number, to: number, size: number, want: number) => {
+    const extra = Math.max(0, want - (to - from)) / 2
+    let a = from - extra,
+      z = to + extra
+    if (a < 0) [a, z] = [0, z - a]
+    if (z > size) [a, z] = [Math.max(0, a - (z - size)), size]
+    return [Math.max(0, a), Math.min(size, z)]
+  }
+  ;[l, r] = grow(l, r, width, h * 0.75)
+  ;[t, b] = grow(t, b, height, w * 0.75)
+  return { x: Math.round(l), y: Math.round(t), w: Math.round(r - l), h: Math.round(b - t) }
+}

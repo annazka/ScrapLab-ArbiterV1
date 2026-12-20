@@ -56,38 +56,36 @@ export const KIND_OF: Record<MaterialId, Kind> = {
   kayu: 'Wood',
   kain: 'Fabric',
 }
-/** Bahan pelengkap yang biasanya ada di rumah: tidak dihitung saat mencocokkan stok. */
-export const SUPPLIES: Kind[] = ['Rope']
-
 /**
- * Jumlah sampah yang dibutuhkan resep, per jenis. Lembaran kardus bisa dipotong dari satu kardus,
- * jadi lembaran hanya menambah satu kardus kalau resep tidak memakai kotak kardus.
+ * Sampah yang dibutuhkan resep, per jenis. Semua bahan dihitung; hanya alat dan bahan isian
+ * (cat, tanah, lem) yang tidak. Tiap lembar kardus dihitung satu kardus lagi, karena kotak yang
+ * dirakit tidak bisa sekaligus dipotong. Tali yang hanya dililitkan sebagai hiasan juga dihitung.
  */
 export function needsOf(r: Recipe) {
   const out: Partial<Record<Kind, number>> = {}
-  let sheets = 0
   for (const p of r.parts) {
-    if (p.bahan === 'lembar_kardus') {
-      sheets++
-      continue
-    }
     const k = KIND_OF[p.bahan]
     out[k] = (out[k] ?? 0) + 1
   }
-  if (sheets && !out.Cardboard) out.Cardboard = 1
+  if (!out.Rope && allNeeds(r).some((n) => n.icon === 'rope' && /rope|twine|cord/i.test(n.name)))
+    out.Rope = 1
   return out
 }
 /** Jenis sampah utama resep (bagian pertama). */
 export const mainKind = (r: Recipe) => KIND_OF[r.parts[0].bahan]
-/** Kekurangan bahan untuk resep ini dibanding stok; kosong berarti bisa dibuat. */
-export function missingFor(r: Recipe, have: Partial<Record<Kind, number>>) {
+/** Panduan botol tunggal: satu botol dan tali untuk menggantungnya. */
+export const BOTTLE_NEEDS: Partial<Record<Kind, number>> = { 'Plastic bottle': 1, Rope: 1 }
+/** Kekurangan dibanding stok; kosong berarti cukup. */
+export function missingStock(needs: Partial<Record<Kind, number>>, have: Partial<Record<Kind, number>>) {
   // setiap botol datang dengan tutupnya sendiri
   const stock = { ...have, 'Bottle cap': (have['Bottle cap'] ?? 0) + (have['Plastic bottle'] ?? 0) }
-  return Object.entries(needsOf(r))
-    .filter(([k]) => !SUPPLIES.includes(k as Kind))
+  return Object.entries(needs)
     .map(([k, n]) => ({ kind: k as Kind, n: (n as number) - (stock[k as Kind] ?? 0) }))
     .filter((x) => x.n > 0)
 }
+/** Kekurangan bahan untuk resep ini dibanding stok; kosong berarti bisa dibuat. */
+export const missingFor = (r: Recipe, have: Partial<Record<Kind, number>>) =>
+  missingStock(needsOf(r), have)
 /** Proyek katalog (dengan pencatatan dampak) yang memakai resep ini, kalau ada. */
 export const projectFor = (rid: string) =>
   (Object.keys(RECIPE_FOR) as Key[]).find((k) => RECIPE_FOR[k] === rid)

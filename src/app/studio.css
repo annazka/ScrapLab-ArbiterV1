@@ -3195,3 +3195,61 @@ progress::-moz-progress-bar {
     z-index: 2;
   }
 }
+.instructions .guide .short {
+  color: #a8431b;
+  font-weight: 600;
+}
+.recentBuilds .building {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.recentBuilds .building > a {
+  flex: 1;
+  min-width: 0;
+}
+.recentBuilds .building > .icon {
+  flex: none;
+  color: #456556;
+}
+.usedList {
+  display: grid;
+  gap: 10px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.usedList legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.usedRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 104px 36px;
+  gap: 10px;
+  align-items: end;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.usedRow > span {
+  display: grid;
+  gap: 2px;
+  align-self: center;
+  min-width: 0;
+}
+.usedRow small {
+  color: #456556;
+  font-size: 0.82rem;
+}
+.usedRow label {
+  font-size: 0.82rem;
+}
+@media (max-width: 520px) {
+  .usedRow {
+    grid-template-columns: 1fr 1fr 36px;
+  }
+  .usedRow > span {
+    grid-column: 1 / -1;
+  }
+}

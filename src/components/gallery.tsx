@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
-import { Check, Search } from 'lucide-react'
-import { bottleSteps, readBuild } from '@/lib/builds'
+import { Check, Search, X } from 'lucide-react'
+import { bottleSteps } from '@/lib/builds'
 import { Modal } from './ui'
 import { Projects } from './account'
 import { ProjectCards, useFavorites } from './cards'
 import { fly } from '@/lib/flight'
 import { RECIPE_FOR, recipeById, recipeNeeds } from '@/lib/reform'
 import { usable, type Key, type Kind } from '@/lib/catalog'
-import { RECIPES, mainKind, missingFor, needsOf, SUPPLIES } from '@/lib/reform'
+import { BOTTLE_NEEDS, RECIPES, mainKind, missingFor, missingStock, needsOf } from '@/lib/reform'
 import { cardImage, cardView, setCardView, VIEWS } from '@/lib/reform/card'
 
 import { go, type Store } from '@/lib/store'
@@ -51,22 +51,18 @@ export function Gallery({ s, completed = false }: { s: Store; completed?: boolea
       out[m.category] = (out[m.category] ?? 0) + m.quantity
     return out
   }, [s.data.materials])
-  const last = readBuild(s.owner)
+  const building = s.builds
   const [tab, select] = useState(completed ? 'Completed' : 'In progress')
   const { pins } = useFavorites(s)
   const [review, inspect] = useState('')
   const poster = useRef<HTMLImageElement>(null)
   const single = review === 'planter'
   const plan = review && !single ? recipeById(RECIPE_FOR[review as Key] ?? review) : undefined
-  const required: Partial<Record<Kind, number>> = plan ? needsOf(plan) : { 'Plastic bottle': 1 }
+  const required: Partial<Record<Kind, number>> = plan ? needsOf(plan) : BOTTLE_NEEDS
   const extras = plan
     ? recipeNeeds(plan).map((n) => n.name)
     : bottleSteps.slice(1, -1).map((step) => step[2])
-  const shortages = plan
-    ? missingFor(plan, stock)
-    : stock['Plastic bottle']
-      ? []
-      : [{ kind: 'Plastic bottle', n: 1 }]
+  const shortages = plan ? missingFor(plan, stock) : missingStock(BOTTLE_NEEDS, stock)
 
   const have = stock
   const any = WASTE.some((k) => (have[k] ?? 0) > 0)
@@ -77,7 +73,7 @@ export function Gallery({ s, completed = false }: { s: Store; completed?: boolea
   const [view, pickView] = useState(cardView)
 
   const q = query.trim().toLowerCase()
-  const bottleReady = !!have['Plastic bottle']
+  const bottleReady = !missingStock(BOTTLE_NEEDS, have).length
   const showBottle =
     (level === 'All' || level === 'Beginner') &&
     (kind === 'All' || kind === 'Plastic bottle') &&
@@ -105,24 +101,36 @@ export function Gallery({ s, completed = false }: { s: Store; completed?: boolea
       <div className="tabs projectTabs" role="group" aria-label="My projects">
         {['In progress', 'Completed', 'Saved guides'].map((label, i) => (
           <button key={label} aria-pressed={tab === label} onClick={() => select(label)}>
-            {label} <span>{[Number(!!last), s.data.projects.length, pins.length][i]}</span>
+            {label} <span>{[building.length, s.data.projects.length, pins.length][i]}</span>
           </button>
         ))}
       </div>
       <section className="projectShelf" aria-label={tab}>
         {tab === 'In progress' ? (
           <div className="recentBuilds">
-            {last ? (
-              <a href={'#workshop/' + last.path + '/resume'}>
-                <img src={last.photo} alt="" />
-                <div>
-                  <strong>{last.name}</strong>
-                  <p>
-                    Resume · Step {Math.min(last.index + 1, last.total)} of {last.total}
-                  </p>
-                  <progress value={Math.min(last.index + 1, last.total)} max={last.total} />
+            {building.length ? (
+              building.map((last) => (
+                <div className="building" key={last.path}>
+                  <a href={'#workshop/' + last.path + '/resume'}>
+                    <img src={last.photo} alt="" />
+                    <div>
+                      <strong>{last.name}</strong>
+                      <p>
+                        Resume · Step {Math.min(last.index + 1, last.total)} of {last.total}
+                      </p>
+                      <progress value={Math.min(last.index + 1, last.total)} max={last.total} />
+                    </div>
+                  </a>
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={'Remove ' + last.name + ' from in progress'}
+                    onClick={() => s.track(last.path, null)}
+                  >
+                    <X />
+                  </button>
                 </div>
-              </a>
+              ))
             ) : (
               <div className="shelfNote">
                 <strong>Choose your first build</strong>
@@ -141,24 +149,22 @@ export function Gallery({ s, completed = false }: { s: Store; completed?: boolea
           <div className="checkStock">
             <img ref={poster} src={plan ? cardImage(plan.id, view) : '/studio/planter.webp'} alt="" />
             <h3>Materials in your inventory</h3>
-            {Object.entries(required)
-              .filter(([k]) => !SUPPLIES.includes(k as Kind))
-              .map(([k, n]) => {
-                const gap = shortages.find((x) => x.kind === k)?.n ?? 0
-                const available =
-                  (stock[k as Kind] ?? 0) + (k === 'Bottle cap' ? (stock['Plastic bottle'] ?? 0) : 0)
-                return (
-                  <div key={k} className="stockLine">
-                    <div>
-                      <strong>{k}</strong>
-                      <p>
-                        Need {n} · Have {available}
-                      </p>
-                    </div>
-                    <strong>{gap ? 'Missing ' + gap : '✓ Ready'}</strong>
+            {Object.entries(required).map(([k, n]) => {
+              const gap = shortages.find((x) => x.kind === k)?.n ?? 0
+              const available =
+                (stock[k as Kind] ?? 0) + (k === 'Bottle cap' ? (stock['Plastic bottle'] ?? 0) : 0)
+              return (
+                <div key={k} className="stockLine">
+                  <div>
+                    <strong>{k}</strong>
+                    <p>
+                      Need {n} · Have {available}
+                    </p>
                   </div>
-                )
-              })}
+                  <strong>{gap ? 'Missing ' + gap : '✓ Ready'}</strong>
+                </div>
+              )
+            })}
             {required['Bottle cap'] && <small>Each bottle includes one cap.</small>}
             {!!extras.length && (
               <>
@@ -276,13 +282,13 @@ export function Gallery({ s, completed = false }: { s: Store; completed?: boolea
                     <Check /> You have enough
                   </p>
                 ) : (
-                  <p className="uses">Uses 1 plastic bottle</p>
+                  <p className="uses">Uses 1 plastic bottle, 1 rope</p>
                 )}
               </a>
             </li>
           )}
           {list.map(({ r, kind: k, missing }) => {
-            const needs = Object.entries(needsOf(r)).filter(([x]) => !SUPPLIES.includes(x as Kind))
+            const needs = Object.entries(needsOf(r))
             return (
               <li key={r.id} data-ready={!missing.length} style={{ order: missing.length ? 1 : 0 }}>
                 <a
