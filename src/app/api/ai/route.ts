@@ -1,7 +1,8 @@
 import { publicConfig } from '@/lib/public-config'
 import { createClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { catalog, recipes } from '@/lib/catalog'
+import { findGuides } from '@/lib/finder'
+import { type Kind, recipes } from '@/lib/catalog'
 import { buildPlan, payload, responses } from '@/lib/ai'
 const fail = (error: string, status: number) => Response.json({ error }, { status })
 export async function POST(req: Request) {
@@ -34,14 +35,22 @@ export async function POST(req: Request) {
       verify:
         'Assess whether the visible materials and finished result match the chosen project. Mention uncertainty. Never certify structural safety or environmental claims.',
       suggest:
-        'Rank only relevant catalog projects for the inventory and preferences. Explain any missing tools or material. Return an empty array for unsupported projects.',
+        'Pick up to three matching project IDs from context. Give a short reason and a safe alternative for a missing supply where possible. Never override tool safety or claim missing items are available. Zero minutes means unlimited.',
       plan: 'Adapt the supplied steps to the stock dimensions. Keep exactly the same step count, order, operation and object. Only customize instruction text and duration in seconds. Preserve safety precautions.',
     }
     const context =
       q.task === 'plan'
         ? recipes[q.id]
         : q.task === 'suggest'
-          ? catalog.map(({ steps, ...item }) => item)
+          ? findGuides(
+              q.stock.reduce<Partial<Record<Kind, number>>>((stock, item) => {
+                stock[item.category] = (stock[item.category] ?? 0) + item.quantity
+                return stock
+              }, {}),
+              q.preferences,
+            )
+              .slice(0, 10)
+              .map(({ route, score, ...item }) => item)
           : q.task === 'verify'
             ? recipes[q.id].name
             : null

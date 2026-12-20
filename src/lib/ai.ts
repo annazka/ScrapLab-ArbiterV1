@@ -17,12 +17,10 @@ export const input = z.discriminatedUnion('task', [
       )
       .max(50),
     preferences: z.object({
-      tools: z.string().max(200),
+      tools: z.array(short).max(50),
       category: short,
       skill: short,
-      minutes: z.number().positive(),
-      budget: z.number().nonnegative(),
-      use: short,
+      minutes: z.number().nonnegative(),
     }),
   }),
   z.object({ task: z.literal('plan'), id: z.enum(ids), dimensions: z.string().max(100) }),
@@ -60,7 +58,7 @@ export const responses = {
     visibleMaterials: z.array(short).max(10),
     inconsistencies: short,
   }),
-  suggest: z.object({ projects: z.array(z.object({ id: z.enum(ids), reason: short })).max(3) }),
+  suggest: z.object({ projects: z.array(z.object({ id: short, reason: short })).max(3) }),
   plan: z.object({
     steps: z
       .array(
