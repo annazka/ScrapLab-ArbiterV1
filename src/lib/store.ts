@@ -87,10 +87,17 @@ export function useStore() {
     total: number
     kept: number
     transferred: number
-  }>()
+  } | null>()
   async function refreshPublic(client: SupabaseClient) {
     const totals = await client.rpc('platform_impact')
-    if (!totals.error) setImpact(totals.data)
+    const data = totals.data
+    setImpact(
+      !totals.error &&
+        data &&
+        [data.weight, data.total, data.kept, data.transferred].every(Number.isFinite)
+        ? data
+        : null,
+    )
   }
   useEffect(() => {
     let live = true,

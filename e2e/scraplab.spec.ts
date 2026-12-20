@@ -558,3 +558,50 @@ test('live camera captures a frame and releases the stream, upload stays availab
   await expect(page.locator('.photo-strip img')).toHaveAttribute('src', /^data:image\/jpeg/)
   await expect(page.getByText('Upload photo')).toBeVisible()
 })
+
+test('landing guides lock at step two and continue after email login', async ({ page }) => {
+  await page.route('**/api/config', (r) =>
+    r.fulfill({ json: { url: 'https://example.supabase.co', key: 'sb_publishable_test', ai: false } }),
+  )
+  await page.route('https://example.supabase.co/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path.endsWith('/platform_impact'))
+      return r.fulfill({ json: { total: 12, weight: 1500, transferred: 0, kept: 9 } })
+    if (path.endsWith('/token'))
+      return r.fulfill({
+        json: {
+          access_token: 'test',
+          refresh_token: 'test',
+          expires_in: 3600,
+          token_type: 'bearer',
+          user: { id: '12345678-0000-0000-0000-000000000001', email: 'tester@example.org' },
+        },
+      })
+    return r.fulfill({ json: [] })
+  })
+  await page.goto('/')
+  await expect(page.locator('#our-impact dd')).toHaveText(['1.5 kg', '12', '9', '0'])
+  const dialog = page.getByRole('dialog')
+  for (const name of ['Desk organizer', 'Pencil cup', 'Bottle planter']) {
+    await page.locator('#explore').getByText(name, { exact: true }).click()
+    await expect(dialog).toContainText('Step 1 of')
+    await dialog.getByText('Next step').click()
+    await expect(dialog.locator('[inert]')).toHaveCSS('filter', /blur/)
+    await expect(dialog.getByText('Sign in to continue')).toBeVisible()
+    if (name !== 'Bottle planter') await page.keyboard.press('Escape')
+  }
+  await dialog.getByRole('link', { name: 'Sign in', exact: true }).click()
+  await page.getByPlaceholder('you@example.com').fill('tester@example.org')
+  await page.getByPlaceholder('Password').fill('test-password')
+  await page.locator('form .hot').click()
+  await expect(page.getByText('Step 2 of 6')).toBeVisible()
+})
+test('members can read the next step in the landing dialog', async ({ page }) => {
+  await account(page)
+  await page.goto('/#home')
+  await expect(page.locator('.mast .login')).toHaveText('Overview')
+  await page.locator('#explore').getByText('Bottle planter').click()
+  await page.getByText('Next step').click()
+  await expect(page.getByRole('dialog')).toContainText('Cut a window')
+  await expect(page.locator('.guideGate')).toHaveCount(0)
+})

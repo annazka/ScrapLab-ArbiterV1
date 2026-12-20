@@ -104,6 +104,7 @@ export default function Page() {
     return (
       <Auth
         key={page}
+        continueGuide={['signin', 'signup'].includes(page) ? id : undefined}
         signup={page !== 'signin' && page !== 'reset'}
         s={s}
         reset={page === 'reset' && !!s.session}
@@ -246,6 +247,7 @@ export default function Page() {
             rid ? (
               <Workshop
                 route={param}
+                secondStep={!!id && path.split('/')[2] === 'second'}
                 resume={path.split('/')[2] === 'resume'}
                 bottle={param === 'planter'}
                 key={rid}

@@ -18,9 +18,11 @@ import { currentBuild, readBuild } from '@/lib/builds'
 
 export function Auth({
   s,
+  continueGuide,
   signup = false,
   reset = false,
 }: {
+  continueGuide?: string
   signup?: boolean
   s: Store
   reset?: boolean
@@ -46,7 +48,12 @@ export function Auth({
   const register = mode === 'register',
     forgot = mode === 'forgot'
   function switchTo(next: string) {
-    if (next !== 'forgot') history.replaceState(null, '', next === 'register' ? '#signup' : '#signin')
+    if (next !== 'forgot')
+      history.replaceState(
+        null,
+        '',
+        (next === 'register' ? '#signup' : '#signin') + (continueGuide ? '/' + continueGuide : ''),
+      )
     change(next)
     show(false)
     s.setError('')
@@ -137,7 +144,7 @@ export function Auth({
                 ? await auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } })
                 : await auth.signInWithPassword({ email, password })
               if (error) throw error
-              if (data.session) go('overview')
+              if (data.session) go(continueGuide ? 'workshop/' + continueGuide + '/second' : 'overview')
               else s.setNotice('Check your inbox to confirm your email, then sign in.')
             })
           }}
