@@ -244,11 +244,6 @@ function ItemRow({
     </div>
   )
 }
-const sample = [
-  { name: 'Plastic bottle', detail: 'PET', x: 27, y: 45 },
-  { name: 'Cardboard', detail: 'Corrugated board', x: 71, y: 25 },
-  { name: 'Tin can', detail: 'Steel', x: 68, y: 73 },
-] as const
 export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const kind = back && recipes[back].kind
   const [photos, setPhotos] = useState<string[]>([])
@@ -273,27 +268,16 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   }, [guessed.length])
   const included = items.filter((m) => !skip.includes(m.id))
   const quantity = included.reduce((n, m) => n + m.quantity, 0)
-  const [examples, updateExamples] = useState(() =>
-    sample.map((item) => ({ ...item, quantity: 1, checked: true })),
-  )
-  const chosen = examples.filter((item) => item.checked)
-  const count = chosen.reduce((n, m) => n + m.quantity, 0)
-  function enterWeights(selected: typeof examples) {
-    add(selected.map((item) => ({ ...fresh(item.name), name: item.name, quantity: item.quantity })))
-  }
   const [sel, setSel] = useState(0)
   const at = Math.min(sel, items.length - 1)
   const cur = items[at]
   // foto yang isinya belum diketahui (AI mati, gagal, atau tidak menemukan apa-apa): tanya, jangan menebak
   const unknown = pending || s.busy ? undefined : photos.find((p) => !items.some((m) => m.photo === p))
   const currentPhoto = unknown || cur?.photo || photos.at(-1)
-  const example = !s.ai && !photos.length && !items.length
-  const markers = example
-    ? sample.map((point, i) => ({ point, i }))
-    : items.map((m, i) => ({
-        point: currentPhoto && m.photo === currentPhoto ? detections[m.id]?.center : undefined,
-        i,
-      }))
+  const markers = items.map((m, i) => ({
+    point: currentPhoto && m.photo === currentPhoto ? detections[m.id]?.center : undefined,
+    i,
+  }))
   const preview = cur && previewFor(cur.category, cur.dimensions, !!estimates[cur.id]?.look)
   const reading = !!currentPhoto && s.busy && !items.some((m) => m.photo === currentPhoto)
   // foto berubah menjadi model di tempat yang sama, kecuali foto itu masih memuat penanda dari Gemini
@@ -421,7 +405,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
         {' '}
         {s.ai
           ? 'Take one photo of your materials. AI sorts them by type, counts them and estimates their weight and size.'
-          : 'Review your scan before adding items.'}
+          : 'Take a photo or upload one to identify your materials.'}
       </p>
       <MaterialTabs s={s} scanning />
       <div className="scanLayout">
@@ -441,14 +425,9 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
             {!s.busy && <CameraScan onPhoto={receivePhoto} />}
             <UploadPhoto s={s} src="" set={receivePhoto} uploadOnly />
           </div>
-          {(example || (currentPhoto && (marked || !morph || !preview))) && (
+          {currentPhoto && (marked || !morph || !preview) && (
             <div className="scanPhoto">
-              <img
-                src={currentPhoto || '/studio/sample.webp'}
-                alt={
-                  example ? 'Example with a bottle, corrugated board and a can' : 'Selected waste photo'
-                }
-              />
+              <img src={currentPhoto} alt="Selected waste photo" />
               <i />
               <i />
               <i />
@@ -576,15 +555,6 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
           {!s.ai && (
             <p className="muted">
               Photos are read on your device. Several items in one photo become separate 3D models.
-              {s.db && !s.session && (
-                <>
-                  {' '}
-                  <a className="link" href="#signin">
-                    Sign in
-                  </a>{' '}
-                  to use the Gemini scanner.
-                </>
-              )}
             </p>
           )}
         </aside>
@@ -599,7 +569,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
             })
           }}
         >
-          {s.ai && !items.length ? (
+          {!items.length ? (
             <section className="stack" aria-live="polite">
               <h2>
                 {s.busy
@@ -610,30 +580,9 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               </h2>
               <p>Spread items apart in good light. Include a ruler for a better size estimate.</p>
               <p className="muted">
-                {automatic
+                {s.ai && automatic
                   ? 'If any item needs review, you can check the entire scan before saving.'
                   : 'Review each item before saving.'}
-              </p>
-            </section>
-          ) : example ? (
-            <section>
-              <h2>Example scan</h2>
-              {examples.map((item, i) => (
-                <ItemRow
-                  key={i}
-                  index={i}
-                  {...item}
-                  onToggle={() =>
-                    updateExamples(examples.map((x) => (x === item ? { ...x, checked: !x.checked } : x)))
-                  }
-                  adjust={(quantity) =>
-                    updateExamples(examples.map((x) => (x === item ? { ...x, quantity } : x)))
-                  }
-                  onEdit={() => enterWeights([item])}
-                />
-              ))}
-              <p className="mt-4 muted">
-                Upload your photo or use these labels for matching materials you have at home.
               </p>
             </section>
           ) : (
@@ -718,11 +667,6 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
             <Plus />
             {items.length ? 'Add missed item' : 'Add without a photo'}
           </button>
-          {example && (
-            <button type="button" className="btn" disabled={!count} onClick={() => enterWeights(chosen)}>
-              Enter weights for {count} {count === 1 ? 'item' : 'items'} <ArrowRight />
-            </button>
-          )}
           {items.length > 0 && (
             <Submit s={s} disabled={!included.length}>
               {Object.keys(detections).length

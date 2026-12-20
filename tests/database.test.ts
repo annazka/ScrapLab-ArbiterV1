@@ -27,6 +27,7 @@ test('Supabase migration, private data, atomic impact and marketplace visibility
  create function storage.foldername(text) returns text[] language sql as $$select string_to_array($1,'/')$$;
  `)
   await db.exec(readFileSync('supabase/migrations/202612140001_scraplab.sql', 'utf8'))
+  await db.exec(readFileSync('supabase/migrations/202612200001_members_only.sql', 'utf8'))
   const rows = async (sql: string) => (await db.query(sql)).rows
   for (const r of catalog)
     assert.deepEqual(
@@ -67,7 +68,7 @@ test('Supabase migration, private data, atomic impact and marketplace visibility
   await db.exec(`select confirm_transfer('${pid}',4)`)
   await assert.rejects(db.exec(`select confirm_transfer('${pid}',4)`))
   await db.exec('reset app.uid; set role anon')
-  assert.equal((await rows('select * from marketplace_listings')).length, 0)
+  await assert.rejects(db.exec('select * from marketplace_listings'))
   await assert.rejects(db.exec('select * from materials'))
   assert.deepEqual(await rows('select platform_impact() as totals'), [
     { totals: { weight: 80, total: 1, kept: 0, transferred: 1 } },

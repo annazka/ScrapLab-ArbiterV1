@@ -3,7 +3,7 @@
 Next.js App Router serves a public landing page and a responsive workshop. TypeScript definitions and Zod schemas describe materials, plans and allowed transforms. The browser loads Three.js, React Three Fiber and Recharts on demand. Tailwind utilities complement shared CSS tokens.
 
 ## Identity and data
-Supabase Auth provides email accounts. The public project URL and publishable key bootstrap the client. The database authorizes each request with RLS. Private material and completion photos live in user-specific Storage paths. Only listing photos are public. Guest projects live in one browser via IndexedDB and never enter platform totals.
+Supabase Auth provides email accounts. The public project URL and publishable key bootstrap the client. The database authorizes each request with RLS. Private material and completion photos live in user-specific Storage paths. Only listing photos are public. Workspace access requires Supabase authentication.
 
 Profiles own materials, recommendations and projects. Project templates have ordered tutorial steps. Project materials connect a finished project to inventory. One transaction locks inventory, deducts quantities, writes a project, its verification and a unique impact record. Marketplace listings have saved listings and private buyer inquiries. Custom requests collect offers. The migration is the source of truth for foreign keys, permissions and indexes.
 

@@ -1,6 +1,51 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { catalog } from '../src/lib/catalog'
 import { RECIPE_FOR, recipeById } from '../src/lib/reform'
+
+async function account(page: Page) {
+  const materials = new Map<string, Record<string, unknown>>()
+  const projects: object[] = []
+  await page.route('**/api/config', (r) =>
+    r.fulfill({ json: { url: 'https://example.supabase.co', key: 'sb_publishable_test', ai: false } }),
+  )
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'sb-example-auth-token',
+      JSON.stringify({
+        access_token: 'test',
+        refresh_token: 'test',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: '12345678-0000-0000-0000-000000000001', email: 'maker@example.org' },
+      }),
+    ),
+  )
+  await page.route('https://example.supabase.co/**', (r) => {
+    const req = r.request(),
+      path = new URL(req.url()).pathname
+    if (path.includes('/storage/')) return r.fulfill({ json: { signedURL: '/test' } })
+    if (path.endsWith('/materials')) {
+      if (req.method() === 'POST') for (const item of req.postDataJSON()) materials.set(item.id, item)
+      return r.fulfill({ json: [...materials.values()] })
+    }
+    if (path.endsWith('/finish_project')) {
+      const p = req.postDataJSON()
+      const m = materials.get(p.material)!
+      m.quantity = Number(m.quantity) - 1
+      projects.push({
+        id: p.pid,
+        template_id: p.template,
+        created_at: new Date().toISOString(),
+        outcome: p.choice,
+        savings: p.saved,
+        revenue: 0,
+        photo: p.picture,
+        project_materials: { material_id: p.material },
+        impact_records: { weight: p.grams },
+      })
+    }
+    return r.fulfill({ json: path.endsWith('/projects') ? projects : [] })
+  })
+}
 
 test('the landing photo and all four stages fit at common screen sizes', async ({ page }) => {
   await page.goto('/')
@@ -30,7 +75,7 @@ test('landing, mobile menu and interactive preview', async ({ page }) => {
   }
   await page.getByRole('button', { name: 'Navigation' }).click()
   await page.locator('#homeNav').getByText('Market', { exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Scrap Market' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible()
 })
 for (const r of catalog)
   test(r.id + ' inventory to completion and impact', async ({ page }) => {
@@ -39,6 +84,7 @@ for (const r of catalog)
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     if (r.id === 'organizer') await page.setViewportSize({ width: 390, height: 844 })
+    await account(page)
     await page.goto('/#scanner')
     await page.getByText('Add without a photo').click()
     await page.getByLabel('Material name').fill('My ' + r.kind)
@@ -71,9 +117,9 @@ for (const r of catalog)
     if (r.id === 'planter') {
       await page.getByLabel('Price ($)').fill('4.50')
       await page.getByLabel('Description').fill('Pothos planter')
-      await page.getByLabel('Seller name').fill('Guest')
+      await page.getByLabel('Seller name').fill('Maker')
       await page.getByLabel('Town or area').fill('Jakarta')
-      await page.getByText('Save local listing').click()
+      await page.getByText('Publish listing').click()
       await expect(page.locator('.listing')).toHaveCount(1)
       await page.locator('.listing .icon').click()
       await page.getByText('Saved', { exact: true }).click()
@@ -93,7 +139,7 @@ for (const r of catalog)
     await expect(page.getByText(/Used up/)).toBeVisible()
     expect(errors).toEqual([])
   })
-test('guest AI is unavailable and server fails closed', async ({ request }) => {
+test('unauthenticated AI is unavailable and server fails closed', async ({ request }) => {
   const result = await request.post('/api/ai', { data: { request: { task: 'scan' } } })
   expect([401, 503]).toContain(result.status())
   const cfg = await (await request.get('/api/config')).json()
@@ -102,6 +148,7 @@ test('guest AI is unavailable and server fails closed', async ({ request }) => {
 })
 test('text instructions stay usable without WebGL', async ({ browser }) => {
   const page = await browser.newPage()
+  await account(page)
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext
     Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
@@ -116,7 +163,8 @@ test('text instructions stay usable without WebGL', async ({ browser }) => {
   await expect(page.getByRole('heading', { name: 'Glue the tins to the base' })).toBeVisible()
   await page.close()
 })
-test('edit inventory and save a private guest request', async ({ page }) => {
+test('edit inventory and save a community request', async ({ page }) => {
+  await account(page)
   await page.goto('/#scanner')
   await page.getByText('Add without a photo').click()
   await page.getByLabel('Material name').fill('Raw cardboard')
@@ -134,8 +182,8 @@ test('edit inventory and save a private guest request', async ({ page }) => {
   await page.getByLabel('Preferred material').selectOption('Cardboard')
   await page.getByLabel('Details').fill('For my tools')
   await page.getByLabel('Budget').fill('5')
-  await page.getByLabel('Your display name').fill('Guest')
-  await page.getByText('Save local request').click()
+  await page.getByLabel('Your display name').fill('Maker')
+  await page.getByText('Post request').click()
   await expect(page.getByText('In your inventory')).toBeVisible()
 })
 
@@ -143,6 +191,7 @@ test('photo comes first and each photo adds a material card', async ({ page }) =
   test.slow()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
+  await account(page)
   await page.goto('/#scanner')
   await expect(page.locator('.material-card')).toHaveCount(0)
   await page.locator('aside input[type=file]').first().setInputFiles('public/bottle.webp')
@@ -189,8 +238,9 @@ test('photo comes first and each photo adds a material card', async ({ page }) =
 
 test('several items in one photo become separate cards and 3D models', async ({ page }) => {
   test.slow()
+  await account(page)
   await page.goto('/#scanner')
-  await page.locator('aside input[type=file]').first().setInputFiles('public/studio/sample.webp')
+  await page.locator('aside input[type=file]').first().setInputFiles('e2e/fixtures/materials.webp')
   const found = page.getByRole('group', { name: 'Items found in this photo' })
   await expect(found.getByRole('button')).toHaveCount(3, { timeout: 90000 })
   await expect(page.locator('.material-card')).toHaveCount(3)
@@ -204,6 +254,7 @@ test('several items in one photo become separate cards and 3D models', async ({ 
 
 test('without the outline model the scanner still recognises one item', async ({ page }) => {
   await page.route('**/ai/outline.onnx', (r) => r.abort())
+  await account(page)
   await page.goto('/#scanner')
   await page.locator('aside input[type=file]').first().setInputFiles('public/tin.webp')
   await expect(page.getByLabel('What is in the photo?')).toHaveValue('Tin can', { timeout: 30000 })
@@ -211,6 +262,7 @@ test('without the outline model the scanner still recognises one item', async ({
 
 test('a photo that cannot be recognised is asked about, never guessed', async ({ page }) => {
   await page.route('**/ai/objects.onnx', (r) => r.abort())
+  await account(page)
   await page.goto('/#scanner')
   await page.locator('aside input[type=file]').first().setInputFiles('public/bottle.webp')
   await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toBeVisible({
@@ -225,6 +277,7 @@ test('a photo that cannot be recognised is asked about, never guessed', async ({
 test('workshop gallery filters by search and material, then opens a project', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
+  await account(page)
   await page.goto('/#workshop')
   await expect(page.getByRole('heading', { name: '3D Workshop' })).toBeVisible()
   const cards = page.locator('.lib > li')
@@ -252,17 +305,12 @@ test('workshop gallery filters by search and material, then opens a project', as
   expect(errors).toEqual([])
 })
 
-test('example favorites, market filters and the mobile workspace drawer', async ({ page }) => {
+test('empty market and mobile workspace drawer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  await account(page)
   await page.goto('/#market')
-  await page.getByRole('button', { name: 'Free', exact: true }).click()
-  await expect(page.locator('.stores .tile')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Save Cardboard sheets' }).click()
-  await page.getByRole('link', { name: 'Saved', exact: true }).click()
-  await expect(page.locator('.stores .tile')).toHaveCount(1)
-  await page.getByRole('heading', { name: 'Cardboard sheets' }).click()
-  await expect(page.getByRole('dialog')).toContainText('Example')
-  await page.keyboard.press('Escape')
+  await expect(page.getByText('No listings yet')).toBeVisible()
+  await expect(page.locator('.stores .tile')).toHaveCount(0)
   await page.getByRole('button', { name: 'Workspace navigation' }).click()
   await page.getByRole('navigation', { name: 'Workspace' }).getByText('Overview').click()
   await expect(page.locator('.stats')).toContainText('0 items')
@@ -271,6 +319,7 @@ test('example favorites, market filters and the mobile workspace drawer', async 
 test('the single bottle guide resumes on this device and keeps the original guide available', async ({
   page,
 }) => {
+  await account(page)
   await page.goto('/#workshop/planter')
   await page.getByRole('button', { name: /Step 3: Attach the cords/ }).click()
   await expect(page.getByRole('heading', { name: 'Attach the cords' })).toBeVisible()
@@ -283,21 +332,26 @@ test('the single bottle guide resumes on this device and keeps the original guid
   await expect(page.getByRole('heading', { name: '3-tier hanging planter' })).toBeVisible()
 })
 
-test('sample scan only prefills the items selected for manual weighing', async ({ page }) => {
+test('empty scanner requires a real photo or manual entry', async ({ page }) => {
+  await account(page)
   await page.goto('/#scanner')
-  await page.getByLabel('Include Plastic bottle').uncheck()
-  await page.getByLabel('Include Tin can').uncheck()
-  await page.getByLabel('Increase Cardboard').click()
-  await page.getByText('Enter weights for 2 items').click()
-  await expect(page.locator('.material-card')).toHaveCount(1)
-  await expect(page.getByLabel('Material name')).toHaveValue('Cardboard')
-  await expect(page.getByLabel('Quantity')).toHaveValue('2')
-  await expect(page.getByLabel('Weight per item')).toHaveValue('')
-  await page.getByLabel('Weight per item').fill('75')
-  await page.getByText('Save materials').click()
-  await expect(page.getByText('Inventory (2)')).toBeVisible()
-  await page.goto('/#impact')
-  await expect(page.locator('.stats')).toContainText('0 g')
+  await expect(page.getByText('Open camera')).toBeVisible()
+  await expect(page.locator('.scanPhoto,.detected,.material-card')).toHaveCount(0)
+})
+test('private routes require an account', async ({ page }) => {
+  for (const route of [
+    'market',
+    'scanner',
+    'workshop/planter',
+    'materials',
+    'impact',
+    'settings',
+    'overview',
+  ]) {
+    await page.goto('/#' + route)
+    await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible()
+    await expect(page.locator('.studio')).toHaveCount(0)
+  }
 })
 test('sign-in form switches modes and can reveal a password', async ({ page }) => {
   await page.goto('/#signin')
@@ -308,13 +362,13 @@ test('sign-in form switches modes and can reveal a password', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible()
   await page.getByRole('navigation', { name: 'Account' }).getByText('Create account').click()
   await expect(page.getByPlaceholder('Password')).toHaveAttribute('type', 'password')
-  await page.getByRole('link', { name: 'Continue as guest' }).click()
-  await expect(page.locator('.stats')).toContainText('0 items')
+  await expect(page.getByText('Continue as guest')).toHaveCount(0)
 })
 
 test('tutorials fit one screen, show a picture per step and offer Clay for the bottle planter', async ({
   page,
 }) => {
+  await account(page)
   await page.setViewportSize({ width: 1280, height: 720 })
   // langkah terpanjang di antara semua resep, dan panduan botol yang punya viewer sendiri
   for (const [id, n] of [
@@ -383,6 +437,7 @@ test('tutorial controls never cover each other at any screen size', async ({ pag
 })
 
 test('tying a knot is shown movement by movement with its own caption', async ({ page }) => {
+  await account(page)
   await page.goto('/#workshop/terarium_toples')
   await page.locator('.stepStrip button').nth(3).click()
   const caption = page.locator('.r3-caption')
@@ -394,6 +449,7 @@ test('tying a knot is shown movement by movement with its own caption', async ({
   await expect(page.locator('.guide')).toContainText('Fold each end into a loop')
 })
 test('Workshop shows personal projects first and matches available quantities', async ({ page }) => {
+  await account(page)
   await page.goto('/#scanner')
   await page.getByText('Add without a photo').click()
   await page.getByLabel('Material name').fill('PET bottle')
@@ -451,7 +507,7 @@ test('Gemini saves a clean batch once and holds a mixed batch for review', async
   async function scan() {
     await page.goto('/#scanner')
     await expect(page.getByText('Save clean items automatically')).toBeVisible()
-    await page.locator('input[type=file]').first().setInputFiles('public/studio/sample.webp')
+    await page.locator('input[type=file]').first().setInputFiles('e2e/fixtures/materials.webp')
   }
   await scan()
   await page.waitForURL('**/#materials')
@@ -530,6 +586,7 @@ test('live camera captures a frame and releases the stream, upload stays availab
       },
     })
   })
+  await account(page)
   await page.goto('/#scanner')
   await page.getByText('Open camera').click()
   await page.getByText('Capture and scan').click()
