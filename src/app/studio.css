@@ -1248,8 +1248,9 @@ progress::-moz-progress-bar {
   display: grid;
   place-items: center;
   border-radius: 10px;
-  width: 40px;
-  height: 40px;
+}
+.demo3 .r3-zoom {
+  top: 72px;
 }
 .r3-zoom svg {
   width: 22px;
@@ -1466,12 +1467,9 @@ progress::-moz-progress-bar {
     font-size: 13px;
   }
   .r3-zoom {
+    --b: 34px;
     right: 10px;
     gap: 6px;
-  }
-  .r3-zoom button {
-    width: 34px;
-    height: 34px;
   }
   .playstrip {
     left: 10px;
@@ -1520,11 +1518,7 @@ progress::-moz-progress-bar {
   .instructions > img {
     display: none;
   }
-  .r3-view .r3-shade {
-    top: 10px;
-    right: 10px;
-  }
-  .r3-back {
+  .r3-top {
     top: 10px;
     left: 10px;
   }
@@ -1551,9 +1545,9 @@ progress::-moz-progress-bar {
 }
 @media (max-width: 760px) {
   .demo3 .r3-zoom {
-    flex-direction: row;
+    grid-template-rows: auto;
     top: 80px;
-    translate: none;
+    bottom: auto;
   }
   .scanResults .btn {
     padding-inline: 0.5em;

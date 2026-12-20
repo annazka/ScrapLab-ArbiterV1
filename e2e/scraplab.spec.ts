@@ -345,6 +345,43 @@ test('tutorials fit one screen, show a picture per step and offer Clay for the b
     .toBe(true)
 })
 
+test('tutorial controls never cover each other at any screen size', async ({ page }) => {
+  for (const [width, height] of [
+    [1920, 1080],
+    [1366, 768],
+    [1280, 600],
+    [1100, 500],
+    [900, 600],
+    [768, 1024],
+    [390, 844],
+    [320, 640],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const id of ['pot_swasiram_botol', 'planter']) {
+      await page.goto('/#workshop/' + id)
+      await page.getByRole('button', { name: /^Step 2:/ }).click()
+      await expect(page.locator('.playstrip')).toBeVisible()
+      const hits = await page.evaluate(() => {
+        const view = document.querySelector('.r3-view')!
+        const frame = view.getBoundingClientRect()
+        const parts = [...view.querySelectorAll('.r3-back, .r3-shade, .r3-zoom button, .playstrip')].map(
+          (el) => [el.getAttribute('aria-label') || el.className, el.getBoundingClientRect()] as const,
+        )
+        return parts.flatMap(([a, r], i) => [
+          ...(r.left < frame.left || r.right > frame.right || r.top < frame.top || r.bottom > frame.bottom
+            ? [a + ' outside']
+            : []),
+          ...parts
+            .slice(i + 1)
+            .filter(([, s]) => r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom)
+            .map(([b]) => a + ' over ' + b),
+        ])
+      })
+      expect(hits, `${id} at ${width}x${height}`).toEqual([])
+    }
+  }
+})
+
 test('tying a knot is shown movement by movement with its own caption', async ({ page }) => {
   await page.goto('/#workshop/terarium_toples')
   await page.locator('.stepStrip button').nth(3).click()

@@ -364,27 +364,27 @@ export function Workshop({
           <X />
         </button>
       ) : (
-        !bottle && (
-          <a className="r3-back" href="#workshop" onClick={back}>
-            <ArrowLeft />
-            Projects
-          </a>
-        )
-      )}
-      {!preview && (
-        <div className="r3-shade" role="group" aria-label="Model appearance">
-          {VIEWS.map(([k, label]) => (
-            <button
-              key={k}
-              aria-pressed={shading === k}
-              onClick={() => {
-                dismiss()
-                setShading(k)
-              }}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="r3-top">
+          {!bottle && (
+            <a className="r3-back" href="#workshop" onClick={back}>
+              <ArrowLeft />
+              Projects
+            </a>
+          )}
+          <div className="r3-shade" role="group" aria-label="Model appearance">
+            {VIEWS.map(([k, label]) => (
+              <button
+                key={k}
+                aria-pressed={shading === k}
+                onClick={() => {
+                  dismiss()
+                  setShading(k)
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {started && loaded && (
