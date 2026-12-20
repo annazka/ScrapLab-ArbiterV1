@@ -64,6 +64,11 @@ export default function Page() {
   const primary = links.filter(([key]) =>
     ['overview', 'materials', 'discover', 'workshop', 'market', 'impact'].includes(key),
   )
+  // selected materials travel to Discover from every menu
+  const to = (key: string) =>
+    key === 'discover' && page === 'materials' && selected.length
+      ? '#discover/' + selected.join(',')
+      : '#' + key
   const id = ids.find((x) => x === param)
   const rid = id ? RECIPE_FOR[id] : recipeById(param) ? param : undefined
   const { setError, setNotice } = s
@@ -132,19 +137,23 @@ export default function Page() {
             <X />
           </button>
         </div>
-        <nav aria-label="Workspace" onClick={() => toggle(false)}>
+        <nav className="desktopNav" aria-label="Workspace" onClick={() => toggle(false)}>
           {primary.map(([key, label, Icon]) => (
             <a
-              href={
-                key === 'discover' && page === 'materials' && selected.length
-                  ? '#discover/' + selected.join(',')
-                  : '#' + key
-              }
+              href={to(key)}
               key={key}
               title={label}
               aria-label={label}
               aria-current={active === key ? 'page' : undefined}
             >
+              <Icon />
+              <span>{label}</span>
+            </a>
+          ))}
+        </nav>
+        <nav className="mobileDrawerNav" aria-label="All workspace pages" onClick={() => toggle(false)}>
+          {links.map(([key, label, Icon]) => (
+            <a href={to(key)} key={key} aria-current={page === key ? 'page' : undefined}>
               <Icon />
               <span>{label}</span>
             </a>
@@ -280,6 +289,31 @@ export default function Page() {
           )}
         </div>
       </main>
+      <nav className="mobileNav" aria-label="Primary workspace navigation">
+        {primary.slice(0, 3).map(([key, label, Icon]) => (
+          <a href={to(key)} key={key} aria-current={active === key ? 'page' : undefined}>
+            <Icon aria-hidden="true" />
+            <span>{label}</span>
+          </a>
+        ))}
+        <a
+          className="mobileScan"
+          href="#scanner"
+          aria-label="Scan waste"
+          aria-current={page === 'scanner' ? 'page' : undefined}
+        >
+          <span className="mobileScanIcon">
+            <ScanLine aria-hidden="true" />
+          </span>
+          <span>Scan waste</span>
+        </a>
+        {primary.slice(3).map(([key, label, Icon]) => (
+          <a href={to(key)} key={key} aria-current={active === key ? 'page' : undefined}>
+            <Icon aria-hidden="true" />
+            <span>{label}</span>
+          </a>
+        ))}
+      </nav>
     </div>
   )
 }

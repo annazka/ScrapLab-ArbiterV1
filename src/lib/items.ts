@@ -242,6 +242,32 @@ function caps(item: Piece, pieces: Piece[], grid: Grid) {
   })
 }
 
+/** `a` mengelilingi `b` tanpa memuatnya: ubin atau alas tempat `b` berdiri, dengan lubang seukuran `b`. */
+function around(a: Uint8Array, b: Piece, { width: W, height: H }: Grid) {
+  if (overlap(a, b.mask) > 0.3 * b.area) return false
+  const left = new Array<number>(H).fill(W),
+    right = new Array<number>(H).fill(-1),
+    top = new Array<number>(W).fill(H),
+    bottom = new Array<number>(W).fill(-1)
+  a.forEach((v, i) => {
+    if (!v) return
+    const x = i % W,
+      y = Math.floor(i / W)
+    left[y] = Math.min(left[y], x)
+    right[y] = Math.max(right[y], x)
+    top[x] = Math.min(top[x], y)
+    bottom[x] = Math.max(bottom[x], y)
+  })
+  let n = 0
+  b.mask.forEach((v, i) => {
+    const x = i % W,
+      y = Math.floor(i / W)
+    // tiga sisi cukup: leher botol sering menonjol keluar dari ubinnya
+    if (v && +(x > left[y]) + +(x < right[y]) + +(y > top[x]) + +(y < bottom[x]) > 2) n++
+  })
+  return n > 0.7 * b.area
+}
+
 /** Bahan yang hampir selalu hanya bagian atau hiasan kalau menempel pada benda lain. */
 const FLAT: Kind[] = ['Cardboard', 'Paper', 'Fabric', 'Wood']
 const TRIM: Kind[] = ['Rope', 'Paper', 'Fabric', 'Bottle cap']
@@ -349,7 +375,7 @@ export async function separate(
       return apart.length < 2 || apart.reduce((s, p) => s + p.area, 0) < c.area * 0.6
     })
 
-  const items: Judged[] = []
+  let items: Judged[] = []
   for (const p of [...whole, ...extra].sort((a, b) => b.area - a.area)) {
     const host = items.find((q) => overlap(p.mask, q.mask) > 0.5 * p.area)
     const touches = items.some((q) => overlap(p.mask, q.mask) > 0)
@@ -372,6 +398,13 @@ export async function separate(
     }
     items.push(p)
   }
+
+  // ubin di sekeliling benda dikenali sebagai benda itu juga: buang ubinnya
+  const bare = (list: Judged[]) =>
+    list.filter(
+      (p) => !list.some((q) => q !== p && group(q.kind) === group(p.kind) && around(p.mask, q, grid)),
+    )
+  items = bare(items)
 
   // benda-benda terpisah di atas latar yang jelas: tiap pulau yang belum terwakili adalah satu benda juga
   let missed = 0
@@ -397,6 +430,7 @@ export async function separate(
       else if (items.length > 1 && !hands.length && c.area > cells * 0.008) missed++
     }
   }
+  items = bare(items)
   missed += Math.max(0, items.length - MOST)
   const list = items.slice(0, MOST).map((p) => {
     const cover = hand.slice()

@@ -29,6 +29,10 @@
   display: grid;
   gap: 4px;
 }
+.rail .mobileDrawerNav,
+.mobileNav {
+  display: none;
+}
 .rail nav a,
 .profile > button {
   display: flex;
@@ -366,6 +370,20 @@
   .rail nav {
     gap: 6px;
   }
+  .rail .desktopNav {
+    display: none;
+  }
+  .rail .mobileDrawerNav {
+    display: grid;
+    gap: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-inline: -4px;
+    padding: 0 4px 4px;
+  }
+  .mobileDrawerNav a {
+    min-height: 46px;
+  }
   .topbar {
     gap: 10px;
   }
@@ -378,10 +396,11 @@
 }
 @media (max-width: 760px) {
   .studio {
-    --pad: 4.5vw;
+    --pad: clamp(16px, 4.5vw, 24px);
   }
   .content {
-    padding-top: 25px;
+    padding-top: 20px;
+    padding-bottom: calc(90px + env(safe-area-inset-bottom));
   }
   .split {
     grid-template-columns: 1fr;
@@ -433,10 +452,106 @@
     padding: 0.42em 0.64em;
   }
   .alerts .flyout {
-    right: -95px;
+    right: 0;
   }
   .content .subtitle {
     font-size: 1.08em;
+  }
+  .content .intro {
+    margin: 14px 0 22px;
+  }
+  .panel,
+  .instructions,
+  .empty,
+  .feature {
+    padding: clamp(16px, 4.4vw, 24px);
+  }
+  .topbar {
+    padding-inline: var(--pad);
+  }
+  .topbar > a:not(.btn) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar .alerts {
+    flex: none;
+  }
+  .topbar > svg,
+  .alerts:after,
+  .topbar > .btn {
+    display: none;
+  }
+  .mobileNav {
+    position: fixed;
+    z-index: 8;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    align-items: end;
+    min-height: calc(66px + env(safe-area-inset-bottom));
+    padding: 5px max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+      max(8px, env(safe-area-inset-left));
+    background: var(--green);
+    border-top: 1px solid rgb(255 255 255 / 0.18);
+    box-shadow: 0 -5px 20px rgb(5 47 38 / 0.12);
+  }
+  .mobileNav > a {
+    display: flex;
+    min-width: 0;
+    min-height: 54px;
+    padding: 5px 0 4px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: #f7f5eb;
+    border-radius: 10px;
+    font-size: clamp(0.5rem, 2.2vw, 0.65rem);
+    line-height: 1.1;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .mobileNav > a svg {
+    width: 21px;
+    height: 21px;
+    stroke-width: 1.9;
+  }
+  .mobileNav > a[aria-current] {
+    color: var(--lime);
+  }
+  .mobileNav > .mobileScan {
+    gap: 2px;
+    min-height: 58px;
+  }
+  .mobileScanIcon {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 13px;
+    color: white;
+    background: #d24400;
+    box-shadow: 0 3px 10px rgb(0 0 0 / 0.2);
+  }
+  .mobileScanIcon svg {
+    width: 20px !important;
+    height: 20px !important;
+  }
+  .mobileNav > .mobileScan[aria-current] .mobileScanIcon {
+    color: var(--deep);
+    background: var(--lime);
+  }
+  .mobileNav > a:focus-visible {
+    outline-color: var(--lime);
+    outline-offset: -2px;
+  }
+  .drawerOpen .mobileNav {
+    display: none;
   }
 }
 @media (max-width: 530px) {
@@ -473,6 +588,20 @@
   }
   .row .grow {
     flex-basis: 50%;
+  }
+  .content .actions,
+  .content .between {
+    gap: 10px;
+  }
+  .content .actions > .btn,
+  .content .between > .btn {
+    max-width: 100%;
+  }
+  .panel,
+  .instructions,
+  .empty,
+  .feature {
+    border-radius: 14px;
   }
   .tabs > a,
   .tabs > button {
@@ -1062,11 +1191,12 @@
   .scan {
     --scan-gap: 12px;
     --scan-photo: 100%;
-    --scan-h: clamp(170px, 100dvh - var(--top) - 480px, 380px);
+    --scan-h: clamp(140px, 100dvh - var(--top) - 550px, 380px);
     gap: 10px;
   }
   .content:has(> .scan) {
-    padding-block: 10px 16px;
+    /* ruang untuk navigasi bawah */
+    padding-block: 10px calc(82px + env(safe-area-inset-bottom));
   }
   .scanTop h1 {
     font-size: 1.25rem;
@@ -1109,7 +1239,7 @@
     height: 54px;
   }
   .cropView .cropFrame {
-    height: clamp(240px, 100dvh - var(--top) - 340px, 480px);
+    height: clamp(220px, 100dvh - var(--top) - 406px, 480px);
   }
   .cropCard .wide {
     display: none;
@@ -1137,7 +1267,7 @@
     gap: 0;
   }
   .scanShoot .scanFrame {
-    height: clamp(200px, 100dvh - var(--top) - 360px, 460px);
+    height: clamp(160px, 100dvh - var(--top) - 430px, 460px);
   }
   .scanShoot > aside {
     padding: 16px;
@@ -2053,6 +2183,15 @@ progress::-moz-progress-bar {
   .alerts {
     gap: 0;
   }
+  .topbar {
+    gap: 3px;
+  }
+  .mobileNav {
+    padding-inline: max(5px, env(safe-area-inset-left)) max(5px, env(safe-area-inset-right));
+  }
+  .mobileNav > a {
+    font-size: 0.49rem;
+  }
 }
 /* Layar tutorial muat satu layar: 3D mengisi sisa tinggi, petunjuk dan tombol selalu terlihat. */
 @media (min-width: 761px) and (min-height: 480px) {
@@ -2643,7 +2782,7 @@ progress::-moz-progress-bar {
   }
   .finderNav {
     position: sticky;
-    bottom: 0;
+    bottom: calc(66px + env(safe-area-inset-bottom));
     background: #faf7ef;
     padding: 12px 0;
     z-index: 2;

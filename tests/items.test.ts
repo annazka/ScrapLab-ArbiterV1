@@ -135,6 +135,29 @@ test('scattered items are all found, and an unclear one is reported', async () =
   assert.equal(missed, 1)
 })
 
+test('a tile named after the item standing on it is not a second item', async () => {
+  // ujungnya menonjol sedikit keluar dari ubin
+  const tin = rect(30, 6, 12, 40)
+  const tile = minus(rect(10, 10, 60, 55), tin)
+  const floor = minus(all, rect(8, 8, 64, 59), tin)
+  const { items } = await separate(
+    [piece(floor, 0.9), piece(tile), piece(tin)],
+    grid,
+    judge(
+      new Map([
+        [floor, says('Paper')],
+        [tile, says('Tin can', 0.92)],
+        [tin, says('Tin can', 0.95)],
+      ]),
+      says('Other'),
+    ),
+  )
+  assert.deepEqual(
+    items.map((i) => size(i.whole)),
+    [size(tin)],
+  )
+})
+
 test('a floor tile inside the photo is not an item', async () => {
   const tin = rect(10, 10, 20, 30),
     tile = rect(50, 10, 40, 40)

@@ -100,7 +100,16 @@ for (const r of catalog)
     await page.getByLabel('Weight (g)').fill('200')
     await page.getByRole('button', { name: /^Save/ }).click()
     await page.getByLabel('Select My ' + r.kind).check()
-    if (r.id === 'organizer') await page.getByRole('button', { name: 'Workspace navigation' }).click()
+    // satu menu saja per ukuran layar, dan semuanya membawa bahan yang dipilih
+    const phone = r.id === 'organizer'
+    await expect(page.locator('.mobileNav')).toBeVisible({ visible: phone })
+    for (const menu of ['.mobileNav', '.mobileDrawerNav'])
+      await expect(page.locator(menu + ' a', { hasText: 'Discover' })).toHaveAttribute(
+        'href',
+        /^#discover\/.+/,
+      )
+    if (phone) await page.getByRole('button', { name: 'Workspace navigation' }).click()
+    await expect(page.locator('.mobileDrawerNav')).toBeVisible({ visible: phone })
     const discover = page
       .getByRole('navigation', { name: 'Workspace' })
       .getByRole('link', { name: 'Discover' })
@@ -146,12 +155,12 @@ for (const r of catalog)
       await page.getByText('Saved', { exact: true }).click()
       await expect(page.locator('.listing')).toHaveCount(1)
       await page.getByRole('button', { name: 'Account menu' }).click()
-      await page.getByText('My Projects').click()
+      await page.locator('.profile').getByText('My Projects').click()
       await page.getByText('Confirm handoff').click()
       await page.getByLabel('Payment received').fill('4')
       await page.getByText('Confirm transfer').click()
       await expect(page.getByText(/Sold/)).toBeVisible()
-      await page.getByText('Impact', { exact: true }).click()
+      await page.locator('.desktopNav').getByText('Impact').click()
     }
     await expect(page.locator('.stats')).toContainText('38 g')
     await page.reload()
