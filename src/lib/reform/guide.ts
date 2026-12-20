@@ -356,15 +356,18 @@ function tieSteps(r: Recipe, s: Step): string[] {
     const solid = t.on.find((id) => matOf(r, id)?.shape !== 'rope')
     const who = t.on.filter((id) => matOf(r, id)?.shape !== 'rope')
     const times = t.lilitan === 1 ? 'once' : t.lilitan === 2 ? 'twice' : t.lilitan + ' times'
-    out.push(
-      solid
-        ? `Wrap the rope ${times} around the ${anchorLabel(r, solid, t.anchor)} of ${group(r, who).replace(/^the /, '')}, keeping it tight.`
-        : `At the rope end, fold over ${t.sisaTali ?? 15} cm and wrap it ${times}.`,
-    )
-    knots.add(SIMPUL_INFO[t.simpul])
+    if (solid) {
+      out.push(
+        `Wrap the rope ${times} around the ${anchorLabel(r, solid, t.anchor)} of ${group(r, who).replace(/^the /, '')}, keeping it tight.`,
+      )
+      SIMPUL_INFO[t.simpul].forEach((line) => knots.add(line))
+    } else {
+      out.push(`Fold the last ${t.sisaTali ?? 15} cm of the rope back to make a loop.`)
+      knots.add('Cross the loop over the rope, take it behind, push it out through the hole and pull tight.')
+    }
   }
   out.push(...knots)
-  out.push('Pull each knot tight and trim the loose ends with scissors, leaving about 2 cm.')
+  out.push('Trim the loose ends with scissors, leaving about 2 cm.')
   return out
 }
 

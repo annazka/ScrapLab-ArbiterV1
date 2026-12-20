@@ -1,6 +1,16 @@
 // Engine REFORM: membaca Recipe (JSON) lalu merakit animasi dari library aksi.
 // Satuan 1 unit = 1 cm. Semua state digerakkan lewat satu timeline GSAP supaya bisa maju/mundur.
 import * as THREE from 'three'
+import {
+  createStrand,
+  hitchPath,
+  LOOP_CROSS,
+  loopPath,
+  loopState,
+  tiePath,
+  tieState,
+  type TieShape,
+} from './knots'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -55,6 +65,9 @@ export type ThemeName = keyof typeof THEMES
 export const THEME: (typeof THEMES)[ThemeName] = THEMES.blender
 export const COL = THEME.marks
 const ROPE_R = 0.2
+// warna dua ujung tali selama disimpul
+const END_A = '#1f78e6'
+const END_B = '#f2711c'
 // bahan mode realistis, sama dengan Bottle planter
 const JUTE = '#cbb08a'
 const PET = '#1c8a38'
@@ -149,7 +162,17 @@ type Part = {
   clay: THREE.MeshStandardMaterial
   real: THREE.MeshStandardMaterial
 }
-export type Tag = { step: number; text: string; obj: THREE.Object3D; kind: keyof typeof COL }
+export type Tag = {
+  step: number
+  text: string
+  obj: THREE.Object3D
+  kind: keyof typeof COL
+  /** hanya tampil pada rentang waktu ini (detik di timeline) */
+  from?: number
+  to?: number
+  /** petunjuk gerakan yang sedang berjalan, ditulis di bagian bawah layar 3D */
+  caption?: boolean
+}
 
 // ---------- profil wadah bulat (radius relatif, tinggi relatif) ----------
 const PROFILE: Record<string, [number, number][]> = {
@@ -1605,16 +1628,23 @@ export function createEngine(canvas: HTMLCanvasElement) {
       ),
       N,
     )
+    // mulai dari tengah sisi depan lalu ke kiri, supaya simpulnya menghadap penonton
+    const cx = ring.reduce((a, q) => a + q[0], 0) / N,
+      front = Math.max(...ring.map((q) => q[1]))
+    const off = ring.map((q) => Math.abs(q[0] - cx) + (front - q[1]) * 4)
+    const k0 = off.indexOf(Math.min(...off))
+    const way = ring[(k0 + 1) % N][0] < ring[k0][0] ? 1 : -1
     for (let i = 0; i <= turns * N; i++) {
-      const q = ring[i % N]
+      const q = ring[(k0 + way * (i % N) + N) % N]
       pts.push(V(q[0], y0 + (i / N) * PITCH, q[1]))
     }
     return pts
   }
 
   // ----- timeline helper -----
-  function camTo(ids: string[], at: number, bias?: THREE.Vector3) {
+  function camTo(ids: string[], at: number, bias?: THREE.Vector3, include?: THREE.Vector3) {
     const b = planBox(ids)
+    if (include) b.expandByPoint(include)
     if (b.isEmpty()) return
     for (const id of ids) {
       const p = get(id)
@@ -1666,17 +1696,6 @@ export function createEngine(canvas: HTMLCanvasElement) {
     tl.set(obj, { visible: true }, at)
     tl.to(obj.scale, { x: 1, y: 1, z: 1, duration: dur, ease: 'power2.out', immediateRender: false }, at)
   }
-  /** Simpul ditarik kencang: mulai sedikit longgar (lebih besar), lalu mengencang. */
-  function tighten(obj: THREE.Object3D, at: number) {
-    obj.scale.setScalar(1.35)
-    obj.visible = false
-    tl.set(obj, { visible: true }, at)
-    tl.to(
-      obj.scale,
-      { x: 1, y: 1, z: 1, duration: 0.55, ease: 'power3.out', immediateRender: false },
-      at,
-    )
-  }
   /** Tanaman tumbuh dari media: naik dari bawah, daun melebar belakangan. */
   function grow(obj: THREE.Object3D, at: number) {
     obj.scale.set(0.5, 0.05, 0.5)
@@ -1691,11 +1710,12 @@ export function createEngine(canvas: HTMLCanvasElement) {
     parent: THREE.Object3D,
     pos: THREE.Vector3,
     kind: Tag['kind'],
+    when: Pick<Tag, 'from' | 'to' | 'caption'> = {},
   ) {
     const o = new THREE.Object3D()
     o.position.copy(pos)
     parent.add(o)
-    tags.push({ step, text, obj: o, kind })
+    tags.push({ step, text, obj: o, kind, ...when })
   }
   /** Jalankan alat sepanjang kurva (lokal terhadap parent). */
   function runTool(
@@ -1771,30 +1791,313 @@ export function createEngine(canvas: HTMLCanvasElement) {
     tl.to(pr, { u: 1, duration: dur, ease: 'power1.inOut', onUpdate: place, immediateRender: false }, at)
     fadeOut(tip, at + dur + 0.3, 0.3)
   }
-  /** Tunjukkan cara menyimpul: dua ujung tali menyilang, satu ujung melingkar lewat bawah, lalu ditarik kencang. */
-  function tieDemo(pos: THREE.Vector3, out: THREE.Vector3, at: number) {
-    const side = UP.clone().cross(out).normalize()
-    const P = (a: number, b: number, c: number) =>
-      pos.clone().addScaledVector(side, a).add(V(0, b, 0)).addScaledVector(out, c)
-    const loop = ropeTube(
-      [P(-2.2, -0.4, 0.3), P(-0.6, 0.2, 1.2), P(0.9, 0.9, 1.6), P(1.4, 2.0, 1.0), P(0.3, 2.4, 0.3),
-       P(-0.6, 1.4, 0.0), P(0.0, 0.3, 0.6), P(1.6, -0.3, 1.8), P(2.6, -0.9, 2.2)],
-      false,
-      true,
-    )
+  /** Dekatkan kamera ke satu titik; `dir` = arah dari titik itu ke kamera. */
+  function camAt(c: THREE.Vector3, r: number, dir: THREE.Vector3, at: number, dur = 1) {
+    const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * (camera.aspect < 1 ? 1.35 : 1)
+    const pos = c.clone().addScaledVector(dir.clone().normalize(), dist)
+    tween(controls.target, { x: c.x, y: c.y, z: c.z }, at, dur)
+    tween(camera.position, { x: pos.x, y: pos.y, z: pos.z }, at, dur)
+  }
+  function tween(o: object, to: Record<string, number>, at: number, dur: number) {
+    tl.to(o, { ...to, duration: dur, ease: 'sine.inOut', immediateRender: false }, at)
+  }
+  /** Tali yang bentuknya dihitung ulang dari `path` setiap kali angka di `state` berubah. */
+  function liveRope(
+    parent: THREE.Object3D,
+    path: () => { path: THREE.Vector3[]; show?: number },
+    tint: string,
+  ) {
+    const strand = createStrand(ROPE_R)
+    const m = ropeMats(0.8)
+    const mesh = dual(new THREE.Mesh(strand.geo), m.clay, m.real)
+    mesh.frustumCulled = false
+    parent.add(mesh)
+    const base = [m.clay.color.clone(), m.real.color.clone()]
+    const mark = new THREE.Color(tint)
+    const draw = () => {
+      const r = path()
+      strand.set(r.path, r.show)
+    }
+    draw()
+    let mixed = 0
+    const color = {
+      get v() {
+        return mixed
+      },
+      set v(x: number) {
+        mixed = x
+        m.clay.color.copy(base[0]).lerp(mark, x)
+        m.real.color.copy(base[1]).lerp(mark, x)
+      },
+    }
+    return { mesh, draw, color }
+  }
+  /** Setter per angka: bentuk talinya ikut benar walau timeline digeser dengan seek. */
+  function watched<S extends Record<string, number>>(state: S, draw: () => void) {
+    const o = {} as S
+    for (const key of Object.keys(state))
+      Object.defineProperty(o, key, {
+        enumerable: true,
+        get: () => state[key],
+        set: (x: number) => {
+          if (state[key] === x) return
+          ;(state as Record<string, number>)[key] = x
+          draw()
+        },
+      })
+    return o
+  }
+  type Phase = [text: string, dur: number, run: (at: number, dur: number) => void]
+  /** Jalankan gerakan simpul satu per satu, masing-masing dengan petunjuknya. `short`: satu petunjuk untuk semua. */
+  function phases(k: number, list: Phase[], at: number, rate: number, short?: string) {
+    let t = at
+    const note = (text: string, from: number, to: number) =>
+      addTag(k, text, root, V(), 'tie', { from: from - 0.01, to: to - 0.01, caption: true })
+    list.forEach(([text, d, run], i) => {
+      run(t, d * rate)
+      const next = t + (d + 0.35) * rate
+      if (!short) note(`${i + 1}/${list.length} ${text}`, t, next)
+      t = next
+    })
+    if (short) note(short, at, t)
+    return t
+  }
+  /** Kerangka lokal simpul: x ke kanan, y ke `up`, z ke `out`. */
+  function knotFrame(pos: THREE.Vector3, out: THREE.Vector3, up = UP) {
     const g = new THREE.Group()
-    g.add(loop.mesh)
     g.position.copy(pos)
-    loop.mesh.position.sub(pos)
+    g.quaternion.setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(up.clone().cross(out).normalize(), up.clone(), out.clone()),
+    )
     root.add(g)
+    g.updateMatrixWorld(true)
+    return g
+  }
+  /** Berapa titik lilitan di tiap sisi simpul yang ikut dipakai untuk menyimpul. */
+  function reachOf(pts: THREE.Vector3[]) {
+    let d = 0,
+      i = 0
+    while (d < 3.2 && i < 20) d += pts[i].distanceTo(pts[++i])
+    return i
+  }
+  /**
+   * Simpul mati atau pita dari dua ujung lilitan `pts`. Satu ujung biru, satu oranye, supaya jelas
+   * ujung mana yang lewat atas dan mana yang masuk ke bawah.
+   */
+  function tieTwo(
+    k: number,
+    pts: THREE.Vector3[],
+    out: THREE.Vector3,
+    { bow, sisa }: { bow: boolean; sisa: number },
+    at: number,
+    rate: number,
+    short?: string,
+  ) {
+    const a = pts[0],
+      z = pts[pts.length - 1],
+      span = z.y - a.y
+    const pos = V(z.x, span > 1 ? z.y : (a.y + z.y) / 2, z.z)
+    const g = knotFrame(pos, out)
+    const local = (p: THREE.Vector3) => g.worldToLocal(p.clone())
+    const n = reachOf(pts)
+    const shape: TieShape = {
+      bow,
+      tail: sisa ? Math.min(sisa / 2.5, 5) : bow ? 2.4 : 1.3,
+      left: pts.slice(0, n + 1).reverse().map(local),
+      right: pts.slice(-n - 1).map(local),
+      lift: span > 1 ? 0.42 : 0,
+    }
+    const state = tieState()
+    const blue = liveRope(g, () => tiePath(state, shape, 1), END_A),
+      orange = liveRope(g, () => tiePath(state, shape, -1), END_B)
+    const q = watched(state, () => {
+      blue.draw()
+      orange.draw()
+    })
     g.visible = false
     tl.set(g, { visible: true }, at)
-    tl.to(loop.p, { t: 1, duration: 1.3, ease: 'power1.inOut', onUpdate: loop.apply, immediateRender: false }, at)
-    ropeTipRider(root, loop.curve, at, 1.3)
-    // tarik kencang: lingkaran mengecil ke titik simpul
-    tl.to(g.scale, { x: 0.05, y: 0.05, z: 0.05, duration: 0.6, ease: 'power3.in', immediateRender: false }, at + 1.6)
-    tl.set(g, { visible: false }, at + 2.2)
-    return at + 2.1
+    for (const r of [blue, orange]) tween(r.color, { v: 1 }, at, 0.3)
+    const list: Phase[] = [
+      ['Bring both rope ends to the front', 1, (t, d) => tween(q, { a0: 1, b0: 1 }, t, d)],
+      [
+        'Cross the blue end over the orange end',
+        2,
+        (t, d) => {
+          tween(q, { b1: 1 }, t, d * 0.5)
+          tween(q, { a1: 0.28 }, t + d * 0.5, d * 0.5)
+        },
+      ],
+      ['Take blue behind orange and back to the front', 2.2, (t, d) => tween(q, { a1: 1 }, t, d)],
+      ['Pull both ends tight', 1.1, (t, d) => tween(q, { tight1: 1 }, t, d)],
+    ]
+    if (bow)
+      list.push(
+        ['Fold each end into a loop', 1.6, (t, d) => tween(q, { aFold: 1, bFold: 1 }, t, d)],
+        [
+          'Cross the blue loop over the orange loop',
+          2.4,
+          (t, d) => {
+            tween(q, { bBend: 1 }, t, d * 0.3)
+            tween(q, { b2: 1 }, t + d * 0.25, d * 0.35)
+            tween(q, { open: 0.45 }, t + d * 0.4, d * 0.3)
+            tween(q, { aBend: 1, a2: 0.16 }, t + d * 0.55, d * 0.45)
+          },
+        ],
+        ['Push the blue loop behind and through the gap', 2.4, (t, d) => tween(q, { a2: 1 }, t, d)],
+        ['Pull both loops to tighten the bow', 1.3, (t, d) => tween(q, { tight2: 1, open: 1 }, t, d)],
+      )
+    else
+      list.push(
+        [
+          'Cross again the other way, blue over orange',
+          2.4,
+          (t, d) => {
+            tween(q, { bBend: 1 }, t, d * 0.3)
+            tween(q, { b2: 1 }, t + d * 0.25, d * 0.3)
+            tween(q, { aBend: 1, a2: 0.2 }, t + d * 0.5, d * 0.5)
+          },
+        ],
+        ['Take blue behind orange and through the gap', 2.2, (t, d) => tween(q, { a2: 1 }, t, d)],
+        ['Pull both ends hard until it locks', 1.1, (t, d) => tween(q, { tight2: 1 }, t, d)],
+      )
+    const done = phases(k, list, at, rate, short)
+    for (const r of [blue, orange]) tween(r.color, { v: 0 }, done, 0.4)
+    return { done: done + 0.4, pos }
+  }
+  /** Lingkaran gantung (`double`) atau simpul penahan tunggal di ujung tali yang mengarah ke `up`. */
+  function tieEnd(
+    k: number,
+    pos: THREE.Vector3,
+    up: THREE.Vector3,
+    double: boolean,
+    at: number,
+    rate: number,
+    short?: string,
+  ) {
+    const g = knotFrame(pos, V(0, 0, 1), up)
+    const state = loopState()
+    const rope = liveRope(g, () => loopPath(state, double), END_A)
+    const q = watched(state, rope.draw)
+    g.visible = false
+    tl.set(g, { visible: true }, at)
+    tween(rope.color, { v: 1 }, at, 0.3)
+    const what = double ? 'loop' : 'end'
+    const done = phases(
+      k,
+      [
+        double
+          ? [
+              'Fold the rope end back to make a loop',
+              1.8,
+              (t, d) => {
+                tween(q, { rise: 1 }, t, d * 0.4)
+                tween(q, { fold: 1 }, t + d * 0.4, d * 0.6)
+              },
+            ]
+          : ['Leave a few centimetres of rope free', 0.9, (t, d) => tween(q, { rise: 1 }, t, d)],
+        [
+          `Cross the ${what} over the rope`,
+          2,
+          (t, d) => {
+            tween(q, { open: 0.3 }, t, d * 0.4)
+            tween(q, { bend: 1, go: LOOP_CROSS }, t, d)
+          },
+        ],
+        [`Take the ${what} behind, then out through the hole`, 2.4, (t, d) => tween(q, { go: 1 }, t, d)],
+        ['Pull to tighten the knot', 1.2, (t, d) => tween(q, { tight: 1, open: 1 }, t, d)],
+      ],
+      at,
+      rate,
+      short,
+    )
+    tween(rope.color, { v: 0 }, done, 0.4)
+    return { done: done + 0.4, g }
+  }
+  /** Tali gantungan: dari simpul depan lewat atas, lalu diikat ke lilitan di belakang. */
+  function addHandle(
+    k: number,
+    pts: THREE.Vector3[],
+    b: THREE.Box3,
+    out: THREE.Vector3,
+    front: THREE.Vector3,
+    at: number,
+    rate: number,
+  ) {
+    const c = b.getCenter(V())
+    const top = V(c.x, b.max.y + 7, c.z)
+    // titik lilitan tepat di seberang simpul depan
+    const ring = pts.slice(-73)
+    const depth = Math.max(...ring.map((p) => c.clone().sub(p).dot(out)))
+    const back = V(c.x, pts[pts.length - 1].y, c.z).addScaledVector(out, -depth)
+    const frame = knotFrame(back, out.clone().negate())
+    // sisi tali gantungan lurus dari puncak ke lilitan, tidak menekuk
+    const slope = Math.max(1.1, ((depth + 0.6) * 3) / (top.y - back.y - 3.4))
+    const over = [
+      front.clone().addScaledVector(out, 0.5),
+      front.clone().add(V(0, 2, 0)).addScaledVector(out, 0.6),
+      V(c.x, b.max.y + 4, c.z).addScaledVector(out, slope),
+      top,
+      V(c.x, b.max.y + 4, c.z).addScaledVector(out, -slope),
+    ]
+    const state = { arc: 0, hitch: 0, tight: 0 }
+    const N = 200
+    const rope = liveRope(
+      root,
+      () => {
+        const hitch = hitchPath(state.tight).map((p) => frame.localToWorld(p))
+        const arc = new THREE.CatmullRomCurve3([...over, hitch[0], hitch[6]], false, 'centripetal')
+        const path = [...arc.getPoints(N), ...hitch.slice(7)]
+        return {
+          path,
+          show: state.hitch > 0 ? N + state.hitch * (path.length - 1 - N) : Math.max(0.5, state.arc * N),
+        }
+      },
+      END_A,
+    )
+    const q = watched(state, rope.draw)
+    rope.mesh.visible = false
+    tl.set(rope.mesh, { visible: true }, at)
+    tween(rope.color, { v: 1 }, at, 0.2)
+    const side = UP.clone().cross(out).normalize()
+    const r = Math.max(6, (top.y + 1 - back.y) * 0.8, b.getSize(V()).x * 0.6)
+    // dari serong samping: ujung depan dan belakangnya terlihat sekaligus
+    const wide = (t: number, dur: number) =>
+      camAt(
+        V(c.x, (back.y + top.y) / 2, c.z),
+        r,
+        side.clone().addScaledVector(out, 0.6).add(V(0, 0.45, 0)),
+        t,
+        dur,
+      )
+    wide(at, 1.2)
+    const done = phases(
+      k,
+      [
+        ['Bring a long end up and over the top', 1.8, (t, d) => tween(q, { arc: 1 }, t, d)],
+        [
+          'Tuck it under the rope at the back, then wrap it round itself twice',
+          3.4,
+          (t, d) => {
+            camAt(
+              back.clone().add(V(0, 1.2, 0)),
+              5.2,
+              side.clone().multiplyScalar(0.55).sub(out).add(V(0, 0.2, 0)),
+              t,
+              d * 0.3,
+            )
+            tween(q, { hitch: 1 }, t + d * 0.25, d * 0.75)
+          },
+        ],
+        ['Pull to tighten', 1.1, (t, d) => tween(q, { tight: 1 }, t, d)],
+      ],
+      at + 0.6,
+      rate,
+    )
+    tween(rope.color, { v: 0 }, done, 0.4)
+    // kembali lewat samping, tidak menembus bendanya
+    wide(done + 0.1, 0.9)
+    ropeTop = top
+    return done + 1
   }
   function hideRopeCoils(s: Step, at: number) {
     for (const id of s.target) {
@@ -3372,51 +3675,37 @@ export function createEngine(canvas: HTMLCanvasElement) {
     },
 
     ikat(s, k, t) {
-      let tt = t
+      let tt = t + 0.5
       hideRopeCoils(s, t)
-      const same = new Map<string, number>()
-      for (const tp of s.ikat ?? [])
-        same.set(
-          `${tp.anchor}|${tp.simpul}|${tp.lilitan}`,
-          (same.get(`${tp.anchor}|${tp.simpul}|${tp.lilitan}`) ?? 0) + 1,
-        )
-      const tagged = new Set<string>()
-      for (const tp of s.ikat ?? []) {
+      const list = s.ikat ?? []
+      const shown = (ids: string[]) => ids.filter((id) => !get(id)?.hidden || get(id)?.isRope)
+      list.forEach((tp, n) => {
         const solids = tp.on.map((id) => get(id)).filter((p) => p && !p.isRope && !p.hidden) as Part[]
         const turns = Math.max(1, tp.lilitan)
+        // simpul yang sama berikutnya cukup diulang cepat
+        const again = list.slice(0, n).some((q) => q.simpul === tp.simpul)
+        const rate = again ? 0.32 : 1
+        const short = again ? 'Tie the same knot here' : undefined
         if (!solids.length) {
-          // simpul gantungan di ujung tali
           const top = ropeTop ?? V(0, 20, 0)
-          const loop = [
-            V(0, 0, 0),
-            V(-1.4, 1.8, 0),
-            V(-1.8, 4.2, 0),
-            V(0, 6.2, 0),
-            V(1.8, 4.2, 0),
-            V(1.4, 1.8, 0),
-          ].map((q) => q.add(top))
-          const tube = ropeTube(loop, true, true)
-          root.add(tube.mesh)
-          tl.to(tube.p, { t: 1, duration: 1.2, onUpdate: tube.apply, immediateRender: false }, tt)
-          const knot = knotMesh('mati', 0, V(0, 0, 1))
-          knot.position.copy(top)
-          root.add(knot)
-          tighten(knot, tieDemo(top.clone(), V(0, 0, 1), tt + 1.1))
-          addTag(k, 'Hanging loop at the rope end', root, top.clone().add(V(0, 6.2, 0)), 'tie')
-          tt += 3.9
-          continue
+          camAt(top.clone().add(V(-0.6, 3.2, 0)), 5.6, V(0.12, 0.12, 1), tt)
+          tt = tieEnd(k, top, UP, true, tt + 0.8, rate, short).done
+          addTag(k, 'Hanging loop', root, top.clone().add(V(0, 5, 0)), 'tie', { from: tt })
+          camTo(shown([...parts.keys()]), tt, undefined, top.clone().add(V(0, 6, 0)))
+          tt += 1.4
+          return
         }
-        const ids = solids.map((p) => p.id)
-        const b = planBox(ids)
+        const b = planBox(solids.map((p) => p.id))
         const hasA = solids.find((p) => p.mat.anchors.some((a) => a.id === tp.anchor)) ?? solids[0]
         const yA = hasA.plan.y + anchorLocal(hasA, tp.anchor).pos.y
         const span = turns * PITCH
         let y0 = yA - span / 2
         y0 = Math.max(b.min.y + 0.45, Math.min(y0, b.max.y - 0.45 - span))
         const pts = wrapPath(solids, y0, turns)
-        const tube = ropeTube(pts)
+        const cut = reachOf(pts)
+        const tube = ropeTube(pts.slice(cut, pts.length - cut))
         root.add(tube.mesh)
-        const dur = Math.min(5, 0.7 + turns * 0.35)
+        const dur = Math.min(5, 0.7 + turns * 0.35) * (again ? 0.6 : 1)
         // garis bantu hijau di area ikat
         const guide = dashed(pts.slice(0, 73), COL.tie)
         root.add(guide)
@@ -3425,68 +3714,42 @@ export function createEngine(canvas: HTMLCanvasElement) {
         tl.to(
           tube.p,
           { t: 1, duration: dur, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false },
-          tt + 0.5,
+          tt + 0.3,
         )
         const end = pts[pts.length - 1]
         const c = b.getCenter(V())
         const out = V(end.x - c.x, 0, end.z - c.z).normalize()
-        const knot = knotMesh(tp.simpul, tp.sisaTali ?? 0, out)
-        knot.position.copy(end).addScaledVector(out, 0.15)
-        root.add(knot)
-        const tieAt = tieDemo(knot.position.clone(), out, tt + 0.5 + dur)
-        tighten(knot, tieAt)
-        if (tp.simpul === 'gantungan') {
-          const rr = Math.hypot(end.x - c.x, end.z - c.z)
-          const back = V(c.x - out.x * rr, end.y, c.z - out.z * rr)
-          const hang = ropeTube(
-            [
-              end.clone(),
-              end
-                .clone()
-                .add(V(0, 2, 0))
-                .addScaledVector(out, 0.35),
-              V(c.x + out.x * 1.4, b.max.y + 4, c.z + out.z * 1.4),
-              V(c.x, b.max.y + 7, c.z),
-              V(c.x - out.x * 1.4, b.max.y + 4, c.z - out.z * 1.4),
-              back
-                .clone()
-                .add(V(0, 2, 0))
-                .addScaledVector(out, -0.35),
-              back,
-            ],
-            false,
-            true,
-          )
-          root.add(hang.mesh)
-          tl.to(
-            hang.p,
-            { t: 1, duration: 1.1, onUpdate: hang.apply, immediateRender: false },
-            tt + 2.9 + dur,
-          )
-          ropeTop = V(c.x, b.max.y + 7, c.z)
-        }
-        const label = hasA.mat.anchors.find((a) => a.id === tp.anchor)?.label ?? tp.anchor
-        const nama = {
-          mati: 'square knot: cross, tuck under, pull tight',
-          pita: 'bow: make two loops, cross, pull tight',
-          jangkar: 'clove hitch: wrap twice, tuck under the last turn',
-          gantungan: 'hanging loop: tie, then knot a loop on top',
-        }[tp.simpul]
-        const key = `${tp.anchor}|${tp.simpul}|${tp.lilitan}`
-        if (!tagged.has(key)) {
-          tagged.add(key)
-          const n = same.get(key) ?? 1
-          addTag(
-            k,
-            `Tie ${turns}× · ${label} · ${nama}${n > 1 ? ` (×${n})` : ''}`,
-            root,
-            knot.position.clone(),
-            'tie',
+        const tieAt = tt + 0.3 + dur
+        if (!again) {
+          const label = hasA.mat.anchors.find((a) => a.id === tp.anchor)?.label ?? tp.anchor
+          addTag(k, `Wrap ${turns}× · ${label}`, root, end.clone(), 'tie', { from: tt, to: tieAt })
+          camAt(
+            // lilitan lebar: kamera ikut memuat ujung tali yang datang dari lilitan paling bawah
+            end.clone().add(V(0, span > 1 ? 0.9 - span * 0.3 : 0.9, 0)).add(out),
+            span > 1 ? 4.7 + span * 0.32 : 4.7,
+            out.clone().add(V(0.12, 0.3, 0)),
+            tieAt - 0.5,
           )
         }
-        tt += 3 + dur + (tp.simpul === 'gantungan' ? 1.2 : 0)
-      }
-      return tt
+        const hang = tp.simpul === 'gantungan'
+        const tied = tieTwo(
+          k,
+          pts,
+          out,
+          { bow: tp.simpul === 'pita', sisa: hang ? 0 : (tp.sisaTali ?? 0) },
+          tieAt + 0.4,
+          rate,
+          short,
+        )
+        tt = tied.done
+        if (hang) tt = addHandle(k, pts, b, out, tied.pos, tt, rate)
+        if (!again) {
+          addTag(k, tp.simpul === 'pita' ? 'Bow' : 'Square knot', root, tied.pos.clone(), 'tie', { from: tt })
+          camTo(shown([...s.target, ...list.flatMap((q) => q.on)]), tt, undefined, hang ? ropeTop! : undefined)
+          tt += 1.4
+        }
+      })
+      return tt + 0.4
     },
 
     ulir(s, k, t) {
@@ -3533,19 +3796,54 @@ export function createEngine(canvas: HTMLCanvasElement) {
         ropeTop = apex
         let end = tt
         tops.forEach((top, i) => {
-          pulseMark(root, top, UP, COL.hole, tt, tt + 1)
-          const tube = ropeTube([apex.clone(), top.clone().add(V(0, 0.3, 0)), top.clone().add(V(0, -1.2, 0))])
-          root.add(tube.mesh)
-          const t0 = tt + 0.6 + i * 1.6
-          tl.to(tube.p, { t: 1, duration: 1.4, ease: 'power1.inOut', onUpdate: tube.apply, immediateRender: false }, t0)
-          ropeTipRider(root, tube.curve, t0, 1.4)
-          const knot = knotMesh('mati', 0, V(0, 0, 1))
-          knot.position.copy(top).add(V(0, -1.2, 0))
-          root.add(knot)
-          tighten(knot, t0 + 1.5)
-          end = t0 + 1.6
+          pulseMark(root, top, UP, COL.hole, end, end + 1)
+          // tali masuk lewat lubang alas sampai keluar di bawah, disimpul di sana, lalu ditarik naik
+          const low = pots[i].size.h + 1.8
+          const state = { down: 0, low }
+          const rope = liveRope(
+            root,
+            () => {
+              const path = [apex.clone(), top.clone(), top.clone().add(V(0, -state.low, 0))]
+              return { path, show: Math.max(0.01, state.down * 2) }
+            },
+            END_A,
+          )
+          const q = watched(state, rope.draw)
+          rope.mesh.visible = false
+          const rate = i ? 0.32 : 1
+          tl.set(rope.mesh, { visible: true }, end + 0.4)
+          tween(q, { down: 1 }, end + 0.4, i ? 0.8 : 1.8)
+          if (!i)
+            addTag(k, 'Push a string down through the hole in the base', root, V(), 'tie', {
+              from: end,
+              to: end + 2.4,
+              caption: true,
+            })
+          end += i ? 1.3 : 2.4
+          const at = top.clone().add(V(0, -low, 0))
+          if (!i) camAt(at.clone().add(V(0, -0.6, 0)), 6, V(0.1, 0.05, 1), end - 0.6)
+          const knot = tieEnd(
+            k,
+            at,
+            V(0, -1, 0),
+            false,
+            end + 0.3,
+            rate,
+            i ? 'Tie the same knot on the next string' : undefined,
+          )
+          end = knot.done
+          const up = i ? 0.5 : 1.2
+          addTag(k, 'Pull the string up until the knot stops inside the tin', root, V(), 'tie', {
+            from: end,
+            to: end + up + 0.4,
+            caption: true,
+          })
+          tween(q, { low: 0.5 }, end, up)
+          tween(knot.g.position, { y: top.y - 0.5 }, end, up)
+          if (!i) camTo(visibleParts().map((p) => p.id), end)
+          end += up + (i ? 0 : 0.4)
         })
-        addTag(k, `${pots.length} strings, one per tin, knotted inside`, root, apex, 'tie')
+        addTag(k, 'One string per tin', root, apex, 'tie', { from: end })
         return end + 0.3
       }
       if (pots.length > 1) {
@@ -3914,52 +4212,6 @@ export function createEngine(canvas: HTMLCanvasElement) {
     },
   }
 
-  function knotMesh(simpul: TiePoint['simpul'], sisa: number, out: THREE.Vector3) {
-    const g = new THREE.Group()
-    const m = ropeMats(3)
-    const body = dual(
-      new THREE.Mesh(new THREE.TorusKnotGeometry(0.42, 0.2, 64, 8, 2, 3)),
-      m.clay,
-      m.real,
-    )
-    body.scale.set(1, 1, 0.6)
-    g.add(body)
-    const tail = (dx: number, len: number) => {
-      const c = new THREE.CatmullRomCurve3([
-        V(dx * 0.3, 0, 0.2),
-        V(dx * 0.7, -len * 0.4, 0.5),
-        V(dx * 0.9, -len, 0.45),
-      ])
-      const tm = ropeMats(len)
-      return dual(new THREE.Mesh(new THREE.TubeGeometry(c, 24, ROPE_R * 0.9, 8)), tm.clay, tm.real)
-    }
-    const len = sisa ? Math.min(sisa / 2.5, 6) : 1.6
-    g.add(tail(-1, len), tail(1, len * 0.85))
-    if (simpul === 'pita') {
-      for (const dx of [-1, 1]) {
-        const c = new THREE.CatmullRomCurve3(
-          [
-            V(0, 0, 0.2),
-            V(dx * 1.3, 0.9, 0.4),
-            V(dx * 2.3, 0.3, 0.4),
-            V(dx * 1.5, -0.5, 0.35),
-            V(0, 0, 0.2),
-          ],
-          true,
-          'centripetal',
-        )
-        const tm = ropeMats(6)
-        g.add(
-          dual(new THREE.Mesh(new THREE.TubeGeometry(c, 48, ROPE_R * 0.9, 8, true)), tm.clay, tm.real),
-        )
-      }
-    }
-    const z = out.clone().normalize()
-    const x = UP.clone().cross(z).normalize()
-    g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, UP.clone(), z))
-    return g
-  }
-
   // ----- memuat resep -----
   let current = -1
   let player: gsap.core.Tween | null = null
@@ -4029,6 +4281,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       const ids = s.target
         .filter((id) => !get(id)?.hidden || get(id)?.isRope)
         .concat(s.lem?.map((g) => g.on) ?? [])
+        .concat(s.ikat?.flatMap((q) => q.on) ?? [])
       if (s.pasang?.ke) ids.push(...(Array.isArray(s.pasang.ke) ? s.pasang.ke : [s.pasang.ke]))
       camTo(ids.length ? ids : all(), start, bias)
       tl.set({}, {}, Math.max(end, start + 1.5) + 0.5)
@@ -4332,7 +4585,11 @@ export function createEngine(canvas: HTMLCanvasElement) {
     onFrame(
       tags.map((tag) => {
         const p = tag.obj.getWorldPosition(V()).project(camera)
-        const vis = tag.step === current && t > labels[tag.step] + 0.8 && p.z < 1
+        const vis =
+          tag.step === current &&
+          t > (tag.from ?? labels[tag.step] + 0.8) &&
+          t <= (tag.to ?? Infinity) &&
+          (tag.caption || p.z < 1)
         return { tag, x: (p.x * 0.5 + 0.5) * w, y: (-p.y * 0.5 + 0.5) * h, vis }
       }),
     )

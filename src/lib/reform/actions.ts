@@ -118,9 +118,16 @@ export const WAKTU_KERING: Partial<Record<Tool, number>> = {
   selotip: 0,
 }
 
+const CROSS = 'Cross one end over the other, take it behind, bring it back to the front and pull tight.'
+const LOCK = 'Cross again the opposite way, push the end through the gap and pull hard until it locks.'
+/** Cara menyimpul, urut seperti peragaan 3D-nya. */
 export const SIMPUL_INFO = {
-  mati: 'Square knot: tie twice, crossing opposite ways, so it does not slip.',
-  pita: 'Bow knot: easy to undo later.',
-  jangkar: 'Clove hitch: wrap twice around the object, then lock it.',
-  gantungan: 'Hanging loop: leave a loop to hang on a hook or nail.',
-} as const
+  mati: [CROSS, LOCK],
+  pita: [CROSS, 'Fold each end into a loop, cross the loops, push one through the gap and pull both.'],
+  jangkar: [CROSS, LOCK],
+  gantungan: [
+    CROSS,
+    LOCK,
+    'Take a long end over the top, tuck it under the rope at the back, wrap it round itself twice and pull.',
+  ],
+}

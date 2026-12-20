@@ -294,3 +294,15 @@ test('tutorials fit one screen, show a picture per step and offer Clay for the b
     .poll(() => page.locator('.stepStrip img').evaluateAll((l) => l.every((i) => (i as HTMLImageElement).naturalWidth > 0)))
     .toBe(true)
 })
+
+test('tying a knot is shown movement by movement with its own caption', async ({ page }) => {
+  await page.goto('/#workshop/terarium_toples')
+  await page.locator('.stepStrip button').nth(3).click()
+  const caption = page.locator('.r3-caption')
+  await expect(caption).toContainText('Bring both rope ends to the front', { timeout: 30000 })
+  await expect(caption).toContainText('Cross the blue end over the orange end', { timeout: 15000 })
+  // warna kata sama dengan warna ujung talinya
+  await expect(caption.locator('.blue')).toHaveText('blue')
+  await expect(caption.locator('.orange')).toHaveText('orange')
+  await expect(page.locator('.guide')).toContainText('Fold each end into a loop')
+})
