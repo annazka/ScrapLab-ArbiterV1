@@ -5334,6 +5334,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
         const made = photoModel(face, skin.look, size, p.roundNow ? p.mesh.geometry : undefined)
         p.group.clear()
         p.group.add(dual(made.mesh, made.material, made.material))
+        if (made.extra) p.group.add(dual(made.extra, made.extra.material, made.extra.material))
         // sisi yang difoto menghadap kamera
         p.group.rotation.y = Math.atan2(camDir.x, camDir.z) + (skin.look.pose?.yaw ?? -0.25)
         tone = made.color

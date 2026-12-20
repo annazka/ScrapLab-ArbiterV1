@@ -181,6 +181,39 @@ function cutoutGeometry({ mask, width: W, height: H }: Look, size: Box) {
   return geo
 }
 
+/** Benda bulat dari garis luarnya: diputar mengelilingi sumbu tegak, dengan dasar dan tutup rata. */
+function latheGeometry(profile: [number, number][], size: Box) {
+  const [foot, top] = [profile[0], profile[profile.length - 1]]
+  // titik kembar di sudut supaya dasar dan dinding punya arah cahaya sendiri
+  const line: [number, number][] = [
+    [0, 0],
+    [foot[0] * 0.995, 0],
+    ...profile,
+    [top[0] * 0.995, 1],
+    [0, 1],
+  ]
+  const geo = new THREE.LatheGeometry(
+    line.map(([r, y]) => new THREE.Vector2((r * size.w) / 2, y * size.h)),
+    64,
+  )
+  geo.scale(1, 1, size.d / size.w)
+  return geo
+}
+/** Sedotan: tabung tipis miring di bidang yang menghadap kamera. */
+function strawMesh({ from, to, thick, color }: NonNullable<Look['straw']>, size: Box) {
+  const a = new THREE.Vector3(from[0] * size.w, (from[1] + 0.5) * size.h, 0),
+    b = new THREE.Vector3(to[0] * size.w, (to[1] + 0.5) * size.h, 0)
+  const r = (thick * size.w) / 2
+  const geo = new THREE.CylinderGeometry(r, r, a.distanceTo(b), 20, 1, true)
+  const mesh = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({ color, roughness: 0.5, side: THREE.DoubleSide }),
+  )
+  mesh.position.copy(a).add(b).multiplyScalar(0.5)
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize())
+  return mesh
+}
+
 /**
  * Model 3D yang memakai foto pengguna sebagai permukaannya.
  * `base` adalah bentuk bulat dari library (botol, kaleng, toples); tanpa itu dipakai balok atau siluet.
@@ -193,8 +226,9 @@ export function photoModel(img: HTMLImageElement, look: Look, size: Box, base?: 
   let geo: THREE.BufferGeometry
   if (!look.pose) geo = cutoutGeometry(look, size)
   else {
-    geo = base ? base.clone() : new THREE.BoxGeometry(size.w, size.h, size.d, 14, 14, 14)
-    if (!base) geo.translate(0, size.h / 2, 0)
+    const round = look.profile ? latheGeometry(look.profile, size) : base?.clone()
+    geo = round ?? new THREE.BoxGeometry(size.w, size.h, size.d, 14, 14, 14)
+    if (!round) geo.translate(0, size.h / 2, 0)
     if (look.gable) {
       const p = geo.attributes.position
       for (let i = 0; i < p.count; i++) {
@@ -211,7 +245,7 @@ export function photoModel(img: HTMLImageElement, look: Look, size: Box, base?: 
         look,
         [p.getX(i) / size.w, p.getY(i) / size.h - 0.5, p.getZ(i) / size.d],
         [n.getX(i), n.getY(i), n.getZ(i)],
-        !!base,
+        !!round,
       )
       uv[i * 2] = u
       uv[i * 2 + 1] = 1 - v
@@ -224,5 +258,6 @@ export function photoModel(img: HTMLImageElement, look: Look, size: Box, base?: 
     envMapIntensity: 0.7,
     side: THREE.DoubleSide,
   })
-  return { mesh: new THREE.Mesh(geo, material), material, color }
+  const extra = look.pose && look.straw ? strawMesh(look.straw, size) : null
+  return { mesh: new THREE.Mesh(geo, material), material, color, extra }
 }

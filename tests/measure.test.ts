@@ -113,3 +113,25 @@ test('every visible point of the model takes its colour from inside the item', (
       assert.equal(mask[Math.floor(v * height) * width + Math.floor(u * width)], 1)
     }
 })
+
+test('a cup with a domed lid and a straw keeps its own outline and stands upright', () => {
+  const mask = new Uint8Array(W * H)
+  const data = new Uint8ClampedArray(W * H * 4).fill(190)
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const dome = y >= 50 && y < 75 ? 30 * Math.sqrt(1 - ((75 - y) / 27) ** 2) : 0
+      const cup = y >= 75 && y < 140 ? 30 - (y - 75) * 0.16 : 0
+      const straw = y >= 22 && y < 52 && Math.abs(x - 58 - (y - 22) * 0.1) < 2
+      if (Math.abs(x - 60) < Math.max(dome, cup) || straw) {
+        mask[y * W + x] = 1
+        data.set(straw ? [30, 20, 18, 255] : [150, 120, 90, 255], (y * W + x) * 4)
+      }
+    }
+  const cut = { mask, cover: new Uint8Array(W * H) }
+  const r = measure({ data, width: W, height: H }, 'Plastic container', 'a plastic cup', cut)!
+  const { pose, profile, straw } = r.look!
+  assert.ok(Math.abs(pose!.roll) < 0.1)
+  assert.ok(profile![0][0] < 0.85 && Math.max(...profile!.map(([v]) => v)) === 1)
+  assert.ok(profile!.at(-1)![0] < 0.75)
+  assert.ok(straw && straw.to[1] > 0.5 && straw.thick < 0.15)
+})

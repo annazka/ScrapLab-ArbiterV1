@@ -19,7 +19,17 @@ export type Pose = {
   h: number
 }
 /** Yang diperlukan untuk menempelkan foto ke model 3D. Tanpa pose, modelnya dibentuk dari siluet. */
-export type Look = { mask: Uint8Array; width: number; height: number; pose?: Pose; gable?: boolean }
+export type Look = {
+  mask: Uint8Array
+  width: number
+  height: number
+  pose?: Pose
+  gable?: boolean
+  /** garis luar benda bulat dari dasar ke atas: [jari-jari, tinggi], keduanya 0..1 */
+  profile?: [number, number][]
+  /** sedotan yang menjulur keluar; posisi dinormalisasi terhadap lebar dan tinggi benda */
+  straw?: { from: [number, number]; to: [number, number]; thick: number; color: string }
+}
 /** Tinggi karton susu sampai mulai mengerucut menjadi atap. */
 export const EAVES = 0.8
 
@@ -353,6 +363,8 @@ const TYPICAL: Partial<Record<Kind, Record<string, [number, number, number]>>> =
   Other: { '': [20, 5, 20] },
 }
 const NECK: Kind[] = ['Plastic bottle', 'Glass jar']
+/** Bentuknya beragam, jadi garis luarnya dibaca dari foto. */
+const LATHE: Kind[] = ['Plastic bottle', 'Glass jar', 'Plastic container']
 const SOFT: Kind[] = ['Fabric', 'Rope', 'Other']
 /** Garis luar benda bulat: pasangan [jari-jari, tinggi] relatif terhadap badan dan tinggi penuh. */
 const PROFILE: Partial<Record<Kind, [number, number][]>> = {
@@ -420,7 +432,7 @@ function trim(mask: Uint8Array, W: number, H: number, gap: number) {
 }
 
 /** Benda bulat simetris terhadap sumbunya: buang bayangan atau noda yang tidak punya pasangan di sisi seberang. */
-function symmetric(mask: Uint8Array, W: number, H: number, lying: boolean, cover?: Uint8Array) {
+function mirrorLine(mask: Uint8Array, W: number, H: number, lying: boolean) {
   const pts: number[] = []
   mask.forEach((v, i) => v && pts.push(i % W, Math.floor(i / W)))
   const total = pts.length / 2
@@ -448,7 +460,11 @@ function symmetric(mask: Uint8Array, W: number, H: number, lying: boolean, cover
   const { a, c } = best
   best.n = 0
   for (let da = -0.09; da <= 0.09; da += 0.03) for (let d = -2; d <= 2; d += 0.5) look(a + da, c + d, 1)
-  if (best.n < total * 0.55) return mask
+  return { mirror, ...best, share: best.n / (total || 1) }
+}
+function symmetric(mask: Uint8Array, W: number, H: number, lying: boolean, cover?: Uint8Array) {
+  const { mirror, share, ...best } = mirrorLine(mask, W, H, lying)
+  if (share < 0.55) return mask
   // bagian yang tertutup tangan dilengkapi dari sisi seberangnya
   if (cover)
     return mask.map((v, i) => {
@@ -457,7 +473,7 @@ function symmetric(mask: Uint8Array, W: number, H: number, lying: boolean, cover
       const other = mirror(best.a, best.c, x, y)
       return v ? other | mirror(best.a, best.c, x, y, cover) : cover[i] & other
     })
-  if (best.n > total * 0.96) return mask
+  if (share > 0.96) return mask
   return mask.map((v, i) => (v ? mirror(best.a, best.c, i % W, Math.floor(i / W)) : 0))
 }
 
@@ -766,6 +782,179 @@ function fit(mask: Uint8Array, W: number, H: number, kind: Kind, name = '', line
   return { cost: lead.y, solid: n / hull(edge), ...lead.result(lead.x) }
 }
 
+/**
+ * Benda bulat dibentuk seperti di meja bubut: jari-jari tiap ketinggian dibaca dari siluetnya sendiri,
+ * jadi gelas bertutup cembung atau botol penyok tidak dipaksa masuk ke satu cetakan.
+ * Null kalau siluetnya tidak simetris atau dipotret terlalu dari atas.
+ */
+function turned(outline: Uint8Array, mask: Uint8Array, img: Pixels, kind: Kind, base: Size) {
+  const { width: W, height: H } = img
+  const body = trim(mask, W, H, NECK.includes(kind) ? 4 : 0)
+  const { a, c, share } = mirrorLine(body, W, H, kind === 'Plastic bottle')
+  if (share < 0.86) return null
+  const cos = Math.cos(a),
+    sin = Math.sin(a)
+  /** s = jarak dari sumbu, t = letak sepanjang sumbu (positif ke bawah foto) */
+  const spot = (s: number, t: number) => {
+    const x = Math.round((c + s) * cos - t * sin),
+      y = Math.round((c + s) * sin + t * cos)
+    return x >= 0 && y >= 0 && x < W && y < H ? y * W + x : -1
+  }
+  const reachT = W + H
+  const R = Math.ceil(Math.hypot(W, H) / 2)
+  const half = (t: number) => {
+    let left = 0,
+      right = 0
+    for (let s = 0; s <= R; s += 0.5) {
+      const i = spot(s, t),
+        j = spot(-s, t)
+      if (i >= 0 && body[i]) right = s
+      if (j >= 0 && body[j]) left = s
+    }
+    return (left + right) / 2 + 0.5
+  }
+  const rows: number[] = []
+  let t0 = Infinity,
+    t1 = -Infinity
+  for (let t = -reachT; t <= reachT; t++) {
+    const w = half(t)
+    if (w < 1) continue
+    t0 = Math.min(t0, t)
+    t1 = Math.max(t1, t)
+    rows[t + reachT] = w
+  }
+  if (t1 - t0 < 12) return null
+  const at = (t: number) => rows[Math.max(t0, Math.min(t1, Math.round(t))) + reachT] ?? 0
+  // ujung yang lebih sempit adalah leher botol; gelas dan toples selalu dianggap berdiri
+  const third = (t1 - t0) / 4
+  const mean = (from: number) => {
+    let sum = 0
+    for (let i = 0; i < third; i++) sum += at(from + i)
+    return sum / third
+  }
+  const flipped = kind === 'Plastic bottle' && Math.abs(a) > 0.5 && mean(t1 - third) < mean(t0) * 0.85
+  const foot = flipped ? t0 : t1,
+    crown = flipped ? t1 : t0,
+    dir = flipped ? -1 : 1
+  // lengkung dasar menunjukkan seberapa jauh kamera melihat dari atas
+  let k = 0.3
+  for (let pass = 0; pass < 6; pass++) {
+    const rb = at(foot - dir * at(foot - dir * k * 10) * k)
+    let up = 0,
+      down = 0
+    for (let s = -0.8; s <= 0.8; s += 0.1) {
+      let t = foot
+      while (t !== crown) {
+        const i = spot(s * rb, t)
+        if (i >= 0 && body[i]) break
+        t -= dir
+      }
+      const g = rb * (1 - Math.sqrt(1 - s * s))
+      up += Math.abs(foot - t) * g
+      down += g * g
+    }
+    k = Math.max(0.05, Math.min(0.9, down ? up / down : 0.3))
+  }
+  // sudut dasar gelas yang membulat terbaca seperti dipotret dari atas sekali: pakai sudut foto yang umum
+  if (k > 0.5 && kind === 'Plastic container') k = 0.3
+  if (k > 0.62) return null
+  const settleAt = (end: number, toward: number) => {
+    let t = end
+    while (Math.abs(t - end) < at(t) * k && Math.abs(t - end) < (t1 - t0) * 0.3) t += toward
+    return t
+  }
+  const low = settleAt(foot, -dir),
+    high = settleAt(crown, dir)
+  const tall = Math.abs(low - high)
+  if (tall < 8) return null
+  const n = 48
+  const radii = Array.from({ length: n + 1 }, (_, i) => {
+    const t = low - dir * (i / n) * tall
+    const near = [at(t - 1), at(t), at(t + 1)].sort((x, y) => x - y)
+    return near[1]
+  })
+  const wide = Math.max(...radii)
+  // gambar ulang bentuk itu dan bandingkan dengan siluetnya
+  let both = 0,
+    either = 0
+  for (let t = t0; t <= t1; t++)
+    for (let s = -Math.ceil(wide) - 2; s <= wide + 2; s++) {
+      const i = spot(s, t)
+      const real = i >= 0 && body[i] === 1
+      let made = false
+      for (let j = 0; j <= n && !made; j++) {
+        const off = Math.abs(t - (low - dir * (j / n) * tall))
+        // dari samping lingkarannya hampir berupa garis: isi juga celah antar lingkaran
+        made =
+          (off <= tall / n / 2 && Math.abs(s) <= radii[j]) ||
+          (off / (radii[j] * k || 1)) ** 2 + (s / radii[j]) ** 2 <= 1
+      }
+      if (real && made) both++
+      if (real || made) either++
+    }
+  if (both / either < 0.9) return null
+  const pitch = Math.asin(k)
+  const h = tall / Math.cos(pitch)
+  const mid = (low + high) / 2
+  const dist = 8 * Math.max(h, 2 * wide)
+  const pose: Pose = {
+    pitch,
+    yaw: 0,
+    roll: flipped ? a + Math.PI : a,
+    focal: dist,
+    dist,
+    tx: c * cos - mid * sin + 0.5 - W / 2,
+    ty: c * sin + mid * cos + 0.5 - H / 2,
+    l: 2 * wide,
+    w: 2 * wide,
+    h,
+  }
+  const scale = Math.exp((2 * Math.log(base.l / (2 * wide)) + Math.log(base.h / h)) / 3)
+  const straw = kind === 'Plastic container' ? strawOn() : undefined
+  function strawOn(): Look['straw'] {
+    // bagian tipis yang hilang waktu siluet dirapikan dan menonjol di atas bibir gelas
+    const bits = outline.map((v, i) => (v && !body[i] ? 1 : 0))
+    const pts: [number, number, number][] = []
+    for (let t = t0 - (t1 - t0); t < t0 - 1; t++)
+      for (let s = -wide * 1.5; s <= wide * 1.5; s++) {
+        const i = spot(s, t)
+        if (i >= 0 && bits[i]) pts.push([s, t, i])
+      }
+    if (!pts.length) return
+    const tip = Math.min(...pts.map((p) => p[1])),
+      root = Math.max(...pts.map((p) => p[1]))
+    const long = root - tip + 1,
+      thick = pts.length / long
+    if (long < tall * 0.08 || thick > wide * 0.35 || long < thick * 1.5) return
+    const middle = (from: number, to: number) => {
+      const own = pts.filter((p) => p[1] >= from && p[1] <= to)
+      return own.reduce((s, p) => s + p[0], 0) / (own.length || 1)
+    }
+    const step = long / 4
+    const upper = middle(tip, tip + step),
+      lower = middle(root - step, root)
+    const lean = (upper - lower) / (long - step)
+    const level = (t: number) => (low - t) / tall - 0.5
+    const inner = root + wide * k * 2
+    const color = [0, 1, 2].map((ch) => {
+      const all = pts.map((p) => img.data[p[2] * 4 + ch]).sort((x, y) => x - y)
+      return all[Math.floor(all.length / 2)]
+    })
+    return {
+      from: [(lower - lean * (inner - root + step / 2)) / (2 * wide), level(inner)],
+      to: [(upper + lean * (step / 2)) / (2 * wide), level(tip)],
+      thick: thick / (2 * wide),
+      color: `rgb(${color.join(', ')})`,
+    }
+  }
+  return {
+    size: { l: 2 * wide * scale, w: 2 * wide * scale, h: h * scale },
+    pose,
+    profile: radii.map((v, i) => [v / wide, i / n] as [number, number]),
+    straw,
+  }
+}
+
 /** Di atas ini bentuknya tidak cocok dengan siluet: siluetnya salah, atau bendanya bukan balok/tabung. */
 const FIT = 0.028
 
@@ -787,14 +976,27 @@ export function measure(img: Pixels, kind: Kind, name = '', cut?: Cut): Estimate
   let best: ReturnType<typeof attempt> = null
   for (const [i, outline] of outlines.entries()) {
     const mask = outline()
+    // siluet warna yang menunjuk ke tempat lain (latar, bayangan) tidak boleh menggantikan bendanya
+    if (cut && mask && mask !== cut.mask && mask !== cut.wider && shared(mask, cut.mask) < 0.6) continue
     const got = mask && attempt(img, kind, name, size, mask, hidden ? cut!.cover : undefined)
     if (got && (!best || (got.fit && best.fit && got.fit.cost < best.fit.cost))) best = got
     if (!best && i === 0 && !cut) break
-    if (best && !best.fit) break
+    if (best && (!best.fit || best.turn)) break
     // topeng model pemisah lebih bisa dipercaya daripada siluet warna, terutama untuk benda bening
     if (best?.fit && best.fit.miss < (cut && i === 0 ? 0.024 : 0.011)) break
   }
   return settle(best, kind, size, hidden)
+}
+
+/** Irisan dibagi gabungan dua topeng. */
+function shared(a: Uint8Array, b: Uint8Array) {
+  let both = 0,
+    either = 0
+  a.forEach((v, i) => {
+    both += v & b[i]
+    either += v | b[i]
+  })
+  return either ? both / either : 0
 }
 
 function attempt(
@@ -816,8 +1018,10 @@ function attempt(
   // benda lentur dan lembaran: bentuknya siluet itu sendiri
   const loose = SOFT.includes(kind) || (kind === 'Cardboard' && /sheet|stack/.test(name))
   const shape = PROFILE[kind] ? null : cutout(look, size)
-  if (loose && shape) return { look, tint, shape, fit: null }
+  if (loose && shape) return { look, tint, shape, turn: null, fit: null }
   if (SOFT.includes(kind)) return null
+  const turn = LATHE.includes(kind) ? turned(outline, mask, img, kind, size) : null
+  if (turn) return { look, tint, shape, turn, fit: null }
   const lines = ridges(img, mask)
   // nama dari pengenal gambar sering tertukar antar jenis kardus: bandingkan, pilih yang paling pas
   const options: [string, number][] =
@@ -834,12 +1038,16 @@ function attempt(
     })
     .filter((f) => !!f)
     .sort((a, b) => a.cost - b.cost)[0]
-  return { look, tint, shape, fit: best ?? null }
+  return { look, tint, shape, turn: null, fit: best ?? null }
 }
 
 function settle(got: ReturnType<typeof attempt>, kind: Kind, size: Size, hidden: boolean): Estimate {
   if (!got) return { size, fitted: false }
-  const { look, tint, shape, fit } = got
+  const { look, tint, shape, turn, fit } = got
+  if (turn) {
+    const { size, ...form } = turn
+    return { size, fitted: true, tint, look: { ...look, ...form } }
+  }
   // beberapa tutup sekaligus punya lekukan di antaranya: bukan satu tutup besar
   const many = kind === 'Bottle cap' && fit && fit.solid < 0.9
   // bukan balok yang rapi (tumpukan lembaran, ranting): ikuti siluetnya
