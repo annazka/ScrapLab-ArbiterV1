@@ -1,10 +1,15 @@
-import { useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import dynamic from 'next/dynamic'
+import { Box, Pencil, Trash2 } from 'lucide-react'
 import { conditions, kinds, usable, type Material } from '@/lib/catalog'
 import { uid, type Store } from '@/lib/store'
 import { Heading, Cta, Feedback, Modal, Photo, Submit, UploadPhoto } from './ui'
 import type { Size } from '@/lib/measure'
-import { formatDims, parseDims, ROUND_KINDS } from '@/lib/reform'
+import { formatDims, parseDims, previewFor, ROUND_KINDS } from '@/lib/reform'
+import { address, useOwnShapes } from '@/lib/own-shapes'
+import { Numbers } from './scan-details'
+
+const Morph = dynamic(() => import('./material-morph'), { ssr: false })
 
 /** Ukuran asli bahan. Wadah bulat: diameter × tinggi. Lainnya: panjang × lebar × tinggi. */
 type Dims = {
@@ -160,6 +165,77 @@ export function MaterialTabs({ s, scanning = false }: { s: Store; scanning?: boo
     </nav>
   )
 }
+/** Satu bahan di inventaris dalam 3D, seperti setelah dipindai: ukurannya bisa diketuk dan diubah. */
+function ItemView({
+  s,
+  m: saved,
+  edit,
+  close,
+}: {
+  s: Store
+  m: Material
+  edit: (m: Material) => void
+  close: () => void
+}) {
+  const [m, update] = useState(saved)
+  const [url, setUrl] = useState('')
+  const own = useOwnShapes(s, [saved])[saved.id]
+  useEffect(() => {
+    let live = true
+    if (saved.photo) void address(s, saved.photo).then((u) => live && setUrl(u), () => {})
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved.photo])
+  const preview = previewFor(m.category, m.dimensions)
+  const changed = m.weight !== saved.weight || m.dimensions !== saved.dimensions
+  return (
+    <Modal title={m.name} close={close}>
+      <div className="itemView">
+        {preview ? (
+          <Morph
+            mat={preview.mat}
+            size={{ ...preview.size, ...(own?.profil && { profil: own.profil }), ...(own?.warna && { warna: own.warna }) }}
+            photo={url}
+            tint={own?.warna}
+            label={m.name}
+          >
+            <Numbers m={m} update={update} />
+          </Morph>
+        ) : (
+          <div className="r3-morph plain">
+            <p>No 3D model for this material yet.</p>
+          </div>
+        )}
+      </div>
+      <p className="muted">
+        {m.category} · {m.quantity} × {m.weight} g {m.dimensions && ' · ' + m.dimensions}
+      </p>
+      <div className="itemActions">
+        <button className="btn secondary" type="button" onClick={() => edit(m)}>
+          <Pencil aria-hidden="true" /> Edit details
+        </button>
+        {changed && (
+          <button
+            className="btn"
+            type="button"
+            disabled={s.busy}
+            onClick={() =>
+              s.run(async () => {
+                await s.materials([m])
+                close()
+              })
+            }
+          >
+            Save changes
+          </button>
+        )}
+      </div>
+      <Feedback s={s} />
+    </Modal>
+  )
+}
 export function Inventory({
   s,
   selected,
@@ -170,7 +246,8 @@ export function Inventory({
   pick: (ids: string[]) => void
 }) {
   const [edit, set] = useState<Material>(),
-    [remove, ask] = useState<Material>()
+    [remove, ask] = useState<Material>(),
+    [view, look] = useState<Material>()
   const stock = s.data.materials
   return (
     <>
@@ -197,7 +274,14 @@ export function Inventory({
           <p className="muted">Select materials to use them in Discover.</p>
           <div className="rows">
             {stock.map((m) => (
-              <article className="row" key={m.id}>
+              <article
+                className="row openable"
+                key={m.id}
+                onClick={(e) => {
+                  // kotak centang dan tombol punya tugasnya sendiri
+                  if (!(e.target as HTMLElement).closest('input, button')) look(m)
+                }}
+              >
                 <input
                   aria-label={'Select ' + m.name}
                   type="checkbox"
@@ -217,6 +301,9 @@ export function Inventory({
                     {m.condition} · {usable(m) ? 'Available' : !m.quantity ? 'Used up' : 'Unavailable'}
                   </small>
                 </div>
+                <button className="icon" aria-label={'View ' + m.name + ' in 3D'} onClick={() => look(m)}>
+                  <Box />
+                </button>
                 <button className="icon" aria-label={'Edit ' + m.name} onClick={() => set(m)}>
                   <Pencil />
                 </button>
@@ -227,6 +314,17 @@ export function Inventory({
             ))}
           </div>
         </>
+      )}
+      {view && (
+        <ItemView
+          s={s}
+          m={view}
+          close={() => look(undefined)}
+          edit={(m) => {
+            look(undefined)
+            set(m)
+          }}
+        />
       )}
       {edit && (
         <Modal title="Edit material" close={() => set(undefined)}>

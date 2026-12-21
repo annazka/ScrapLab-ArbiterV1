@@ -284,11 +284,22 @@ export const KIND_OF: Record<MaterialId, Kind> = {
   kayu: 'Wood',
   kain: 'Fabric',
 }
+/** Resep 3D default untuk tiap proyek di katalog ScrapLab. */
+export const RECIPE_FOR: Record<Key, string> = {
+  planter: 'pot_gantung_botol',
+  organizer: 'kotak_organizer_box',
+  holder: 'tempat_pensil_kaleng',
+}
 export type Template = { name: string; kind: Kind; grams?: number; image?: string }
 export const isTemplate = (id: string) => id in recipes || RECIPES.some((r) => r.id === id)
 /** Proyek yang bisa diselesaikan: tiga proyek katalog, lalu semua resep galeri lewat id resepnya. */
 export function templateOf(id: string): Template {
-  if (id in recipes) return recipes[id as Key]
+  if (id in recipes) {
+    // nama yang tercatat sama dengan nama resep yang dibuka di galeri dan panduan
+    const own = RECIPE_FOR[id as Key]
+    const r = RECIPES.find((r) => r.id === own)
+    return { ...recipes[id as Key], ...(r && { name: r.nama, image: '/recipes/real/' + own + '.webp' }) }
+  }
   const r = RECIPES.find((r) => r.id === id)
   if (!r) return { name: 'Project', kind: 'Other' }
   return { name: r.nama, kind: KIND_OF[r.parts[0].bahan], image: '/recipes/real/' + id + '.webp' }
