@@ -752,6 +752,10 @@ test('Gemini saves a clean batch once and holds a mixed batch for review', async
   expect(writes[0]).toHaveLength(2)
   expect(uploads).toBe(1)
   await scan()
+  await expect(page.getByRole('dialog', { name: '2 items found in this photo' })).toContainText(
+    'Not safe to reuse',
+  )
+  await page.getByRole('button', { name: 'Add 2 items' }).click()
   await page.getByRole('button', { name: /^Item 2,/ }).click()
   await expect(page.getByText(/Do not reuse/)).toBeVisible()
   await expect(page.getByLabel('Include Can')).not.toBeChecked()
