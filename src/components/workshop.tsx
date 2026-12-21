@@ -4,35 +4,18 @@ import {
   ArrowUpRight,
   ArrowRight,
   Check,
-  Flame,
-  Grid3x3,
-  Hammer,
   Lightbulb,
-  Newspaper,
-  Package,
-  Paintbrush,
-  PaintBucket,
-  Paperclip,
   Pause,
-  Pencil,
-  Pin,
-  Pipette,
   Play,
   RotateCcw,
-  Ruler,
-  Scissors,
-  Slice,
-  Spline,
-  Sprout,
-  Sticker,
   TriangleAlert,
-  Wrench,
   X,
-  type LucideIcon,
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
+import { NEED_ICON } from './need-icons'
 import { gsap } from 'gsap'
-import { recipes, usable, type Key, type Kind, type Material, type Outcome } from '@/lib/catalog'
+import { useOwnShapes } from '@/lib/own-shapes'
+import { recipes, templateOf, usable, type Key, type Kind, type Material, type Outcome } from '@/lib/catalog'
 import {
   BOTTLE_NEEDS,
   RECIPE_FOR,
@@ -60,26 +43,6 @@ const Viewer = dynamic(() => import('./reform-viewer'), {
   ssr: false,
   loading: () => <p role="status">Preparing your model…</p>,
 })
-const NEED_ICON: Record<Need['icon'], LucideIcon> = {
-  part: Package,
-  knife: Slice,
-  scissors: Scissors,
-  ruler: Ruler,
-  pencil: Pencil,
-  mat: Grid3x3,
-  nail: Pin,
-  hammer: Hammer,
-  glue: Pipette,
-  tape: Sticker,
-  brush: Paintbrush,
-  paint: PaintBucket,
-  rope: Spline,
-  fill: Sprout,
-  flame: Flame,
-  pliers: Wrench,
-  paper: Newspaper,
-  clip: Paperclip,
-}
 class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }> {
   state = { failed: false }
   static getDerivedStateFromError() {
@@ -116,6 +79,8 @@ export function Workshop({
 }) {
   const plan = recipeById(rid ?? RECIPE_FOR[id ?? 'planter'])!
   const recipe = id ? recipes[id] : null
+  // proyek yang dicatat saat selesai: proyek katalog, atau resep galeri itu sendiri
+  const tid = id ?? (preview ? undefined : rid)
   const kind = recipe?.kind ?? mainKind(plan)
   const total = bottle ? bottleSteps.length - 1 : plan.steps.length // indeks terakhir = hasil akhir
   // datang dari kartu galeri: mulai dari produk jadi seperti gambar kartunya
@@ -144,12 +109,20 @@ export function Workshop({
       have[x.category] = (have[x.category] ?? 0) + x.quantity
     return missingStock(bottle ? BOTTLE_NEEDS : needsOf(plan), have)
   }, [s.data.materials, bottle, plan])
-  // model mengikuti ukuran bahan yang diukur pengguna (kalau ada)
-  const dimsKey = m ? m.category + m.dimensions : ''
+  // model dibangun dari benda milik pengguna: tiap bagian memakai ukuran dan bentuk satu benda
+  const stock = s.data.materials.filter(usable)
+  const shapes = useOwnShapes(s, stock)
+  const owned = [...(m ? [m] : []), ...stock.filter((x) => x.id !== m?.id)].map((x) => ({
+    ...x,
+    ...shapes[x.id],
+  }))
+  const ownKey = owned
+    .map((x) => [x.id, x.category, x.dimensions, x.quantity, !!x.profil, x.warna].join(':'))
+    .join('|')
   const sizes = useMemo(
-    () => (m ? sizesFor(plan, [m]) : {}),
+    () => (bottle || preview ? {} : sizesFor(plan, owned)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [plan, dimsKey],
+    [plan, ownKey, bottle, preview],
   )
   const sized = Object.keys(sizes).length > 0
   const [title, text, name, icon, warning] = bottleSteps[bottle ? index : 0]
@@ -466,7 +439,14 @@ export function Workshop({
           My projects <ArrowUpRight />
         </a>
       </header>
-      {sized && m && <p className="mb-4">Model sized to your {m.dimensions}</p>}
+      {bottle
+        ? m?.dimensions && <p className="mb-4">Model sized to your {m.dimensions}</p>
+        : sized && (
+            <p className="mb-4">
+              Model built from the materials you scanned
+              {m?.dimensions ? ', sized to your ' + m.dimensions : ''}
+            </p>
+          )}
       <div className="workshop">
         {view}
         <aside ref={panel} className={'outlineBox instructions' + (intro ? ' rise' : '')}>
@@ -562,7 +542,7 @@ export function Workshop({
                 {resumeAt ? 'Start over' : 'Start tutorial'} <Play />
               </button>
             ) : last ? (
-              id ? (
+              tid ? (
                 <button className="btn" onClick={() => setFinish(true)}>
                   Mark as completed <Check />
                 </button>
@@ -607,17 +587,17 @@ export function Workshop({
           </button>
         ))}
       </nav>
-      {finish && id && recipe && (
+      {finish && tid && (
         <Modal title="Complete project" close={() => setFinish(false)}>
           {!m ? (
             <>
               <p>Add a clean {kind.toLowerCase()} to your inventory before recording its weight.</p>
-              <Cta href={'scanner/' + id}>Add material</Cta>
+              <Cta href={'scanner/' + tid}>Add material</Cta>
             </>
           ) : (
             <Completion
               s={s}
-              {...{ id, items, m, route }}
+              {...{ id: tid, items, m, route }}
               needs={bottle ? BOTTLE_NEEDS : needsOf(plan)}
             />
           )}
@@ -650,7 +630,7 @@ function Completion({
   route,
 }: {
   s: Store
-  id: Key
+  id: string
   items: Material[]
   m: Material
   needs: Partial<Record<Kind, number>>
@@ -665,7 +645,7 @@ function Completion({
     // bahan utama selalu ada walau resep yang dipilih memakai bahan lain
     return out.some((r) => items.some((x) => x.id === r.id))
       ? out
-      : [{ id: m.id, quantity: 1, weight: Math.min(recipes[id].grams, m.weight) }, ...out]
+      : [{ id: m.id, quantity: 1, weight: Math.min(templateOf(id).grams ?? m.weight, m.weight) }, ...out]
   })
   const others = stock.filter((x) => !rows.some((r) => r.id === x.id))
   const edit = (i: number, change: Partial<(typeof rows)[number]>) =>
@@ -684,7 +664,7 @@ function Completion({
             weight: r.weight,
             kind: stock.find((x) => x.id === r.id)!.category,
           }))
-          const main = used.find((u) => u.kind === recipes[id].kind)
+          const main = used.find((u) => u.kind === templateOf(id).kind)
           await s.finish({
             id: pid,
             template_id: id,

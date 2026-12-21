@@ -2,7 +2,7 @@ import { publicConfig } from '@/lib/public-config'
 import { createClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { findGuides } from '@/lib/finder'
-import { type Kind, recipes } from '@/lib/catalog'
+import { type Kind, recipes, templateOf } from '@/lib/catalog'
 import { buildPlan, payload, responses } from '@/lib/ai'
 const fail = (error: string, status: number) => Response.json({ error }, { status })
 export async function POST(req: Request) {
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
               .slice(0, 10)
               .map(({ route, score, ...item }) => item)
           : q.task === 'verify'
-            ? recipes[q.id].name
+            ? templateOf(q.id).name
             : null
     const parts: unknown[] = [
       { text: instructions[q.task] + ' Data: ' + JSON.stringify({ input: q, context }) },

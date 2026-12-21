@@ -1,4 +1,4 @@
-import type { Key, Kind } from '@/lib/catalog'
+import { KIND_OF, type Key, type Kind } from '@/lib/catalog'
 import { ACTIONS, WAKTU_KERING } from './actions'
 import { MATERIAL_BY_ID } from './materials'
 import { RECIPES } from './recipes'
@@ -6,7 +6,7 @@ import type { MaterialId, Recipe, Step, Ukuran } from './types'
 import { TOOL_NAME, allNeeds, howTo, needsFor, sizeName, type Need } from './guide'
 import { USE } from './use'
 
-export { RECIPES, MATERIAL_BY_ID }
+export { RECIPES, MATERIAL_BY_ID, KIND_OF }
 export type { Need }
 export type { Recipe }
 
@@ -39,23 +39,6 @@ export function recipeGroups(kind: Kind) {
     .sort((a, b) => Number(b.mine) - Number(a.mine))
 }
 
-/** Jenis sampah ScrapLab untuk tiap bahan 3D. */
-export const KIND_OF: Record<MaterialId, Kind> = {
-  botol_plastik: 'Plastic bottle',
-  kardus_box: 'Cardboard',
-  lembar_kardus: 'Cardboard',
-  karton_susu: 'Carton',
-  kaleng: 'Tin can',
-  gelas_plastik: 'Plastic container',
-  tutup_botol: 'Bottle cap',
-  tali_rafia: 'Rope',
-  toples_kaca: 'Glass jar',
-  koran: 'Paper',
-  kertas: 'Paper',
-  tabung_kertas: 'Paper',
-  kayu: 'Wood',
-  kain: 'Fabric',
-}
 /**
  * Sampah yang dibutuhkan resep, per jenis. Semua bahan dihitung; hanya alat dan bahan isian
  * (cat, tanah, lem) yang tidak. Tiap lembar kardus dihitung satu kardus lagi, karena kotak yang
@@ -251,21 +234,57 @@ export function previewFor(
  * Ukuran part resep yang diganti dengan bahan milik pengguna. Hanya untuk bahan yang di resep
  * dipakai dalam satu ukuran saja, supaya resep dengan dua ukuran botol tidak tertukar.
  */
-export function sizesFor(r: Recipe, stock: { category: Kind; dimensions: string }[]) {
+/** Benda milik pengguna untuk model 3D: ukuran, dan (kalau sudah dibaca dari fotonya) garis luar dan warna. */
+export type Owned = {
+  category: Kind
+  dimensions: string
+  quantity?: number
+  profil?: [number, number][]
+  warna?: string
+}
+/** Bahan yang bentuknya bisa mengikuti benda milik pengguna. Lembaran, tali, kain, dan tutup tetap standar. */
+const OWN_SHAPE: MaterialId[] = [
+  'botol_plastik',
+  'kardus_box',
+  'kaleng',
+  'karton_susu',
+  'toples_kaca',
+  'gelas_plastik',
+]
+const volume = (u: { w: number; h: number; d: number }) => u.w * u.h * u.d
+/**
+ * Ukuran tiap bagian dari benda milik pengguna: satu benda untuk satu bagian, jadi botol kedua memakai
+ * botol kedua milik pengguna. Bagian besar mendapat benda besar, supaya resep bertingkat tetap masuk akal.
+ */
+export function sizesFor(r: Recipe, stock: Owned[]) {
   const out: Record<string, Ukuran> = {}
-  for (const [kind, mats] of Object.entries(KIND_MATERIALS) as [Kind, MaterialId[]][]) {
-    const d = stock
-      .map((m) => (m.category === kind ? parseDims(m.dimensions, kind) : null))
-      .find(Boolean)
-    if (!d) continue
-    for (const mat of mats) {
-      const used = r.parts.filter((p) => p.bahan === mat)
-      if (!used.length || new Set(used.map((p) => p.ukuran)).size > 1) continue
-      if (mat === 'lembar_kardus' || (mat === 'kardus_box' && d.h <= 1.5)) continue
-      const std = MATERIAL_BY_ID[mat].ukuran[used[0].ukuran]
-      const size = { ...toUkuran(mat, d), tebal: std.tebal, terbuka: std.terbuka }
-      used.forEach((p) => (out[p.id] = size))
+  for (const mat of OWN_SHAPE) {
+    const kind = KIND_OF[mat]
+    const parts = r.parts
+      .filter((p) => p.bahan === mat)
+      .sort((a, b) => volume(MATERIAL_BY_ID[mat].ukuran[b.ukuran]) - volume(MATERIAL_BY_ID[mat].ukuran[a.ukuran]))
+    if (!parts.length) continue
+    const items: { m: Owned; d: Dims }[] = []
+    for (const m of stock) {
+      const d = m.category === kind ? parseDims(m.dimensions, kind) : null
+      // kardus yang sangat tipis adalah lembaran, bukan kotak
+      if (!d || (mat === 'kardus_box' && d.h <= 1.5)) continue
+      for (let i = 0; i < Math.max(1, m.quantity ?? 1) && items.length < parts.length; i++) items.push({ m, d })
     }
+    // urutan benda dipertahankan untuk bagian yang ukurannya sama; hanya yang berbeda ukuran diurutkan
+    if (new Set(parts.map((p) => p.ukuran)).size > 1) items.sort((a, b) => b.d.l * b.d.w * b.d.h - a.d.l * a.d.w * a.d.h)
+    parts.forEach((p, i) => {
+      const own = items[i]
+      if (!own) return
+      const std = MATERIAL_BY_ID[mat].ukuran[p.ukuran]
+      out[p.id] = {
+        ...toUkuran(mat, own.d),
+        tebal: std.tebal,
+        terbuka: std.terbuka,
+        ...(own.m.profil && { profil: own.m.profil }),
+        ...(own.m.warna && { warna: own.m.warna }),
+      }
+    })
   }
   return out
 }

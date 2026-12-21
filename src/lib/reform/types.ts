@@ -33,6 +33,10 @@ export type Ukuran = {
   tebal?: number
   /** Wadah yang sudah terbuka bagian atasnya (mis. kaleng susu yang sudah dibuka). */
   terbuka?: boolean
+  /** Garis luar benda bulat milik pengguna, dari foto: [jari-jari relatif badan, tinggi 0..1] dari dasar. */
+  profil?: [number, number][]
+  /** Warna utama benda milik pengguna (tanpa gambar labelnya). */
+  warna?: string
 }
 
 export type Material = {

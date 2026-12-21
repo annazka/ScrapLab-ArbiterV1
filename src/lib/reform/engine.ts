@@ -174,6 +174,8 @@ type Part = {
   mesh: THREE.Mesh
   size: Size // ukuran rencana (berubah setelah dipotong)
   h0: number // tinggi asli geometri (untuk profil botol)
+  /** garis luar dari foto benda milik pengguna, menggantikan profil standar */
+  prof?: [number, number][]
   t: number // tebal dinding
   plan: THREE.Vector3 // posisi rencana (berubah setelah dipindah)
   /** dipanggil saat bagian ini dijadwalkan berpindah (sumbu tali ikut turun) */
@@ -241,6 +243,27 @@ const PROFILE: Record<string, [number, number][]> = {
     [0.8, 0.93],
     [0.8, 1],
   ],
+}
+
+/**
+ * Garis luar dari foto: dasarnya ditutup, dirapikan dari titik yang terlalu rapat, dan jari-jarinya
+ * dibagi yang terlebar supaya badan = 1 seperti profil standar. Garis yang tidak masuk akal diabaikan.
+ */
+function outline(raw?: [number, number][]): [number, number][] | undefined {
+  if (!raw || raw.length < 4) return undefined
+  const pts = [...raw].sort((a, b) => a[1] - b[1]).filter(([r, y]) => r > 0 && y >= 0 && y <= 1)
+  const wide = Math.max(...pts.map(([r]) => r))
+  if (!(wide > 0) || pts.length < 4) return undefined
+  const out: [number, number][] = [[0, 0]]
+  for (const [r, y] of pts) {
+    const last = out[out.length - 1]
+    if (y - last[1] < 0.015 && out.length > 1) continue
+    out.push([Math.max(r / wide, 0.12), y])
+  }
+  if (out[1][1] > 0) out.splice(1, 0, [out[1][0], 0])
+  const top = out[out.length - 1]
+  if (top[1] < 1) out.push([top[0], 1])
+  return out
 }
 
 // ---------- profil detail untuk tampilan ----------
@@ -1347,10 +1370,16 @@ export function createEngine(canvas: HTMLCanvasElement) {
   }
 
   // ----- pembuatan bagian -----
-  function geomFor(m: Material, s: Size, t: number, open: boolean): THREE.BufferGeometry {
+  function geomFor(
+    m: Material,
+    s: Size,
+    t: number,
+    open: boolean,
+    own?: [number, number][],
+  ): THREE.BufferGeometry {
     switch (m.shape) {
       case 'lathe': {
-        const prof = DETAIL[m.id] ?? PROFILE[m.id] ?? PROFILE.botol_plastik
+        const prof = own ?? DETAIL[m.id] ?? PROFILE[m.id] ?? PROFILE.botol_plastik
         const g = new THREE.LatheGeometry(
           prof.map(([r, y]) => new THREE.Vector2(Math.max((r * s.w) / 2, 0.01), y * s.h)),
           96,
@@ -1577,7 +1606,14 @@ export function createEngine(canvas: HTMLCanvasElement) {
       real.color.set(JUTE)
     }
     const open = !!s0.terbuka
-    const mesh = dual(new THREE.Mesh(geomFor(mat, size, t, open)), clay, real)
+    const prof = mat.shape === 'lathe' ? outline(custom?.profil) : undefined
+    // warna benda milik pengguna; tekstur bawaan tetap dipakai, hanya rona warnanya yang ikut
+    if (custom?.warna && !glassy && mat.shape !== 'rope') {
+      const c = new THREE.Color(custom.warna)
+      const top = Math.max(c.r, c.g, c.b, 0.05)
+      real.color.lerp(real.map ? c.multiplyScalar(1 / top) : c, 0.7)
+    }
+    const mesh = dual(new THREE.Mesh(geomFor(mat, size, t, open, prof)), clay, real)
     const group = new THREE.Group()
     group.add(mesh)
     root.add(group)
@@ -1588,6 +1624,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
       mesh,
       size,
       h0: size.h,
+      prof,
       t,
       plan: V(),
       standing: '',
@@ -1611,7 +1648,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
   const round = (p: Part) => p.roundNow
   /** Radius luar wadah bulat pada ketinggian lokal y. */
   function radiusAt(p: Part, y: number) {
-    const prof = PROFILE[p.mat.id]
+    const prof = p.prof ?? PROFILE[p.mat.id]
     if (!prof || p.mat.shape !== 'lathe') return p.size.w / 2
     const v = THREE.MathUtils.clamp(y / p.h0, 0, 1)
     for (let i = 0; i < prof.length - 1; i++) {

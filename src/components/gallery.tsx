@@ -2,10 +2,11 @@ import { useMemo, useRef, useState } from 'react'
 import { Check, Search, X } from 'lucide-react'
 import { bottleSteps } from '@/lib/builds'
 import { Modal } from './ui'
+import { NEED_ICON } from './need-icons'
 import { Projects } from './account'
 import { ProjectCards, useFavorites } from './cards'
 import { fly } from '@/lib/flight'
-import { RECIPE_FOR, recipeById, recipeNeeds } from '@/lib/reform'
+import { RECIPE_FOR, recipeById, recipeNeeds, type Need } from '@/lib/reform'
 import { usable, type Key, type Kind } from '@/lib/catalog'
 import { BOTTLE_NEEDS, RECIPES, mainKind, missingFor, missingStock, needsOf } from '@/lib/reform'
 import { cardImage, cardView, setCardView, VIEWS } from '@/lib/reform/card'
@@ -59,9 +60,9 @@ export function Gallery({ s, completed = false }: { s: Store; completed?: boolea
   const single = review === 'planter'
   const plan = review && !single ? recipeById(RECIPE_FOR[review as Key] ?? review) : undefined
   const required: Partial<Record<Kind, number>> = plan ? needsOf(plan) : BOTTLE_NEEDS
-  const extras = plan
-    ? recipeNeeds(plan).map((n) => n.name)
-    : bottleSteps.slice(1, -1).map((step) => step[2])
+  const extras: Need[] = plan
+    ? recipeNeeds(plan)
+    : bottleSteps.slice(1, -1).map((step) => ({ name: step[2], icon: step[3] as Need['icon'] }))
   const shortages = plan ? missingFor(plan, stock) : missingStock(BOTTLE_NEEDS, stock)
 
   const have = stock
@@ -154,14 +155,17 @@ export function Gallery({ s, completed = false }: { s: Store; completed?: boolea
               const available =
                 (stock[k as Kind] ?? 0) + (k === 'Bottle cap' ? (stock['Plastic bottle'] ?? 0) : 0)
               return (
-                <div key={k} className="stockLine">
+                <div key={k} className="stockLine" data-ready={!gap}>
                   <div>
                     <strong>{k}</strong>
                     <p>
                       Need {n} · Have {available}
                     </p>
                   </div>
-                  <strong>{gap ? 'Missing ' + gap : '✓ Ready'}</strong>
+                  <span className="stockBadge">
+                    {gap ? <X aria-hidden /> : <Check aria-hidden />}
+                    {gap ? 'Missing ' + gap : 'Ready'}
+                  </span>
                 </div>
               )
             })}
@@ -169,7 +173,19 @@ export function Gallery({ s, completed = false }: { s: Store; completed?: boolea
             {!!extras.length && (
               <>
                 <h3>Tools and supplies to prepare</h3>
-                <p>{extras.join(' · ')}</p>
+                <ul className="toolTiles">
+                  {extras.map((n) => {
+                    const Icon = NEED_ICON[n.icon]
+                    return (
+                      <li key={n.name} title={n.name}>
+                        <span>
+                          <Icon aria-hidden />
+                        </span>
+                        <small>{n.name}</small>
+                      </li>
+                    )
+                  })}
+                </ul>
               </>
             )}
             <div className="flex flex-wrap gap-3">

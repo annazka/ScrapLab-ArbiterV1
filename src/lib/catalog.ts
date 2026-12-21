@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { RECIPES } from './reform/recipes'
+import type { MaterialId } from './reform/types'
 export const kinds = [
   'Plastic bottle',
   'Cardboard',
@@ -265,6 +267,32 @@ export const recipes = {
   },
 } as const
 export const catalog = ids.map((id) => ({ id, ...recipes[id] }))
+/** Jenis sampah ScrapLab untuk tiap bahan 3D. */
+export const KIND_OF: Record<MaterialId, Kind> = {
+  botol_plastik: 'Plastic bottle',
+  kardus_box: 'Cardboard',
+  lembar_kardus: 'Cardboard',
+  karton_susu: 'Carton',
+  kaleng: 'Tin can',
+  gelas_plastik: 'Plastic container',
+  tutup_botol: 'Bottle cap',
+  tali_rafia: 'Rope',
+  toples_kaca: 'Glass jar',
+  koran: 'Paper',
+  kertas: 'Paper',
+  tabung_kertas: 'Paper',
+  kayu: 'Wood',
+  kain: 'Fabric',
+}
+export type Template = { name: string; kind: Kind; grams?: number; image?: string }
+export const isTemplate = (id: string) => id in recipes || RECIPES.some((r) => r.id === id)
+/** Proyek yang bisa diselesaikan: tiga proyek katalog, lalu semua resep galeri lewat id resepnya. */
+export function templateOf(id: string): Template {
+  if (id in recipes) return recipes[id as Key]
+  const r = RECIPES.find((r) => r.id === id)
+  if (!r) return { name: 'Project', kind: 'Other' }
+  return { name: r.nama, kind: KIND_OF[r.parts[0].bahan], image: '/recipes/real/' + id + '.webp' }
+}
 export function validatePlan(id: Key, raw: unknown) {
   const expected = recipes[id].steps
   return z
@@ -347,7 +375,8 @@ export type Outcome = 'Keep' | 'Sell' | 'Donate' | 'Share' | 'Sold' | 'Donated'
 export type Used = { material_id: string | null; quantity: number; weight: number; kind: Kind }
 export type Project = {
   id: string
-  template_id: Key
+  /** kunci proyek katalog atau id resep galeri */
+  template_id: string
   /** bahan utama */
   material_id: string
   /** semua bahan yang dipakai; proyek lama hanya mencatat bahan utamanya */
@@ -418,7 +447,7 @@ export function usedBy(p: Project): Used[] {
           material_id: p.material_id,
           quantity: 1,
           weight: p.weight,
-          kind: recipes[p.template_id].kind,
+          kind: templateOf(p.template_id).kind,
         },
       ]
 }
@@ -442,8 +471,8 @@ export function complete(w: Workspace, project: Project): Workspace {
       throw Error('Check your available material and weight.')
     take.set(m.id, n)
   }
-  if (!used.some((u) => u.kind === recipes[project.template_id].kind))
-    throw Error('Include the ' + recipes[project.template_id].kind.toLowerCase() + ' you used.')
+  const main = templateOf(project.template_id).kind
+  if (!used.some((u) => u.kind === main)) throw Error('Include the ' + main.toLowerCase() + ' you used.')
   const total = Math.round(used.reduce((n, u) => n + u.weight, 0) * 100) / 100
   return {
     ...w,
