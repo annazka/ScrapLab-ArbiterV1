@@ -149,30 +149,33 @@ export function Gallery({ s, completed = false }: { s: Store; completed?: boolea
         <Modal title={plan?.nama ?? 'Bottle planter'} close={() => inspect('')}>
           <div className="checkStock">
             <img ref={poster} src={plan ? cardImage(plan.id, view) : '/studio/planter.webp'} alt="" />
-            <h3>Materials in your inventory</h3>
-            {Object.entries(required).map(([k, n]) => {
-              const gap = shortages.find((x) => x.kind === k)?.n ?? 0
-              const available =
-                (stock[k as Kind] ?? 0) + (k === 'Bottle cap' ? (stock['Plastic bottle'] ?? 0) : 0)
-              return (
-                <div key={k} className="stockLine" data-ready={!gap}>
-                  <div>
+            <div className="stockHead">
+              <h3>From your inventory</h3>
+              <span data-ready={!shortages.length}>
+                {shortages.length ? shortages.reduce((t, x) => t + x.n, 0) + ' missing' : 'All ready'}
+              </span>
+            </div>
+            <ul className="stockList">
+              {Object.entries(required).map(([k, n]) => {
+                const gap = shortages.find((x) => x.kind === k)?.n ?? 0
+                const available =
+                  (stock[k as Kind] ?? 0) + (k === 'Bottle cap' ? (stock['Plastic bottle'] ?? 0) : 0)
+                return (
+                  <li key={k} data-ready={!gap}>
+                    <span className="stockMark">{gap ? <X aria-hidden /> : <Check aria-hidden />}</span>
                     <strong>{k}</strong>
-                    <p>
-                      Need {n} · Have {available}
-                    </p>
-                  </div>
-                  <span className="stockBadge">
-                    {gap ? <X aria-hidden /> : <Check aria-hidden />}
-                    {gap ? 'Missing ' + gap : 'Ready'}
-                  </span>
-                </div>
-              )
-            })}
+                    <span className="stockCount">
+                      {Math.min(available, n)} of {n}
+                    </span>
+                    <span className="stockState">{gap ? gap + ' missing' : 'Ready'}</span>
+                  </li>
+                )
+              })}
+            </ul>
             {required['Bottle cap'] && <small>Each bottle includes one cap.</small>}
             {!!extras.length && (
               <>
-                <h3>Tools and supplies to prepare</h3>
+                <h3 className="toolsHead">Also prepare</h3>
                 <ul className="toolTiles">
                   {extras.map((n) => {
                     const Icon = NEED_ICON[n.icon]

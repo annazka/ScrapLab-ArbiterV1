@@ -117,7 +117,9 @@ test('every gallery recipe can be completed under its own id', async () => {
     assert.ok(sql.includes(`('${r.id}',`), r.id + ' missing from the migration')
     assert.notEqual(templateOf(r.id).kind, 'Other')
   }
-  assert.equal(templateOf('holder').name, recipes.holder.name)
+  // proyek katalog tercatat dengan nama resep galerinya
+  assert.equal(templateOf('holder').name, '3-can pencil holder')
+  assert.equal(templateOf('holder').kind, recipes.holder.kind)
   assert.ok(!isTemplate('nope'))
   const tins = RECIPES.find((r) => templateOf(r.id).kind === 'Tin can')!
   const next = complete({ ...empty, materials: [can] }, { ...holder, template_id: tins.id })

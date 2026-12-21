@@ -19,7 +19,7 @@ function stored(): Record<string, OwnShape> {
   }
 }
 /** Foto di penyimpanan perlu alamat bertanda tangan; foto lokal dan bawaan langsung dipakai. */
-async function address(s: Store, photo: string) {
+export async function address(s: Store, photo: string) {
   if (photo.startsWith('data:') || photo.startsWith('/') || photo.startsWith('blob:')) return photo
   if (!s.db || !/^[-a-f0-9]+\/[-a-f0-9]+\.jpg$/.test(photo)) return ''
   const { data } = await s.db.storage.from('scrap-photos').createSignedUrl(photo, 600)

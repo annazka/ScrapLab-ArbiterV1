@@ -2879,47 +2879,81 @@ progress::-moz-progress-bar {
   background: var(--sage);
   border-radius: 14px;
 }
-.stockLine {
+.stockHead {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px 10px 14px;
-  border-radius: 12px;
-  border-left: 4px solid #e2671b;
-  background: #fdf0e7;
+  margin-top: 4px;
 }
-.stockLine[data-ready='true'] {
-  border-left-color: #4f8a2b;
-  background: #eef5e2;
-}
-.stockLine p {
-  font-size: 0.9rem;
-}
-.stockBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: #e2671b;
-  color: #fff;
+.stockHead h3,
+.checkStock .toolsHead {
+  font-size: 0.78rem;
   font-weight: 700;
-  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #5c6f66;
 }
-.stockLine[data-ready='true'] .stockBadge {
-  background: #3f7a22;
+.stockHead span {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #c4561a;
 }
-.stockBadge svg {
-  width: 16px;
-  height: 16px;
+.stockHead span[data-ready='true'] {
+  color: #2f6b22;
+}
+.stockList {
+  margin: -6px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.stockList li {
+  display: grid;
+  grid-template-columns: 22px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.stockMark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #c4561a;
+  color: #c4561a;
+}
+.stockList li[data-ready='true'] .stockMark {
+  border-color: #2f6b22;
+  background: #2f6b22;
+  color: #fff;
+}
+.stockMark svg {
+  width: 13px;
+  height: 13px;
   stroke-width: 3;
+}
+.stockCount {
+  font-variant-numeric: tabular-nums;
+  color: #5c6f66;
+  font-size: 0.92rem;
+}
+.stockState {
+  min-width: 78px;
+  text-align: right;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #c4561a;
+}
+.stockList li[data-ready='true'] .stockState {
+  color: #2f6b22;
 }
 .toolTiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-  gap: 12px 8px;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 10px 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2934,15 +2968,14 @@ progress::-moz-progress-bar {
 .toolTiles span {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  background: var(--sage);
-  color: var(--green);
+  width: 40px;
+  height: 40px;
+  color: var(--ink);
 }
 .toolTiles svg {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
+  stroke-width: 1.6;
 }
 .toolTiles small {
   font-size: 0.76rem;
@@ -3312,4 +3345,78 @@ progress::-moz-progress-bar {
   .usedRow > span {
     grid-column: 1 / -1;
   }
+}
+
+/* inventaris: ketuk bahan untuk melihatnya dalam 3D */
+.row.openable {
+  cursor: pointer;
+}
+.row.openable:hover h3 {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.itemView .r3-morph {
+  aspect-ratio: 4 / 3;
+  max-height: min(56vh, 460px);
+  width: 100%;
+  background: radial-gradient(120% 120% at 30% 15%, #eaf0da, #cbd8b2);
+}
+.itemActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+/* pilihan benda sesudah memindai foto berisi beberapa benda */
+.foundList {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.foundList label {
+  display: grid;
+  grid-template-columns: auto 56px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(5, 47, 38, 0.14);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.foundList label:has(input:checked) {
+  border-color: #2f6b22;
+  background: rgba(217, 238, 116, 0.18);
+}
+.foundList input {
+  width: 20px;
+  height: 20px;
+  accent-color: #2f6b22;
+}
+.foundList canvas {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+}
+.foundList span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.foundList small {
+  color: rgba(5, 47, 38, 0.6);
+}
+.foundList em {
+  font-style: normal;
+  font-size: 0.8rem;
+  color: #c4561a;
+}
+.foundNote {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(246, 107, 27, 0.1);
+  color: #8a3a10;
+  font-size: 0.9rem;
 }

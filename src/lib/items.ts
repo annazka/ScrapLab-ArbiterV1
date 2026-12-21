@@ -386,7 +386,12 @@ export async function separate(
       if (!other || p.sure < 0.8 || p.score < 0.85 || p.area > host.area * 0.5) continue
     } else if (touches && TRIM.includes(p.kind)) continue
     // sisi gelap atau bayangan yang menempel panjang pada benda lain bukan benda sendiri
-    if ((p.sure < 0.85 || strip(p, grid)) && items.some((q) => contact(p.mask, q.mask, grid) > 0.25))
+    // benda lain yang jelas, misalnya botol yang berdiri di atas kardus, tetap benda sendiri
+    const clear = (q: Judged) => group(q.kind) !== group(p.kind) && p.sure >= 0.8 && p.score >= 0.85
+    if (
+      (p.sure < 0.85 || strip(p, grid)) &&
+      items.some((q) => contact(p.mask, q.mask, grid) > 0.25 && (strip(p, grid) || !clear(q)))
+    )
       continue
     if (BOTTLE.includes(p.kind)) {
       const lids = caps(p, solid, grid)
@@ -431,6 +436,44 @@ export async function separate(
     }
   }
   items = bare(items)
+  // sisi atau sayap kotak yang terpotong sendiri: berada di dalam, atau mencuat dari, garis luar benda sejenis yang jauh lebih besar
+  const frame = (m: Uint8Array) => {
+    let x0 = grid.width,
+      x1 = -1,
+      y0 = grid.height,
+      y1 = -1
+    m.forEach((v, i) => {
+      if (!v) return
+      const x = i % grid.width,
+        y = Math.floor(i / grid.width)
+      x0 = Math.min(x0, x)
+      x1 = Math.max(x1, x)
+      y0 = Math.min(y0, y)
+      y1 = Math.max(y1, y)
+    })
+    return [x0, y0, x1 + 1, y1 + 1] as const
+  }
+  const inside = (p: Judged, q: Judged) => {
+    let [x0, y0, x1, y1] = frame(q.mask)
+    // sayap kotak yang terbuka mencuat ke luar badan kotak
+    if (p.area < q.area * 0.2) {
+      const dx = (x1 - x0) * 0.4,
+        dy = (y1 - y0) * 0.6
+      ;[x0, y0, x1, y1] = [x0 - dx, y0 - dy, x1 + dx, y1 + dy]
+    }
+    let n = 0
+    p.mask.forEach((v, i) => {
+      const x = i % grid.width,
+        y = Math.floor(i / grid.width)
+      if (v && x >= x0 && x < x1 && y >= y0 && y < y1) n++
+    })
+    return n > 0.8 * p.area
+  }
+  items = items.filter(
+    (p) =>
+      BOTTLE.includes(p.kind) ||
+      !items.some((q) => q !== p && q.area > p.area && group(q.kind) === group(p.kind) && inside(p, q)),
+  )
   missed += Math.max(0, items.length - MOST)
   const list = items.slice(0, MOST).map((p) => {
     const cover = hand.slice()

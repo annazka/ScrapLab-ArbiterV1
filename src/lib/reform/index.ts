@@ -1,4 +1,4 @@
-import { KIND_OF, type Key, type Kind } from '@/lib/catalog'
+import { KIND_OF, RECIPE_FOR, type Key, type Kind } from '@/lib/catalog'
 import { ACTIONS, WAKTU_KERING } from './actions'
 import { MATERIAL_BY_ID } from './materials'
 import { RECIPES } from './recipes'
@@ -6,16 +6,10 @@ import type { MaterialId, Recipe, Step, Ukuran } from './types'
 import { TOOL_NAME, allNeeds, howTo, needsFor, sizeName, type Need } from './guide'
 import { USE } from './use'
 
-export { RECIPES, MATERIAL_BY_ID, KIND_OF }
+export { RECIPES, MATERIAL_BY_ID, KIND_OF, RECIPE_FOR }
 export type { Need }
 export type { Recipe }
 
-/** Resep 3D default untuk tiap proyek di katalog ScrapLab. */
-export const RECIPE_FOR: Record<Key, string> = {
-  planter: 'pot_gantung_botol',
-  organizer: 'kotak_organizer_box',
-  holder: 'tempat_pensil_kaleng',
-}
 
 /** Bahan REFORM yang termasuk kategori bahan ScrapLab. */
 const KIND_MATERIALS: Partial<Record<Kind, MaterialId[]>> = {

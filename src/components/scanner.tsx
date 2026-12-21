@@ -58,6 +58,8 @@ export function Scanner({ s, back }: { s: Store; back?: string }) {
   /** pop-up sesudah dibaca: berapa barang yang dikenali dan yang tidak */
   const [unclear, setUnclear] = useState<{ found: number; missed: number }>()
   const [sel, setSel] = useState(0)
+  /** foto berisi beberapa benda: pengguna memilih mana yang dimasukkan */
+  const [found, setFound] = useState<{ made: Material[]; missed: number; keep: string[] }>()
 
   const at = Math.max(0, Math.min(sel, items.length - 1))
   const cur = items[at] as Material | undefined
@@ -213,10 +215,12 @@ export function Scanner({ s, back }: { s: Store; back?: string }) {
       return weigh(m)
     })
     if (!made.length) return setUnclear({ found: 0, missed })
-    if (missed) setUnclear({ found: made.length, missed })
     setEstimates((all) => ({ ...all, ...measured }))
     setPlaces((all) => ({ ...all, ...placed }))
-    add(inOrder(made, (m) => placed[m.id]?.box))
+    const ordered = inOrder(made, (m) => placed[m.id]?.box)
+    if (ordered.length > 1 || missed)
+      return setFound({ made: ordered, missed, keep: ordered.map((m) => m.id) })
+    add(ordered)
   }
   /** Jenis dipilih pengguna: untuk foto yang tidak dikenali, atau bahan tanpa foto. */
   async function choose(kind: Kind, photo = '') {
@@ -302,7 +306,67 @@ export function Scanner({ s, back }: { s: Store; back?: string }) {
       turnTo(pictures[pictures.indexOf(cur!.photo) + (dx < 0 ? 1 : -1)])
   }
 
-  const popup = unclear && (
+  const picker = found && (
+    <Modal
+      title={count(found.made.length, 'item') + ' found in this photo'}
+      close={() => {
+        // tidak ada yang dipilih: kembali memotret
+        setPhotos((all) => all.filter((p) => p !== found.made[0].photo))
+        setFound(undefined)
+        setShooting(true)
+      }}
+    >
+      <p className="muted">Choose the items you want to add to your inventory.</p>
+      <ul className="foundList">
+        {found.made.map((m) => {
+          const on = found.keep.includes(m.id)
+          return (
+            <li key={m.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={() =>
+                    setFound({
+                      ...found,
+                      keep: on ? found.keep.filter((x) => x !== m.id) : [...found.keep, m.id],
+                    })
+                  }
+                />
+                <Thumb src={m.photo} box={places[m.id]?.box} />
+                <span>
+                  <b>{m.category === 'Other' ? 'Unknown item' : m.category}</b>
+                  <small>{m.dimensions || 'Size not measured'}</small>
+                </span>
+                {m.category === 'Other' && <em>Check the type</em>}
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+      {found.missed > 0 && (
+        <p className="foundNote" role="status">
+          {count(found.missed, 'more item')} in this photo {found.missed === 1 ? 'was' : 'were'} not
+          clear enough. Scan {found.missed === 1 ? 'it' : 'them'} on {found.missed === 1 ? 'its' : 'their'}{' '}
+          own, or add {found.missed === 1 ? 'it' : 'them'} by hand.
+        </p>
+      )}
+      <div className="shootActions">
+        <button
+          type="button"
+          className="btn hot"
+          disabled={!found.keep.length}
+          onClick={() => {
+            add(found.made.filter((m) => found.keep.includes(m.id)))
+            setFound(undefined)
+          }}
+        >
+          <Plus /> Add {count(found.keep.length, 'item')}
+        </button>
+      </div>
+    </Modal>
+  )
+  const popup = picker || (unclear && (
     <Modal
       title={unclear.found ? 'Some items were not recognised' : 'No materials recognised'}
       close={() => setUnclear(undefined)}
@@ -329,7 +393,7 @@ export function Scanner({ s, back }: { s: Store; back?: string }) {
         </button>
       </div>
     </Modal>
-  )
+  ))
 
   if (draft)
     return (
@@ -617,4 +681,28 @@ export function Scanner({ s, back }: { s: Store; back?: string }) {
       {popup}
     </form>
   )
+}
+
+/** Potongan foto di sekitar satu benda, untuk daftar pilihan. */
+function Thumb({ src, box }: { src: string; box?: Box }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const img = new Image()
+    img.onload = () => {
+      const c = ref.current
+      if (!c) return
+      const [l, t, r, b] = box ?? [0, 0, 1, 1]
+      const W = img.naturalWidth,
+        H = img.naturalHeight
+      const side = Math.max((r - l) * W, (b - t) * H) * 1.15
+      const cx = ((l + r) / 2) * W,
+        cy = ((t + b) / 2) * H
+      const g = c.getContext('2d')!
+      g.fillStyle = '#eef0e6'
+      g.fillRect(0, 0, c.width, c.height)
+      g.drawImage(img, cx - side / 2, cy - side / 2, side, side, 0, 0, c.width, c.height)
+    }
+    img.src = src
+  }, [src, box])
+  return <canvas ref={ref} width={112} height={112} aria-hidden="true" />
 }
