@@ -39,6 +39,15 @@ export const detection = z.object({
   reusable: z.boolean(),
   hazards: short,
   center: z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) }).optional(),
+  /** Kotak di sekeliling benda, persen dari kiri atas foto. */
+  box: z
+    .object({
+      left: z.number().min(0).max(100),
+      top: z.number().min(0).max(100),
+      right: z.number().min(0).max(100),
+      bottom: z.number().min(0).max(100),
+    })
+    .optional(),
   applications: short,
   /** Perkiraan per item, dalam cm dan gram. 0 berarti tidak bisa diperkirakan. Bahan bulat: length = diameter. */
   size: z.object({

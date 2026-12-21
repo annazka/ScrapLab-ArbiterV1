@@ -32,14 +32,25 @@ import {
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { gsap } from 'gsap'
-import { recipes, usable, type Key, type Outcome } from '@/lib/catalog'
-import { RECIPE_FOR, bahanList, mainKind, recipeById, sizesFor, stepInfo, type Need } from '@/lib/reform'
+import { recipes, usable, type Key, type Kind, type Material, type Outcome } from '@/lib/catalog'
+import {
+  BOTTLE_NEEDS,
+  RECIPE_FOR,
+  bahanList,
+  mainKind,
+  missingStock,
+  needsOf,
+  recipeById,
+  sizesFor,
+  stepInfo,
+  type Need,
+} from '@/lib/reform'
 import { flyBack, landed, pending, release, settle } from '@/lib/flight'
 import type { View } from '@/lib/reform/engine'
 import { cardImage, cardView, stepImage, VIEWS } from '@/lib/reform/card'
 import { go, uid, type Store } from '@/lib/store'
 import { Cta, Feedback, Modal, Submit, UploadPhoto } from './ui'
-import { readBuild, buildKey, bottleSteps } from '@/lib/builds'
+import { bottleSteps } from '@/lib/builds'
 import type { StepInfo } from '@/lib/reform'
 const Bottle = dynamic(() => import('./scene'), {
   ssr: false,
@@ -114,8 +125,8 @@ export function Workshop({
   const [index, setIndex] = useState(() => {
       if (secondStep) return 1
       if (intro) return total
-      const stored = resume && readBuild(s.owner)
-      return stored && stored.path === route ? stored.index : 0
+      // dibuka langsung (bukan dari kartu galeri): lanjut dari langkah terakhir
+      return (!preview && route && s.saved(route)) || 0
     }),
     [progress, setProgress] = useState(intro ? 1 : 0),
     [playing, setPlaying] = useState(!intro),
@@ -126,6 +137,13 @@ export function Workshop({
   const [selected, select] = useState(''),
     m = items.find((x) => x.id === selected) || items[0]
   const last = index === total
+  // bahan yang belum ada di inventaris (alat tidak dihitung)
+  const short = useMemo(() => {
+    const have: Partial<Record<string, number>> = {}
+    for (const x of s.data.materials.filter(usable))
+      have[x.category] = (have[x.category] ?? 0) + x.quantity
+    return missingStock(bottle ? BOTTLE_NEEDS : needsOf(plan), have)
+  }, [s.data.materials, bottle, plan])
   // model mengikuti ukuran bahan yang diukur pengguna (kalau ada)
   const dimsKey = m ? m.category + m.dimensions : ''
   const sizes = useMemo(
@@ -212,14 +230,13 @@ export function Workshop({
       return () => window.clearTimeout(timeout)
     }
   }, [started, intro])
+  const track = s.track
   useEffect(() => {
     if (!route || preview || !started) return
-    try {
-      localStorage.setItem(buildKey(s.owner), JSON.stringify({ path: route, index }))
-    } catch {
-      /* Optional resume history. */
-    }
-  }, [index, started, s.owner, route, preview])
+    track(route, index)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, started, route, preview])
+  const resumeAt = route ? s.saved(route) : undefined
   useEffect(
     () => () => {
       if (intro) release()
@@ -510,6 +527,11 @@ export function Workshop({
               </h2>
               <p>{plan.deskripsi}</p>
               <p>Uses {bahanList(plan).join(', ')}</p>
+              {short.length > 0 && (
+                <p className="short">
+                  Not in your inventory yet: {short.map((x) => x.n + ' × ' + x.kind).join(', ')}
+                </p>
+              )}
             </div>
           )}
           {m && items.length > 1 && (
@@ -530,9 +552,14 @@ export function Workshop({
                 Previous
               </button>
             )}
+            {!started && !!resumeAt && resumeAt < total && (
+              <button className="btn secondary" onClick={() => jump(resumeAt)}>
+                Resume step {resumeAt + 1}
+              </button>
+            )}
             {!started ? (
               <button className="btn" onClick={() => jump(0)}>
-                Start tutorial <Play />
+                {resumeAt ? 'Start over' : 'Start tutorial'} <Play />
               </button>
             ) : last ? (
               id ? (
@@ -540,7 +567,14 @@ export function Workshop({
                   Mark as completed <Check />
                 </button>
               ) : (
-                <a className="btn" href="#workshop" onClick={back}>
+                <a
+                  className="btn"
+                  href="#workshop"
+                  onClick={(e) => {
+                    s.track(route, null)
+                    back(e)
+                  }}
+                >
                   More projects <ArrowRight />
                 </a>
               )
@@ -581,29 +615,62 @@ export function Workshop({
               <Cta href={'scanner/' + id}>Add material</Cta>
             </>
           ) : (
-            <Completion s={s} {...{ id, items, m, select }} />
+            <Completion
+              s={s}
+              {...{ id, items, m, route }}
+              needs={bottle ? BOTTLE_NEEDS : needsOf(plan)}
+            />
           )}
         </Modal>
       )}
     </>
   )
 }
+/** Bahan yang dipakai, dibagi dari stok: yang dipilih di panduan dulu, lalu yang lain. */
+function allocate(needs: Partial<Record<Kind, number>>, stock: Material[], first: string) {
+  const rows: { id: string; quantity: number; weight: number }[] = []
+  const order = [...stock].sort((a, b) => +(b.id === first) - +(a.id === first))
+  for (const [kind, n] of Object.entries(needs)) {
+    let left = n as number
+    for (const m of order) {
+      if (m.category !== kind || left <= 0) continue
+      const quantity = Math.min(left, m.quantity)
+      left -= quantity
+      rows.push({ id: m.id, quantity, weight: quantity * m.weight })
+    }
+  }
+  return rows
+}
 function Completion({
   s,
   id,
   items,
   m,
-  select,
+  needs,
+  route,
 }: {
   s: Store
   id: Key
-  items: Store['data']['materials']
-  m: Store['data']['materials'][number]
-  select: (id: string) => void
+  items: Material[]
+  m: Material
+  needs: Partial<Record<Kind, number>>
+  route?: string
 }) {
   const [photo, set] = useState(''),
     [assessment, assess] = useState(''),
     [pid] = useState(uid)
+  const stock = s.data.materials.filter(usable)
+  const [rows, setRows] = useState(() => {
+    const out = allocate(needs, stock, m.id)
+    // bahan utama selalu ada walau resep yang dipilih memakai bahan lain
+    return out.some((r) => items.some((x) => x.id === r.id))
+      ? out
+      : [{ id: m.id, quantity: 1, weight: Math.min(recipes[id].grams, m.weight) }, ...out]
+  })
+  const others = stock.filter((x) => !rows.some((r) => r.id === x.id))
+  const edit = (i: number, change: Partial<(typeof rows)[number]>) =>
+    setRows((all) => all.map((r, j) => (j === i ? { ...r, ...change } : r)))
+  const total = rows.reduce((n, r) => n + r.weight, 0)
   return (
     <form
       onSubmit={(e) => {
@@ -611,11 +678,19 @@ function Completion({
         const f = new FormData(e.currentTarget)
         void s.run(async () => {
           const outcome = f.get('outcome') as Outcome
+          const used = rows.map((r) => ({
+            material_id: r.id,
+            quantity: r.quantity,
+            weight: r.weight,
+            kind: stock.find((x) => x.id === r.id)!.category,
+          }))
+          const main = used.find((u) => u.kind === recipes[id].kind)
           await s.finish({
             id: pid,
             template_id: id,
-            material_id: m.id,
-            weight: Number(f.get('weight')),
+            material_id: main?.material_id ?? m.id,
+            used,
+            weight: total,
             photo,
             assessment,
             savings: Number(f.get('savings')),
@@ -623,46 +698,91 @@ function Completion({
             revenue: 0,
             created_at: new Date().toISOString(),
           })
-          try {
-            localStorage.removeItem(buildKey(s.owner))
-          } catch {
-            /* Storage may be disabled. */
-          }
+          s.track(route, null)
           go(outcome === 'Keep' ? 'impact' : 'market/' + pid)
         })
       }}
     >
+      <fieldset className="usedList">
+        <legend>Materials you used</legend>
+        {rows.map((r, i) => {
+          const x = stock.find((x) => x.id === r.id)!
+          return (
+            <div className="usedRow" key={r.id}>
+              <span>
+                <b>{x.name}</b>
+                <small>
+                  {x.category} · {x.weight} g each · {x.quantity} in stock
+                </small>
+              </span>
+              <label>
+                Items
+                <input
+                  type="number"
+                  aria-label={'Items used from ' + x.name}
+                  min="1"
+                  max={x.quantity}
+                  step="1"
+                  required
+                  value={r.quantity}
+                  onChange={(e) => {
+                    const quantity = Math.max(1, Math.min(x.quantity, Math.round(+e.target.value) || 1))
+                    edit(i, { quantity, weight: Math.min(r.weight, quantity * x.weight) || x.weight })
+                  }}
+                />
+              </label>
+              <label>
+                Weight (g)
+                <input
+                  type="number"
+                  aria-label={'Actual weight reused from ' + x.name + ' (g)'}
+                  min=".01"
+                  max={r.quantity * x.weight}
+                  step=".01"
+                  required
+                  value={r.weight || ''}
+                  onChange={(e) => edit(i, { weight: +e.target.value })}
+                />
+              </label>
+              <button
+                type="button"
+                className="icon"
+                aria-label={'Remove ' + x.name}
+                disabled={rows.length === 1}
+                onClick={() => setRows((all) => all.filter((_, j) => j !== i))}
+              >
+                <X />
+              </button>
+            </div>
+          )
+        })}
+        {others.length > 0 && (
+          <select
+            aria-label="Add another material"
+            value=""
+            onChange={(e) => {
+              const x = stock.find((x) => x.id === e.target.value)
+              if (x) setRows((all) => [...all, { id: x.id, quantity: 1, weight: x.weight }])
+            }}
+          >
+            <option value="">Add another material…</option>
+            {others.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} · {x.category}
+              </option>
+            ))}
+          </select>
+        )}
+        <p className="muted">
+          {Math.round(total * 100) / 100} g in total. Each item you use leaves your inventory.
+        </p>
+      </fieldset>
       <label>
-        Use one item
-        <select value={m.id} onChange={(e) => select(e.target.value)}>
-          {items.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name} · {x.weight} g each
-            </option>
-          ))}
-        </select>
+        Estimated savings ($)
+        <input name="savings" type="number" min="0" max="1000000" step=".01" defaultValue={0} />
       </label>
-      <div className="fields">
-        <label>
-          Actual weight reused (g)
-          <input
-            key={m.id}
-            name="weight"
-            type="number"
-            defaultValue={Math.min(recipes[id].grams, m.weight)}
-            required
-            min=".01"
-            max={m.weight}
-            step=".01"
-          />
-        </label>
-        <label>
-          Estimated savings ($)
-          <input name="savings" type="number" min="0" max="1000000" step=".01" defaultValue={0} />
-        </label>
-      </div>
       <label className="check">
-        <input type="checkbox" required />I confirm the weight of material I actually reused.
+        <input type="checkbox" required />I confirm the items and weight I actually reused.
       </label>
       <b>Finished product photo</b>
       <UploadPhoto

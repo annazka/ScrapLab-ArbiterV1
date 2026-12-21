@@ -8,7 +8,7 @@ import { prepare, scanPhoto, sizePhoto, type Outline, type Sized } from '@/lib/v
 import { typical } from '@/lib/measure'
 import { estimateWeight } from '@/lib/weight'
 import { formatDims, parseDims, previewFor } from '@/lib/reform'
-import { boxOf, inOrder, type Box } from '@/lib/boxes'
+import { boxOf, inOrder, zoomTo, type Box } from '@/lib/boxes'
 import { CameraScan } from './camera'
 import { CropPhoto } from './crop'
 import { fresh, MaterialTabs } from './materials'
@@ -18,6 +18,23 @@ import { DropPhoto, Heading, Modal, Submit } from './ui'
 const Morph = dynamic(() => import('./material-morph'), { ssr: false })
 const SIZE_NOTE = { high: 'close estimate', medium: 'rough estimate', low: 'guess' }
 const count = (n: number, what: string) => n + ' ' + what + (n === 1 ? '' : 's')
+
+/** Foto satu benda dari foto berisi beberapa benda: diperbesar ke bendanya saja. */
+async function zoomed(src: string, box: Box) {
+  const img = new Image()
+  img.src = src
+  await img.decode()
+  const part = zoomTo(box, img.naturalWidth, img.naturalHeight)
+  if (!part) return src
+  const scale = Math.min(1, 1280 / Math.max(part.w, part.h))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(part.w * scale))
+  canvas.height = Math.max(1, Math.round(part.h * scale))
+  const context = canvas.getContext('2d')!
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(img, part.x, part.y, part.w, part.h, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/jpeg', 0.88)
+}
 
 export function Scanner({ s, back }: { s: Store; back?: Key }) {
   const [photos, setPhotos] = useState<string[]>([])
@@ -31,7 +48,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
   /** ukuran yang diperkirakan dari foto, per kartu */
   const [estimates, setEstimates] = useState<Record<string, Sized | undefined>>({})
   /** letak tiap benda di fotonya: untuk menandainya, dan mengukur ulang kalau jenisnya diganti */
-  const [places, setPlaces] = useState<Record<string, { outline: Outline; box?: Box }>>({})
+  const [places, setPlaces] = useState<Record<string, { outline?: Outline; box?: Box }>>({})
   /** nama hasil kenali per kartu (misalnya kaleng aluminium), untuk memperkirakan berat */
   const named = useRef<Record<string, string>>({})
   /** kartu yang beratnya diketik pengguna atau datang dari Gemini: jangan dihitung ulang */
@@ -103,7 +120,16 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     setPhotos((all) => [...all, photo])
     setPending(photo)
   }
-  async function saveBatch(batch: Material[]) {
+  async function saveBatch(batch: Material[], boxes = places) {
+    // foto berisi beberapa benda: tiap barang disimpan dengan foto yang diperbesar ke bendanya
+    const shared = (m: Material) => batch.filter((x) => x.photo === m.photo).length > 1
+    batch = await Promise.all(
+      batch.map(async (m) => {
+        const box = boxes[m.id]?.box
+        if (!box || !m.photo.startsWith('data:') || !shared(m)) return m
+        return { ...m, photo: await zoomed(m.photo, box).catch(() => m.photo) }
+      }),
+    )
     await s.materials(batch)
     go(
       back && batch.some((x) => x.category === recipes[back].kind && usable(x))
@@ -118,6 +144,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     const found = answer.items
     if (!found.length) return setUnclear({ found: 0, missed: 0 })
     const notes: Record<string, Detection> = {}
+    const placed: typeof places = {}
     const made = found.map((item) => {
       const { length, width, height } = item.size
       const n: Material = {
@@ -134,12 +161,16 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
       }
       notes[n.id] = item
       if (n.weight) weighed.current.add(n.id)
+      const b = item.box
+      if (b && b.right > b.left && b.bottom > b.top)
+        placed[n.id] = { box: [b.left / 100, b.top / 100, b.right / 100, b.bottom / 100] }
       return n
     })
     detect((d) => ({ ...d, ...notes }))
+    setPlaces((all) => ({ ...all, ...placed }))
     if (automatic && !items.length && canAutoSave(made)) {
       try {
-        return await saveBatch(made)
+        return await saveBatch(made, { ...places, ...placed })
       } catch (error) {
         add(made)
         throw error

@@ -67,6 +67,25 @@ test('one confirmed weight per item', () => {
   assert.throws(() => complete(next, holder))
   assert.throws(() => complete(next, { ...holder, id: '2' }))
 })
+test('a project records every material it used', () => {
+  const rope: Material = { ...can, id: 'rope', category: 'Rope', weight: 20, quantity: 2 }
+  const more = { ...can, quantity: 3 }
+  const workspace = { ...empty, materials: [more, rope] }
+  const used = [
+    { material_id: 'can', quantity: 3, weight: 140, kind: 'Tin can' as const },
+    { material_id: 'rope', quantity: 1, weight: 15, kind: 'Rope' as const },
+  ]
+  const next = complete(workspace, { ...holder, used })
+  assert.deepEqual(
+    next.materials.map((m) => m.quantity),
+    [0, 1],
+  )
+  assert.equal(next.projects[0].weight, 155)
+  // more than the stock, heavier than the items, or without the main material
+  assert.throws(() => complete(workspace, { ...holder, used: [{ ...used[0], quantity: 4 }] }))
+  assert.throws(() => complete(workspace, { ...holder, used: [{ ...used[0], weight: 151 }] }))
+  assert.throws(() => complete(workspace, { ...holder, used: [used[1]] }))
+})
 test('measured proportions are bounded, optional and project-specific', async () => {
   const { proportions } = await import('../src/lib/catalog')
   assert.deepEqual(proportions('holder', ''), [1, 1, 1])

@@ -344,7 +344,7 @@ export async function separate(
   const good = (p: Judged) =>
     p.kind !== 'Other' &&
     p.hand < 0.4 &&
-    p.area > cells * 0.012 &&
+    (p.area > cells * 0.012 || (p.area > cells * 0.01 && !atRim(p.mask, grid))) &&
     p.sure > (TRIM.includes(p.kind) ? 0.7 : 0.45)
   const sharp = solid.filter((p) => good(p) && p.score > 0.8)
   // benda bening yang digenggam: potongan rapinya hanya label atau satu bagian, potongan utuhnya kurang tegas
@@ -408,7 +408,7 @@ export async function separate(
 
   // benda-benda terpisah di atas latar yang jelas: tiap pulau yang belum terwakili adalah satu benda juga
   let missed = 0
-  if (spots.length > 1 && floor.some((p) => p.edge > 0.3 && p.score > 0.9)) {
+  if (spots.length > 1 && floor.some((p) => p.edge > 0.3 && p.score > 0.8)) {
     const free = spots
       .slice(0, 24)
       .filter((c) => !items.some((p) => overlap(p.mask, c.mask) > 0.3 * Math.min(c.area, p.area)))
@@ -423,7 +423,7 @@ export async function separate(
       const parts = solid.filter((p) => p.area > c.area * 0.6 && overlap(p.mask, c.mask) > 0.8 * p.area)
       const best = [{ ...c, edge: 0, score: 0.8, ...verdict }, ...parts]
         .filter(
-          (p) => p.kind !== 'Other' && p.hand < 0.4 && p.sure > (TRIM.includes(p.kind) ? 0.85 : 0.45),
+          (p) => p.kind !== 'Other' && p.hand < 0.4 && p.sure > (TRIM.includes(p.kind) ? 0.85 : 0.35),
         )
         .sort((a, b) => b.sure - a.sure)[0]
       if (best) items.push(best)

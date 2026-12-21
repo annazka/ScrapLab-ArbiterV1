@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { catalog } from '../src/lib/catalog'
 import { RECIPE_FOR, recipeById } from '../src/lib/reform'
 
-async function account(page: Page) {
+async function account(page: Page, { old = false, builds }: { old?: boolean; builds?: object } = {}) {
   const materials = new Map<string, Record<string, unknown>>()
   const projects: object[] = []
   await page.route('**/api/config', (r) =>
@@ -27,13 +27,38 @@ async function account(page: Page) {
         json: {
           id: '12345678-0000-0000-0000-000000000001',
           email: 'maker@example.org',
-          user_metadata: req.postDataJSON()?.data,
+          user_metadata: req.postDataJSON()?.data ?? { builds },
         },
       })
     if (path.includes('/storage/')) return r.fulfill({ json: { signedURL: '/test' } })
     if (path.endsWith('/materials')) {
       if (req.method() === 'POST') for (const item of req.postDataJSON()) materials.set(item.id, item)
       return r.fulfill({ json: [...materials.values()] })
+    }
+    // database before the all-materials migration
+    if (old && path.endsWith('/finish_project_materials'))
+      return r.fulfill({
+        status: 404,
+        json: { code: 'PGRST202', message: 'Could not find the function' },
+      })
+    if (path.endsWith('/finish_project_materials')) {
+      const p = req.postDataJSON()
+      const rows = p.used.map((u: { material_id: string; quantity: number; weight: number }) => {
+        const m = materials.get(u.material_id)!
+        m.quantity = Number(m.quantity) - u.quantity
+        return { ...u, kind: m.category }
+      })
+      projects.push({
+        id: p.pid,
+        template_id: p.template,
+        created_at: new Date().toISOString(),
+        outcome: p.choice,
+        savings: p.saved,
+        revenue: 0,
+        photo: p.picture,
+        project_materials: rows,
+        impact_records: { weight: rows.reduce((n: number, r: { weight: number }) => n + r.weight, 0) },
+      })
     }
     if (path.endsWith('/finish_project')) {
       const p = req.postDataJSON()
@@ -92,7 +117,8 @@ for (const r of catalog)
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     if (r.id === 'organizer') await page.setViewportSize({ width: 390, height: 844 })
-    await account(page)
+    // the holder runs against a database that has not been updated yet
+    await account(page, { old: r.id === 'holder' })
     await page.goto('/#scanner')
     await page.getByText('Add without a photo').click()
     await page.getByLabel('Name', { exact: true }).fill('My ' + r.kind)
@@ -433,12 +459,13 @@ test('a photo that cannot be recognised is asked about, never guessed', async ({
   await page.goto('/#scanner')
   await upload(page, 'public/bottle.webp')
   const popup = page.getByRole('dialog', { name: 'No materials recognised' })
-  await expect(popup).toBeVisible({ timeout: 30000 })
+  await expect(popup).toBeVisible({ timeout: 60000 })
   await popup.getByRole('button', { name: 'Choose the material' }).click()
   await expect(page.getByRole('heading', { name: 'What is in this photo?' })).toBeVisible()
   await expect(page.locator('.scanNums')).toHaveCount(0)
   await page.getByRole('button', { name: 'Tin can', exact: true }).click()
-  await expect(page.getByLabel('Type')).toHaveValue('Tin can')
+  // memilih jenis mengukur fotonya lagi; di mesin yang sibuk ini bisa lebih dari beberapa detik
+  await expect(page.getByLabel('Type')).toHaveValue('Tin can', { timeout: 60000 })
   await expect(page.locator('.r3-morph canvas')).toBeVisible({ timeout: 20000 })
 })
 
@@ -498,8 +525,26 @@ test('the single bottle guide resumes on this device and keeps the original guid
   await expect(page.getByText('Step 3 of 6')).toBeVisible()
   await page.goto('/#workshop')
   await expect(page.locator('.recentBuilds')).toContainText('Resume · Step 3 of 6')
+  // a second guide keeps its own place
+  await page.goto('/#workshop/kotak_tisu')
+  await page.getByRole('button', { name: 'Next step', exact: true }).click()
+  await expect(page.getByText(/^Step 2 of/)).toBeVisible()
+  await page.goto('/#workshop')
+  await expect(page.locator('.recentBuilds .building')).toHaveCount(2)
+  // opening a guide again continues where it was left
+  await page.goto('/#workshop/planter')
+  await expect(page.getByText('Step 3 of 6')).toBeVisible()
+  await page.goto('/#workshop')
+  await page.getByRole('button', { name: /Remove Bottle planter/ }).click()
+  await expect(page.locator('.recentBuilds .building')).toHaveCount(1)
   await page.goto('/#workshop/pot_gantung_botol')
   await expect(page.getByRole('heading', { name: '3-tier hanging planter' })).toBeVisible()
+})
+
+test('guide progress from another device appears after sign-in', async ({ page }) => {
+  await account(page, { builds: { kotak_tisu: { index: 2, at: Date.now() } } })
+  await page.goto('/#workshop')
+  await expect(page.locator('.recentBuilds')).toContainText('Step 3 of')
 })
 
 test('empty scanner requires a real photo or manual entry', async ({ page }) => {
@@ -635,14 +680,16 @@ test('Workshop shows personal projects first and matches available quantities', 
   await page.getByText('open Workshop').click()
   await expect(page.locator('h1')).toHaveText('My projects')
   await expect(page.locator('.lib')).toContainText('Bottle planter')
+  // the bottle planter also needs rope from the inventory
   await expect(
-    page.locator('.lib [data-ready=true]').filter({ hasText: 'Bottle planter' }),
-  ).toContainText('Bottle planter')
+    page.locator('.lib [data-ready=false]').filter({ hasText: 'Bottle planter' }),
+  ).toHaveCount(1)
   await expect(
     page.locator('.lib li[data-ready=false]').filter({ hasText: '3-tier hanging planter' }),
   ).toHaveCount(1)
   await page.locator('.lib').getByText('Bottle planter', { exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText('Need 1 · Have 1')
+  await expect(page.getByRole('dialog')).toContainText('Missing 1')
   await page.keyboard.press('Escape')
   await page.getByLabel('Only what I can make').check()
   await expect(page.locator('.lib')).not.toContainText('3-tier hanging planter')

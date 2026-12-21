@@ -4,6 +4,8 @@ import { createClient, type SupabaseClient, type Session } from '@supabase/supab
 import {
   complete,
   empty,
+  recipes,
+  usedBy,
   type Material,
   type Project,
   type Listing,
@@ -12,6 +14,7 @@ import {
   type Workspace,
 } from './catalog'
 import type { Ask } from './ai'
+import { buildKey, inProgress, merge, readSaves, type Saves } from './builds'
 
 export function go(page: string) {
   location.hash = page
@@ -45,7 +48,7 @@ async function cloud(db: SupabaseClient) {
             .from(table)
             .select(
               table === 'projects'
-                ? '*,project_materials(material_id),impact_records(weight),project_verifications(assessment)'
+                ? '*,project_materials(*),impact_records(weight),project_verifications(assessment)'
                 : '*',
             )
             .order('created_at', { ascending: false }),
@@ -55,12 +58,26 @@ async function cloud(db: SupabaseClient) {
   return {
     name: profiles[0]?.name || '',
     materials,
-    projects: projects.map((p) => ({
-      ...p,
-      ...(p.project_materials as object),
-      ...(p.impact_records as object),
-      ...(p.project_verifications as object),
-    })),
+    projects: projects.map((p) => {
+      // satu baris per bahan setelah migrasi semua bahan; sebelumnya satu objek
+      const rows = [p.project_materials].flat().filter(Boolean) as Record<string, unknown>[]
+      const { project_materials, ...rest } = p
+      void project_materials
+      return {
+        ...rest,
+        ...(p.impact_records as object),
+        ...(p.project_verifications as object),
+        material_id: rows[0]?.material_id ?? null,
+        used: rows.every((r) => r.kind && r.weight)
+          ? rows.map((r) => ({
+              material_id: r.material_id,
+              quantity: Number(r.quantity) || 1,
+              weight: Number(r.weight),
+              kind: r.kind,
+            }))
+          : undefined,
+      }
+    }),
     listings,
     requests,
     messages: [...inquiries, ...offers],
@@ -149,6 +166,9 @@ export function useStore() {
     }
   }, [])
   const [loaded, setLoaded] = useState('')
+  /** langkah terakhir tiap panduan, disimpan di perangkat ini dan di akun */
+  const [saves, setSaves] = useState<Saves>({})
+  const sync = useRef(0)
   useEffect(() => {
     if (!ready) return
     let active = true
@@ -158,7 +178,15 @@ export function useStore() {
     setNotice('')
     setLoaded('')
     setUnavailable(false)
+    setSaves(readSaves(owner))
     const loading = remote ? cloud(remote) : Promise.resolve(empty)
+    // langkah panduan dari perangkat lain ada di akun; gagal dibaca bukan masalah
+    remote?.auth
+      .getUser()
+      .then(({ data }) => {
+        if (active) setSaves((here) => merge(here, data.user?.user_metadata?.builds))
+      })
+      .catch(() => {})
     loading
       .then((w) => {
         if (active) setData(w)
@@ -238,6 +266,26 @@ export function useStore() {
     unavailable,
     impact,
 
+    builds: inProgress(saves),
+    saved: (path: string) => ((saves[path]?.index ?? -1) >= 0 ? saves[path].index : undefined),
+    /** Catat langkah terakhir panduan (null: selesai). Akun diperbarui sebentar kemudian. */
+    track(path: string | undefined, index: number | null) {
+      if (!path) return
+      setSaves((all) => {
+        const next = merge(all, { [path]: { index: index ?? -1, at: Date.now() } })
+        try {
+          localStorage.setItem(buildKey(owner), JSON.stringify(next))
+        } catch {
+          /* Storage may be disabled. */
+        }
+        window.clearTimeout(sync.current)
+        if (remote)
+          sync.current = window.setTimeout(() => {
+            void remote.auth.updateUser({ data: { builds: next } }).catch(() => {})
+          }, 1500)
+        return next
+      })
+    },
     async reload() {
       if (!remote) throw Error('Sign in to refresh.')
       setData(await cloud(remote))
@@ -282,20 +330,51 @@ export function useStore() {
     async finish(p: Project) {
       complete(data, p)
       const entry = { ...p, photo: await photo(p.photo) }
-      await save(complete(data, entry), (c) =>
-        read(
+      const used = usedBy(entry)
+      const next = complete(data, entry)
+      let partial: Workspace | undefined
+      await save(next, async (c) => {
+        const all = await c.rpc('finish_project_materials', {
+          pid: p.id,
+          template: p.template_id,
+          used: used.map(({ material_id, quantity, weight }) => ({ material_id, quantity, weight })),
+          choice: p.outcome,
+          picture: entry.photo,
+          assessment: p.assessment,
+          saved: p.savings,
+        })
+        if (!all.error) return
+        // database belum diperbarui: catat bahan utamanya saja, lalu kurangi stok bahan lainnya
+        if (all.error.code !== 'PGRST202') throw Error(all.error.message)
+        const first = used.find((u) => u.kind === recipes[p.template_id].kind)!
+        const main = data.materials.find((m) => m.id === first.material_id)!
+        const grams = Math.min(first.weight, main.weight)
+        await read(
           c.rpc('finish_project', {
             pid: p.id,
-            material: p.material_id,
+            material: main.id,
             template: p.template_id,
-            grams: p.weight,
+            grams,
             choice: p.outcome,
             picture: entry.photo,
             assessment: p.assessment,
             saved: p.savings,
           }),
-        ),
-      )
+        )
+        for (const m of next.materials) {
+          const before = data.materials.find((x) => x.id === m.id)!.quantity - +(m.id === main.id)
+          if (m.quantity !== before)
+            await read(c.from('materials').update({ quantity: m.quantity }).eq('id', m.id))
+        }
+        partial = {
+          ...complete(data, { ...entry, used: [{ ...first, quantity: 1, weight: grams }] }),
+          materials: next.materials,
+        }
+      })
+      if (partial) {
+        setData(partial)
+        setNotice('Only the main material counted toward impact until the database is updated.')
+      }
     },
     async transfer(p: Project, amount: number) {
       await save(

@@ -4535,9 +4535,14 @@ export function createEngine(canvas: HTMLCanvasElement) {
         pulseMark(p.group, base, N, COL.glue, tt, tt + 0.6)
         if (g.bentuk === 'titik') {
           const n = g.jumlahTitik ?? 4
+          // langkah yang hanya memakai selotip menempelkan potongan selotip, bukan titik lem
+          const tape = s.alat?.includes('selotip') && !s.alat.some((t) => /lem/.test(t))
           for (let i = 0; i < n; i++) {
-            const dot = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), beadMat)
-            dot.scale.set(1, 0.7, 1)
+            const dot = new THREE.Mesh(
+              tape ? new THREE.BoxGeometry(0.9, 0.14, 0.9) : new THREE.SphereGeometry(0.42, 14, 10),
+              beadMat,
+            )
+            if (tape) dot.quaternion.setFromUnitVectors(V(0, 1, 0), N)
             dot.position
               .copy(base)
               .addScaledVector(N, -0.08)
@@ -4550,7 +4555,14 @@ export function createEngine(canvas: HTMLCanvasElement) {
             { roughness: 0.4, opacity: 1, duration: 1.2, immediateRender: false },
             tt + 0.6 + n * 0.25,
           )
-          tagOnce(g, `Glue ${n} ${n === 1 ? 'dot' : 'dots'} · ${a0.label}`, p.group, base)
+          tagOnce(
+            g,
+            tape
+              ? `Tape ${n} ${n === 1 ? 'square' : 'squares'} · ${a0.label}`
+              : `Glue ${n} ${n === 1 ? 'dot' : 'dots'} · ${a0.label}`,
+            p.group,
+            base,
+          )
           tt += 0.4 + n * 0.25
           continue
         }

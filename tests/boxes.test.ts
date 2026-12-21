@@ -86,3 +86,29 @@ test('size numbers sit on the side they measure and never overlap', () => {
   )
   assert.equal(tips.match(/Z/g)?.length, 6)
 })
+
+test('item photos zoom to the item with a little room around it', async () => {
+  const { zoomTo } = await import('../src/lib/boxes')
+  assert.equal(zoomTo([0, 0, 1, 1], 1000, 800), undefined)
+  const z = zoomTo([0.1, 0.1, 0.2, 0.4], 1000, 800)!
+  // tinggi 240 px: lebarnya ditambah sampai paling tidak 3:4
+  assert.ok(z.w / z.h >= 0.74 && z.w / z.h <= 1.34, JSON.stringify(z))
+  assert.ok(z.x <= 100 && z.x + z.w >= 200 && z.y <= 80 && z.y + z.h >= 320)
+  const edge = zoomTo([0, 0.8, 0.1, 1], 1000, 800)!
+  assert.ok(edge.x >= 0 && edge.y + edge.h <= 800 && edge.y >= 0)
+})
+
+test('guide progress from two devices merges by the newest step', async () => {
+  const { merge, inProgress, KEEP } = await import('../src/lib/builds')
+  const phone = { planter: { index: 4, at: 20 }, kotak_tisu: { index: 2, at: 5 } }
+  const laptop = { planter: { index: 1, at: 10 }, kotak_tisu: { index: -1, at: 9 }, bad: { index: 'x' } }
+  const all = merge(phone, laptop)
+  assert.deepEqual(all, { planter: { index: 4, at: 20 }, kotak_tisu: { index: -1, at: 9 } })
+  assert.deepEqual(
+    inProgress(all).map((b) => [b.path, b.index]),
+    [['planter', 4]],
+  )
+  const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['r' + i, { index: 0, at: i }]))
+  assert.equal(Object.keys(merge(many)).length, KEEP)
+  assert.ok(merge(many).r19)
+})

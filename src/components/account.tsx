@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { ProjectCards } from './cards'
-import { currentBuild, readBuild } from '@/lib/builds'
+import { currentBuild } from '@/lib/builds'
 
 export function Auth({
   s,
@@ -321,8 +321,7 @@ export function Metric({
 export function Overview({ s }: { s: Store }) {
   const inventory = s.data.materials.filter((m) => m.quantity),
     projects = s.data.projects
-  const [last, setLast] = useState<ReturnType<typeof currentBuild>>()
-  useEffect(() => setLast(readBuild(s.owner)), [s.owner])
+  const last = s.builds[0]
   const build = last || currentBuild('planter', 0)!
   const name = s.data.name || s.session?.user.email?.split('@')[0]
   const stock = inventory.length
