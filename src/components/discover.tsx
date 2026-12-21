@@ -1,5 +1,6 @@
 import { useState, useRef, type ReactNode } from 'react'
 import {
+  RotateCcw,
   ArrowRight,
   ArrowLeft,
   Check,
@@ -261,6 +262,18 @@ export function Discover({ s, selection }: { s: Store; selection: string }) {
       window.scrollTo(0, 0)
     })
   }
+  function restart() {
+    setIds([])
+    pick([])
+    level(levels[3])
+    choose(categories[6])
+    time(0)
+    edit(false)
+    notify('')
+    setResults([])
+    explain({})
+    move(0)
+  }
   async function finish() {
     const stock: Partial<Record<Kind, number>> = {}
     for (const m of selected) stock[m.category] = (stock[m.category] ?? 0) + m.quantity
@@ -319,7 +332,13 @@ export function Discover({ s, selection }: { s: Store; selection: string }) {
     <section className="finder">
       <div className="between">
         <strong>Discover</strong>
-        <span>{done ? 'Your matches' : 'Step ' + (step + 1) + ' of 5'}</span>
+        {done ? (
+          <button type="button" className="btn secondary" onClick={restart}>
+            <RotateCcw aria-hidden /> Restart
+          </button>
+        ) : (
+          <span>Step {step + 1} of 5</span>
+        )}
       </div>
       <ol>
         {steps.map((label, i) => (
