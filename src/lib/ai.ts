@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { conditions, ids, kinds, ops, recipes, validatePlan, type Key } from './catalog'
+import { conditions, ids, isTemplate, kinds, ops, recipes, validatePlan, type Key } from './catalog'
 
 const short = z.string().min(1).max(300)
 export const input = z.discriminatedUnion('task', [
   z.object({ task: z.literal('scan') }),
-  z.object({ task: z.literal('verify'), id: z.enum(ids) }),
+  z.object({ task: z.literal('verify'), id: z.string().max(60).refine(isTemplate) }),
   z.object({
     task: z.literal('suggest'),
     stock: z

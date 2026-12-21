@@ -32,7 +32,7 @@ import {
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { gsap } from 'gsap'
-import { recipes, usable, type Key, type Kind, type Material, type Outcome } from '@/lib/catalog'
+import { recipes, templateOf, usable, type Key, type Kind, type Material, type Outcome } from '@/lib/catalog'
 import {
   BOTTLE_NEEDS,
   RECIPE_FOR,
@@ -116,6 +116,8 @@ export function Workshop({
 }) {
   const plan = recipeById(rid ?? RECIPE_FOR[id ?? 'planter'])!
   const recipe = id ? recipes[id] : null
+  // proyek yang dicatat saat selesai: proyek katalog, atau resep galeri itu sendiri
+  const tid = id ?? (preview ? undefined : rid)
   const kind = recipe?.kind ?? mainKind(plan)
   const total = bottle ? bottleSteps.length - 1 : plan.steps.length // indeks terakhir = hasil akhir
   // datang dari kartu galeri: mulai dari produk jadi seperti gambar kartunya
@@ -562,7 +564,7 @@ export function Workshop({
                 {resumeAt ? 'Start over' : 'Start tutorial'} <Play />
               </button>
             ) : last ? (
-              id ? (
+              tid ? (
                 <button className="btn" onClick={() => setFinish(true)}>
                   Mark as completed <Check />
                 </button>
@@ -607,17 +609,17 @@ export function Workshop({
           </button>
         ))}
       </nav>
-      {finish && id && recipe && (
+      {finish && tid && (
         <Modal title="Complete project" close={() => setFinish(false)}>
           {!m ? (
             <>
               <p>Add a clean {kind.toLowerCase()} to your inventory before recording its weight.</p>
-              <Cta href={'scanner/' + id}>Add material</Cta>
+              <Cta href={'scanner/' + tid}>Add material</Cta>
             </>
           ) : (
             <Completion
               s={s}
-              {...{ id, items, m, route }}
+              {...{ id: tid, items, m, route }}
               needs={bottle ? BOTTLE_NEEDS : needsOf(plan)}
             />
           )}
@@ -650,7 +652,7 @@ function Completion({
   route,
 }: {
   s: Store
-  id: Key
+  id: string
   items: Material[]
   m: Material
   needs: Partial<Record<Kind, number>>
@@ -665,7 +667,7 @@ function Completion({
     // bahan utama selalu ada walau resep yang dipilih memakai bahan lain
     return out.some((r) => items.some((x) => x.id === r.id))
       ? out
-      : [{ id: m.id, quantity: 1, weight: Math.min(recipes[id].grams, m.weight) }, ...out]
+      : [{ id: m.id, quantity: 1, weight: Math.min(templateOf(id).grams ?? m.weight, m.weight) }, ...out]
   })
   const others = stock.filter((x) => !rows.some((r) => r.id === x.id))
   const edit = (i: number, change: Partial<(typeof rows)[number]>) =>
@@ -684,7 +686,7 @@ function Completion({
             weight: r.weight,
             kind: stock.find((x) => x.id === r.id)!.category,
           }))
-          const main = used.find((u) => u.kind === recipes[id].kind)
+          const main = used.find((u) => u.kind === templateOf(id).kind)
           await s.finish({
             id: pid,
             template_id: id,

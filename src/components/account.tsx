@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { recipes, type Project } from '@/lib/catalog'
+import { templateOf, type Project } from '@/lib/catalog'
 import { go, money, type Store } from '@/lib/store'
 import { Cta, Feedback, Logo, Modal, Photo, Submit, Heading } from './ui'
 import {
@@ -411,12 +411,12 @@ export function Projects({ s }: { s: Store }) {
         projects.map((p) => (
           <article key={p.id} className="row">
             <Photo
-              src={p.photo || '/' + p.template_id + '.webp'}
+              src={p.photo || templateOf(p.template_id).image || '/' + p.template_id + '.webp'}
               s={s}
-              alt={recipes[p.template_id].name}
+              alt={templateOf(p.template_id).name}
             />
             <div className="grow">
-              <h3>{recipes[p.template_id].name}</h3>
+              <h3>{templateOf(p.template_id).name}</h3>
               <p>
                 {new Date(p.created_at).toLocaleDateString('en-US')} · {p.weight} g · {p.outcome}
                 {p.revenue ? ' · ' + money(p.revenue) : ''}

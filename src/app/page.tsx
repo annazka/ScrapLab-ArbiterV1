@@ -262,7 +262,7 @@ export default function Page() {
               </button>
             </div>
           ) : page === 'scanner' ? (
-            <Scanner s={s} back={id} />
+            <Scanner s={s} back={id ?? rid} />
           ) : page === 'materials' ? (
             <Inventory s={s} selected={selected} pick={pick} />
           ) : page === 'discover' ? (

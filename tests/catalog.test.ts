@@ -108,3 +108,19 @@ test('automatic inventory requires a complete clean batch', () => {
     assert.equal(canAutoSave([can, { ...can, ...change }]), false)
   }
 })
+test('every gallery recipe can be completed under its own id', async () => {
+  const { templateOf, isTemplate } = await import('../src/lib/catalog')
+  const { RECIPES } = await import('../src/lib/reform/recipes')
+  const sql = (await import('node:fs')).readFileSync('supabase/migrations/202612220001_all_recipes.sql', 'utf8')
+  for (const r of RECIPES) {
+    assert.ok(isTemplate(r.id))
+    assert.ok(sql.includes(`('${r.id}',`), r.id + ' missing from the migration')
+    assert.notEqual(templateOf(r.id).kind, 'Other')
+  }
+  assert.equal(templateOf('holder').name, recipes.holder.name)
+  assert.ok(!isTemplate('nope'))
+  const tins = RECIPES.find((r) => templateOf(r.id).kind === 'Tin can')!
+  const next = complete({ ...empty, materials: [can] }, { ...holder, template_id: tins.id })
+  assert.equal(next.projects[0].template_id, tins.id)
+  assert.throws(() => complete({ ...empty, materials: [can] }, { ...holder, template_id: 'pot_gantung_botol' }))
+})

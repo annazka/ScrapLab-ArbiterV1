@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Hammer, HandHeart, Recycle } from 'lucide-react'
-import { recipes, usedBy } from '@/lib/catalog'
+import { templateOf, usedBy } from '@/lib/catalog'
 import { money, type Store } from '@/lib/store'
 import { Heading, Photo } from './ui'
 import { weight, Metric } from './account'
@@ -114,8 +114,8 @@ export default function Impact({ s }: { s: Store }) {
                 <tr key={p.id}>
                   <td>
                     <div>
-                      <Photo s={s} src={p.photo || '/studio/' + p.template_id + '.webp'} alt="" />
-                      {recipes[p.template_id].name}
+                      <Photo s={s} src={p.photo || templateOf(p.template_id).image || '/studio/' + p.template_id + '.webp'} alt="" />
+                      {templateOf(p.template_id).name}
                     </div>
                   </td>
                   <td>{[...new Set(usedBy(p).map((u) => u.kind))].join(', ')}</td>

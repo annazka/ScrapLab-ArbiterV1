@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import dynamic from 'next/dynamic'
 import { ArrowLeft, Box as Box3d, Camera, Plus, Ruler, Sun, Trash2 } from 'lucide-react'
-import { canAutoSave, kinds, recipes, usable, type Key, type Kind, type Material } from '@/lib/catalog'
+import { canAutoSave, kinds, templateOf, usable, type Kind, type Material } from '@/lib/catalog'
 import { go, type Store } from '@/lib/store'
 import type { Detection } from '@/lib/ai'
 import { prepare, scanPhoto, sizePhoto, type Outline, type Sized } from '@/lib/vision'
@@ -36,7 +36,7 @@ async function zoomed(src: string, box: Box) {
   return canvas.toDataURL('image/jpeg', 0.88)
 }
 
-export function Scanner({ s, back }: { s: Store; back?: Key }) {
+export function Scanner({ s, back }: { s: Store; back?: string }) {
   const [photos, setPhotos] = useState<string[]>([])
   const [automatic, setAutomatic] = useState(true)
   const [pending, setPending] = useState('')
@@ -132,7 +132,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
     )
     await s.materials(batch)
     go(
-      back && batch.some((x) => x.category === recipes[back].kind && usable(x))
+      back && batch.some((x) => x.category === templateOf(back).kind && usable(x))
         ? 'workshop/' + back
         : 'materials',
     )
@@ -406,7 +406,7 @@ export function Scanner({ s, back }: { s: Store; back?: Key }) {
               type="button"
               className="link"
               disabled={s.busy}
-              onClick={() => void s.run(() => choose(back ? recipes[back].kind : 'Plastic bottle'))}
+              onClick={() => void s.run(() => choose(back ? templateOf(back).kind : 'Plastic bottle'))}
             >
               <Plus /> Add without a photo
             </button>

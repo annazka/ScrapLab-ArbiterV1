@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { SlidersHorizontal, Check, Plus, RefreshCcw, Search } from 'lucide-react'
 import {
   kinds,
-  recipes,
+  templateOf,
   usable,
   type Listing,
   type Message,
@@ -116,7 +116,7 @@ function Composer({ s, p, close }: { s: Store; p?: Project; close: () => void })
             required
             name="title"
             maxLength={90}
-            defaultValue={p ? recipes[p.template_id].name : ''}
+            defaultValue={p ? templateOf(p.template_id).name : ''}
           />
         </label>
         <div className="fields">
@@ -141,7 +141,7 @@ function Composer({ s, p, close }: { s: Store; p?: Project; close: () => void })
             name="materials"
             required
             maxLength={140}
-            defaultValue={p ? recipes[p.template_id].kind : ''}
+            defaultValue={p ? templateOf(p.template_id).kind : ''}
           />
         </label>
         <label>

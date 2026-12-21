@@ -4,7 +4,9 @@ import { createClient, type SupabaseClient, type Session } from '@supabase/supab
 import {
   complete,
   empty,
+  ids,
   recipes,
+  templateOf,
   usedBy,
   type Material,
   type Project,
@@ -333,33 +335,46 @@ export function useStore() {
       const used = usedBy(entry)
       const next = complete(data, entry)
       let partial: Workspace | undefined
+      // database lama hanya kenal tiga proyek katalog: resep galeri dicatat di proyek katalog yang bahan utamanya sama
+      const kind = templateOf(p.template_id).kind
+      const older = ids.find((k) => recipes[k].kind === kind)
+      let template = p.template_id
+      const known = async <T extends { error: { code: string } | null }>(call: (t: string) => PromiseLike<T>) => {
+        const got = await call(template)
+        if (got.error?.code !== '23503' || template !== p.template_id) return got
+        if (!older) throw Error('This project needs the latest database update. Please try again later.')
+        template = older
+        return call(template)
+      }
       await save(next, async (c) => {
-        const all = await c.rpc('finish_project_materials', {
+        const all = await known((template) => c.rpc('finish_project_materials', {
           pid: p.id,
-          template: p.template_id,
+          template,
           used: used.map(({ material_id, quantity, weight }) => ({ material_id, quantity, weight })),
           choice: p.outcome,
           picture: entry.photo,
           assessment: p.assessment,
           saved: p.savings,
-        })
+        }))
         if (!all.error) return
         // database belum diperbarui: catat bahan utamanya saja, lalu kurangi stok bahan lainnya
         if (all.error.code !== 'PGRST202') throw Error(all.error.message)
-        const first = used.find((u) => u.kind === recipes[p.template_id].kind)!
+        const first = used.find((u) => u.kind === templateOf(p.template_id).kind)!
         const main = data.materials.find((m) => m.id === first.material_id)!
         const grams = Math.min(first.weight, main.weight)
         await read(
-          c.rpc('finish_project', {
-            pid: p.id,
-            material: main.id,
-            template: p.template_id,
-            grams,
-            choice: p.outcome,
-            picture: entry.photo,
-            assessment: p.assessment,
-            saved: p.savings,
-          }),
+          known((template) =>
+            c.rpc('finish_project', {
+              pid: p.id,
+              material: main.id,
+              template,
+              grams,
+              choice: p.outcome,
+              picture: entry.photo,
+              assessment: p.assessment,
+              saved: p.savings,
+            }),
+          ),
         )
         for (const m of next.materials) {
           const before = data.materials.find((x) => x.id === m.id)!.quantity - +(m.id === main.id)
@@ -375,6 +390,12 @@ export function useStore() {
         setData(partial)
         setNotice('Only the main material counted toward impact until the database is updated.')
       }
+      // tersimpan di proyek katalog: samakan dengan yang akan terbaca lagi dari database
+      if (template !== p.template_id)
+        setData((d) => ({
+          ...d,
+          projects: d.projects.map((x) => (x.id === p.id ? { ...x, template_id: template } : x)),
+        }))
     },
     async transfer(p: Project, amount: number) {
       await save(
