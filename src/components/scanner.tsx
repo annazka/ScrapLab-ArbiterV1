@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import dynamic from 'next/dynamic'
 import { ArrowLeft, Box as Box3d, Camera, Plus, Ruler, Sun, Trash2 } from 'lucide-react'
+import { rememberShape } from '@/lib/own-shapes'
 import { canAutoSave, kinds, templateOf, usable, type Kind, type Material } from '@/lib/catalog'
 import { go, type Store } from '@/lib/store'
 import type { Detection } from '@/lib/ai'
@@ -130,6 +131,11 @@ export function Scanner({ s, back }: { s: Store; back?: string }) {
         return { ...m, photo: await zoomed(m.photo, box).catch(() => m.photo) }
       }),
     )
+    // bentuk yang terlihat di pratinjau 3D ikut disimpan, supaya panduan 3D memakai bentuk yang sama
+    for (const m of batch) {
+      const e = estimates[m.id]
+      if (e?.fitted) rememberShape(m.id, m.category, { profil: e.look?.profile, warna: e.tint })
+    }
     await s.materials(batch)
     go(
       back && batch.some((x) => x.category === templateOf(back).kind && usable(x))

@@ -2873,8 +2873,9 @@ progress::-moz-progress-bar {
 }
 .checkStock img {
   width: 100%;
-  height: clamp(110px, 22vh, 220px);
-  object-fit: contain;
+  height: clamp(140px, 26vh, 240px);
+  object-fit: cover;
+  object-position: center 55%;
   background: var(--sage);
   border-radius: 14px;
 }
@@ -2882,11 +2883,70 @@ progress::-moz-progress-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 12px;
+  gap: 12px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  border-left: 4px solid #e2671b;
+  background: #fdf0e7;
+}
+.stockLine[data-ready='true'] {
+  border-left-color: #4f8a2b;
+  background: #eef5e2;
 }
 .stockLine p {
   font-size: 0.9rem;
+}
+.stockBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #e2671b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.stockLine[data-ready='true'] .stockBadge {
+  background: #3f7a22;
+}
+.stockBadge svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+.toolTiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 12px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.toolTiles li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  text-align: center;
+}
+.toolTiles span {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--sage);
+  color: var(--green);
+}
+.toolTiles svg {
+  width: 26px;
+  height: 26px;
+}
+.toolTiles small {
+  font-size: 0.76rem;
+  line-height: 1.2;
 }
 @media (max-width: 540px) {
   .projectTabs {
