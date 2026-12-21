@@ -185,7 +185,10 @@ export function Scanner({ s, back }: { s: Store; back?: string }) {
       }
     }
     exclude((old) => [...old, ...made.filter((m) => m.condition === 'Unsafe').map((m) => m.id)])
-    add(made.map(weigh))
+    const ordered = inOrder(made.map(weigh), (m) => placed[m.id]?.box)
+    if (ordered.length > 1)
+      return setFound({ made: ordered, missed: 0, keep: ordered.map((m) => m.id) })
+    add(ordered)
   }
   /** Ukuran benda dari fotonya. Kalau tidak ada foto atau tidak jelas: ukuran umum jenis benda itu. */
   async function size(id: string, photo: string, kind: Kind) {
@@ -338,7 +341,11 @@ export function Scanner({ s, back }: { s: Store; back?: string }) {
                   <b>{m.category === 'Other' ? 'Unknown item' : m.category}</b>
                   <small>{m.dimensions || 'Size not measured'}</small>
                 </span>
-                {m.category === 'Other' && <em>Check the type</em>}
+                {m.condition === 'Unsafe' ? (
+                  <em>Not safe to reuse</em>
+                ) : (
+                  m.category === 'Other' && <em>Check the type</em>
+                )}
               </label>
             </li>
           )
